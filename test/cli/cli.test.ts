@@ -55,9 +55,9 @@ describe("deployment", () => {
   });
 
   it("reports every guard rejection before bundling or spawning Wrangler", async () => {
-    const config = JSON.stringify({ name: "load-test", hosts: ["api.example.com", "static.example.com"], verifyToken: "fixture" });
+    const config = JSON.stringify({ name: "load-test", hosts: ["localhost", "127.0.0.1"], verifyToken: "fixture" });
     await expect(deploy(".", config, "/missing/scenario.js"))
-      .rejects.toThrow("api.example.com: not implemented\nstatic.example.com: not implemented");
+      .rejects.toThrow("localhost: localhost is not allowed; specify a domain name you own\n127.0.0.1: IP literals are not allowed; specify a domain name you own");
   });
 });
 
