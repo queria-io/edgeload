@@ -1,0 +1,109 @@
+# edgeload Design Notes
+
+Architecture decisions derived from Cloudflare Workers / Durable Objects platform limits and `workerd` runtime behavior. Values marked **estimate (unmeasured)** have not been benchmarked against production Cloudflare infrastructure. All types and HTTP endpoints match [`src/protocol.ts`](../src/protocol.ts).
+
+## 1. Durable Object Throughput & Sharding
+
+| Platform Limit | Value (Workers Paid) | Impact on Runner DO |
+| --- | --- | --- |
+| Simultaneous outbound connections | **6** waiting for response headers per invocation | Hard un-queued ceiling of `6 / TTFB` req/s (Little's Law); a 7th pending `fetch` queues in the runtime and inflates measured latency. Slot frees once response headers arrive (body streaming no longer holds it). |
+| Inbound throughput (soft limit) | **~1,000 req/s** per DO (single-threaded) | Not a bottleneck; Runners only receive `start`, periodic `status`, `stop`, and alarms. |
+| Active CPU time per invocation | **30 s** default, configurable up to **5 min** (`limits.cpu_ms`) | Simple `fetch` + histogram update is ~0.05–0.2 ms CPU (**estimate (unmeasured)**); 50 req/s uses ~2.5–10 ms CPU/s. (Workers Free is **10 ms**, unusable.) |
+| Memory | **128 MB** per V8 isolate (shared across colocated DOs of the same class) | Runner state (fixed histogram + counters + bounded in-flight promises) stays < 1 MB (**estimate (unmeasured)**). Unread response bodies should be cancelled/drained promptly. |
+
+**Decision — max rate per Runner & sharding:** Cap each Runner at **`MAX_RATE_PER_RUNNER = 50` iter/s** (**estimate (unmeasured)**, targeting ≤100 ms TTFB with headroom below the `6 / 0.1 s = 60 req/s` queueing cliff). For a total `options.rate` across `R = regions.length` (default 3 regions: `["wnam", "weur", "apac"]`):
+
+```text
+regionRate = options.rate / R
+N          = max(1, ceil(regionRate / 50))   // Runners per region
+runnerRate = regionRate / N                  // iter/s per Runner
+```
+
+Because `StartRunRequest` sends only `options` (`rate`, `regions`), the Coordinator computes `N` deterministically and reports it via `RegionStatus.runners`; the CLI can apply the same formula locally for pre-run cost estimates. Example: `1,000 iter/s` across 3 regions → `333.33 iter/s` per region → **`N = 7` Runners/region (`21` Runners total)** at `~47.6 iter/s` each.
+
+## 2. Subrequest Limits
+
+- **Workers Paid:** **10,000 subrequests** per invocation by default, configurable up to **10,000,000** via `limits.subrequests` in `wrangler.jsonc`. Each HTTP redirect hop counts as an additional subrequest.
+- **Workers Free:** **50 external subrequests** (and 1,000 internal Cloudflare service subrequests) per invocation. Combined with the 10 ms CPU cap, edgeload requires **Workers Paid**.
+- **Durable Objects & budget resets:** DOs inherit Workers subrequest limits. In `workerd` (`src/workerd/io/io-context.c++`), `IncomingRequest::delivered()` invokes `limitEnforcer->topUpActor()` on each incoming request or `alarm()` invocation, replenishing the per-invocation subrequest and CPU budgets. A single long-lived request never resets its counter mid-flight.
+- **Implication for multi-minute runs:** At 50 iter/s (3,000 req/min), one long-lived invocation would exhaust the default 10,000-subrequest budget in ~3.3 minutes (sooner with multi-request scenarios or redirects). Running work in **chained 10-second alarm slices** uses ~500 subrequests per slice (well below 10,000 even for multi-request scenarios), stays far under the **15-minute alarm wall-time cap**, and supports arbitrary durations (e.g. `"1h"`). Setting `limits.subrequests = 100000` in the generated Wrangler config adds an inexpensive extra margin.
+
+## 3. `locationHint` Placement
+
+- **Accepted hints:** `wnam`, `enam`, `sam`, `weur`, `eeur`, `apac`, `oc`, `afr`, `me` (the 9 values in `Region` in `src/protocol.ts`). Cloudflare also accepts sub-region hints `apac-ne` and `apac-se` (optional future addition).
+- **Reliability:** Best-effort (not a compliance jurisdiction). Cloudflare selects a DO-capable data center minimizing latency from the hinted region. Per Cloudflare docs, `sam`, `afr`, and `me` currently do not spawn DOs in-region and fall back to a nearby supported location (e.g. `sam` spawns in `enam`).
+- **Sticky on creation → fresh IDs per run:** `locationHint` is evaluated **only** when a DO is first instantiated (on the first RPC/fetch to a stub, not on `get()`). Once created, a DO never moves. Every run must therefore use fresh run-scoped IDs: `env.RUNNER.idFromName(`${runId}:${region}:${i}`)` passed to `env.RUNNER.get(id, { locationHint: region })`.
+
+## 4. Pacing Model
+
+| Option | Verdict & Trade-offs |
+| --- | --- |
+| Pure alarm-driven ticks (100 ms alarms) | Rejected. Each alarm bills 1 DO request + storage write (25,200 alarms for a 2 min / 21-Runner run) and alarms can jitter during failover/maintenance. |
+| Loop inside one long-lived request | Rejected. Holds caller connections open (exhausts Coordinator's 6-connection pool), never resets subrequest/CPU budgets, and aborts if caller disconnects. |
+| Loop kept alive by `ctx.waitUntil` | Rejected. Prevents eviction for at most **15 min** per operation (breaks `"1h"` runs) and never resets subrequest/CPU budgets. |
+| **Hybrid: 10 s alarm slices + 100 ms `scheduler.wait` ticks (Chosen)** | `start()` saves config and sets an immediate alarm, returning at once. Each `alarm()` runs a **10 s** slice (fresh subrequest/CPU/eviction budgets, only 12 alarms per Runner over 2 min) and chains the next alarm until `stopAt` or `stop()`. |
+
+**Tick model (`dt = 100 ms`, 10 ticks/s):**
+- Inside each 10 s slice, loop with `await scheduler.wait(delay, { signal })` driven by a per-Runner `AbortController` so `stop()` interrupts immediately.
+- **Timer note (Spectre mitigation):** In production Workers, `Date.now()` and `performance.now()` stay frozen during pure CPU work and advance only across I/O (`fetch()`, `scheduler.wait()`, storage calls). Because every tick awaits `scheduler.wait()` and every request awaits `fetch()`, both tick scheduling and per-request latency (`performance.now()` before/after `fetch`) advance accurately.
+- **Fractional rate & saturation:** Maintain a floating-point token accumulator `tokens += runnerRate * 0.1`, launching `k = Math.floor(tokens); tokens -= k` iterations per tick. Cap concurrent in-flight iterations at **`MAX_IN_FLIGHT = 24`** per Runner (**estimate (unmeasured)**, `4×` the 6-connection header-wait cap). When `inFlight >= MAX_IN_FLIGHT`, do not queue; skip the remaining iterations for that tick and add them to `droppedIterations`.
+
+## 5. Mergeable Latency Histogram
+
+Runners maintain a fixed-bucket geometric log histogram paired with exact scalar aggregates (`count`, `sum`, `min`, `max`):
+
+- **Buckets:** Growth factor `r = 1.03` (**≤1.48% max relative error** from geometric bucket midpoint):
+  - Bucket `0`: `[0, 1)` ms (midpoint `0.5` ms)
+  - Bucket `i` (`1 ≤ i ≤ 373`): `[1.03^(i-1), 1.03^i)` ms, index `Math.min(374, Math.floor(Math.log(ms) / Math.log(1.03)) + 1)`
+  - Bucket `374` (overflow): `≥ 1.03^373 ≈ 61,417 ms`
+- **Footprint:** **375** uint32 buckets = **1.5 KB** RAM per Runner; serialize non-zero entries or a plain array over RPC.
+- **Merge & quantiles:** Element-wise addition (`buckets[i] += other.buckets[i]`, summing `count`/`sum`, taking `min`/`max`) is associative and lossless. `min`, `max`, and `mean = sum / count` are exact; `p50`/`p90`/`p95`/`p99` locate the bucket containing `ceil(q * count)`, return its geometric midpoint `1.03^(i - 0.5)` clamped to `[min, max]`, and populate `LatencySummary`.
+
+## 6. Coordinator Architecture
+
+- **One Coordinator DO per run:** `POST /runs` generates `runId = crypto.randomUUID()`, calls `env.COORDINATOR.getByName(runId).start(runId, options)`, and returns `201 RunStatus`. Avoids a global singleton bottleneck and isolates run state.
+- **Fan-out:** Coordinator persists run metadata (`id`, `state`, `options`, `startedAt`, `stopAt`, runner specs) and invokes `runner.start(...)` in parallel batches of **6** (matching the 6-connection waiting-for-headers cap; 21 Runners start in 4 sequential batches).
+- **Pull vs. push:** **Pull** Runner snapshots on `GET /runs/:id` and on a **2 s Coordinator watchdog alarm** (avoiding continuous fan-in push traffic and keeping Runners unaware of the Coordinator). Cache snapshots briefly (e.g. 500 ms) so concurrent polls and watchdog checks don't double-poll Runners.
+- **Stopping (`duration`, `abortOnErrorRate`, `DELETE /runs/:id`):**
+  1. Every Runner checks `Date.now() >= stopAt` locally so runs always terminate even if the Coordinator is never polled again.
+  2. On each 2 s watchdog alarm (and on `GET /runs/:id`), the Coordinator merges Runner snapshots. If `Date.now() >= stopAt` → state `"done"`; if `abortOnErrorRate` is set, `total.requests >= 20`, and `totalErrors / total.requests > abortOnErrorRate` → state `"aborted"` with `reason`.
+  3. On transition to `"done"`, `"aborted"`, or `"stopped"` (`DELETE /runs/:id`), Coordinator fans out idempotent `runner.stop()` (batches of 6), persists the final frozen `RunStatus`, and deletes its alarm. Subsequent `GET /runs/:id` serves the cached `RunStatus` without waking Runners.
+
+## 7. Pricing Inputs & Worked Example
+
+**Workers Paid (`$5.00/month` minimum) + Durable Objects pricing:**
+
+| Meter | Included / Month | Overage Rate |
+| --- | --- | --- |
+| Workers Requests | 10,000,000 | $0.30 / million |
+| Workers CPU Time | 30,000,000 CPU-ms | $0.02 / million CPU-ms |
+| Durable Objects Requests (HTTP, RPC sessions, alarms) | 1,000,000 | $0.15 / million |
+| Durable Objects Compute Duration (billed at **128 MB = 0.125 GB** per active DO) | 400,000 GB-s | $12.50 / million GB-s |
+| Durable Objects SQLite Storage | 5 GB / 25B rows read / 50M rows written | $0.20/GB-mo; $0.001/M read; $1.00/M written |
+
+*Note: Idle DOs eligible for hibernation incur zero duration billing; non-hibernateable idle DOs remain in memory **70–140 s** before eviction. Outbound `fetch()` calls carry no separate per-request charge.*
+
+**Worked example:** `1,000 iter/s × 1 req/iter` for **2 minutes (120 s)** across **3 regions** (120,000 outbound requests; `7` Runners/region = **21 Runner DOs + 1 Coordinator DO = 22 DOs**, CLI polling every 2 s):
+
+- **Workers Requests / CPU:** ~62 requests (`POST` + 60 `GET`s + final `GET`), ~100 CPU-ms (**estimate (unmeasured)**) → negligible ($0.00002 overage).
+- **DO Requests:** Coordinator ~122 (62 RPCs + 60 watchdog alarms) + Runners ~1,554 (21 `start` + `21 × 12 = 252` slice alarms + `21 × 60 = 1,260` status pulls + 21 `stop`) = **~1,676 DO requests** (0.17% of included; $0.00025 overage).
+- **DO Duration:**
+  - Active: `22 DOs × 120 s × 0.125 GB =` **330 GB-s** (0.08% of included; **$0.0041** overage).
+  - Worst-case including 140 s non-hibernateable idle tail: `22 × (120 + 140) × 0.125 =` **715 GB-s** (0.18% of included; **$0.0089** overage).
+- **DO SQLite Storage:** < 100 metadata rows written, < 1 KB (**estimate (unmeasured)**) → **$0.00**.
+- **Total:** **$0.00 incremental** within the $5/month included allowance (~560 such runs/month fit in the 400,000 GB-s quota), or **~$0.004–$0.009 per run** at marginal overage rates (dominated by DO duration).
+
+## References
+
+- [Cloudflare Workers Limits](https://developers.cloudflare.com/workers/platform/limits/)
+- [Cloudflare Workers Pricing](https://developers.cloudflare.com/workers/platform/pricing/)
+- [Cloudflare Workers Security Model](https://developers.cloudflare.com/workers/reference/security-model/)
+- [Cloudflare Workers Performance & Timers](https://developers.cloudflare.com/workers/runtime-apis/performance/)
+- [Cloudflare Workers `scheduler.wait()`](https://developers.cloudflare.com/workers/runtime-apis/scheduler/)
+- [Durable Objects Limits](https://developers.cloudflare.com/durable-objects/platform/limits/)
+- [Durable Objects Pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/)
+- [Durable Objects Data Location (`locationHint`)](https://developers.cloudflare.com/durable-objects/reference/data-location/)
+- [Durable Objects Alarms API](https://developers.cloudflare.com/durable-objects/api/alarms/)
+- [Lifecycle of a Durable Object](https://developers.cloudflare.com/durable-objects/concepts/durable-object-lifecycle/)
+- [Durable Objects Best Practices](https://developers.cloudflare.com/durable-objects/best-practices/)
+- [`workerd` `io-context.c++` (`topUpActor`)](https://github.com/cloudflare/workerd/blob/main/src/workerd/io/io-context.c%2B%2B) and [`limit-enforcer.h`](https://github.com/cloudflare/workerd/blob/main/src/workerd/io/limit-enforcer.h)
