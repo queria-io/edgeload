@@ -53,7 +53,7 @@ export async function run(dir: string, request: StartRunRequest, json: boolean) 
     let stopSent = false;
     while (!isFinal(status)) {
       if (live) process.stderr.write(`\r\x1b[K${progress(status)}`);
-      await delay(1000, undefined, { signal: stopSent ? undefined : interrupt.signal }).catch((error) => {
+      await delay(2000, undefined, { signal: stopSent ? undefined : interrupt.signal }).catch((error) => {
         if (error.name !== "AbortError") throw error;
       });
       const stop: boolean = interrupt.signal.aborted && !stopSent;
