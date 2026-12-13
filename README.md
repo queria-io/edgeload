@@ -12,15 +12,14 @@ Requirements: Node.js 20+, a Cloudflare account on the **Workers Paid** plan (Wo
    npx edgeload init
    ```
 
-   This creates `edgeload.json`, a starter `scenario.js`, and adds `.edgeload/` to `.gitignore`.
+   This creates `edgeload.json`, a starter `scenario.js`, and your personal verification token at `.edgeload/verify-token`. The CLI adds `.edgeload/` to `.gitignore`.
 
 2. Edit `edgeload.json` to set your Worker name and target hostnames:
 
    ```json
    {
      "name": "edgeload",
-     "hosts": ["api.example.com"],
-     "verifyToken": "<generated-hex-token>"
+     "hosts": ["api.example.com"]
    }
    ```
 
@@ -32,7 +31,7 @@ Requirements: Node.js 20+, a Cloudflare account on the **Workers Paid** plan (Wo
    eload deploy
    ```
 
-   You can pass an explicit scenario path (`eload deploy path/to/scenario.js`). On the first deploy, `eload` creates a random bearer token, saves it as the `EDGELOAD_TOKEN` Worker secret, and stores the Worker URL and token in `.edgeload/credentials.json` (`0600`).
+   You can pass an explicit scenario path (`eload deploy path/to/scenario.js`). If you cloned a project, `eload deploy` generates your own verification token in `.edgeload/verify-token` and prints the proof to publish for any unverified host. On the first successful deploy, `eload` creates a separate bearer token, saves it as the `EDGELOAD_TOKEN` Worker secret, and stores the Worker URL and bearer token in `.edgeload/credentials.json` (`0600`).
 
 4. Run the test:
 
@@ -100,10 +99,12 @@ See [docs/design.md](docs/design.md) for architecture details and Cloudflare pla
 
 Before bundling or deploying, `eload deploy` verifies every hostname in `edgeload.json` (`hosts`) and writes the verified list into the Worker's `ALLOWED_HOSTS` environment variable. Empty names, `localhost` (`*.localhost`), and IP literals are always rejected.
 
+The `.well-known` and DNS proofs use your personal token from the gitignored `.edgeload/verify-token` file. A fresh clone gets a new token. Publish a proof for that token unless the target is covered by a verified Cloudflare zone in your account.
+
 Each host passes if any of the following holds, checked in order:
 
 1. **Cloudflare account zone**: When `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` are set in your environment, `eload` lists active zones for that account (`GET /client/v4/zones?account.id=...`) and allows exact zone names and subdomains.
-2. **`.well-known` HTTP file**: Serve your `verifyToken` from `edgeload.json` as plain text (whitespace trimmed) at:
+2. **`.well-known` HTTP file**: Serve your token from `.edgeload/verify-token` as plain text (whitespace trimmed) at:
    ```text
    https://<host>/.well-known/edgeload-<verifyToken>.txt
    ```

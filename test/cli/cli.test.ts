@@ -1,3 +1,6 @@
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { SCENARIO_MODULE, type RunStatus } from "../../src/protocol";
 import { parseCommand } from "../../src/cli/args";
@@ -55,9 +58,50 @@ describe("deployment", () => {
   });
 
   it("reports every guard rejection before bundling or spawning Wrangler", async () => {
-    const config = JSON.stringify({ name: "load-test", hosts: ["localhost", "127.0.0.1"], verifyToken: "fixture" });
-    await expect(deploy(".", config, "/missing/scenario.js"))
-      .rejects.toThrow("localhost: localhost is not allowed; specify a domain name you own\n127.0.0.1: IP literals are not allowed; specify a domain name you own");
+    const dir = await mkdtemp(join(tmpdir(), "edgeload-cli-"));
+    const config = JSON.stringify({ name: "load-test", hosts: ["localhost", "127.0.0.1"] });
+    try {
+      await expect(deploy(dir, config, "/missing/scenario.js"))
+        .rejects.toThrow("localhost: localhost is not allowed; specify a domain name you own\n127.0.0.1: IP literals are not allowed; specify a domain name you own");
+      expect(await readFile(join(dir, ".gitignore"), "utf8")).toBe(".edgeload/\n");
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("uses a fresh local token when deploying a clone with a legacy token in its config", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "edgeload-cli-"));
+    const host = "api.example.com";
+    const config = JSON.stringify({ name: "load-test", hosts: [host], verifyToken: "legacy-token" });
+    const fetch = vi.fn<typeof globalThis.fetch>(async () => new Response(null, { status: 404 }));
+    vi.stubGlobal("fetch", fetch);
+    try {
+      await writeFile(join(dir, ".gitignore"), "dist/");
+      await expect(deploy(dir, config, "/missing/scenario.js")).rejects.toThrow("ownership not verified");
+      const token = (await readFile(join(dir, ".edgeload", "verify-token"), "utf8")).trim();
+      expect(token).toMatch(/^[0-9a-f]{32}$/);
+      const url = `https://${host}/.well-known/edgeload-${token}.txt`;
+      expect(fetch).toHaveBeenCalledWith(url, expect.any(Object));
+      await expect(deploy(dir, config, "/missing/scenario.js"))
+        .rejects.toThrow(`serve "${token}" at ${url}, or add TXT record _edgeload.${host} = "edgeload-verify=${token}"`);
+      expect(await readFile(join(dir, ".gitignore"), "utf8")).toBe("dist/\n.edgeload/\n");
+    } finally {
+      vi.unstubAllGlobals();
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("initializes a local verification token separately from the shareable config", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "edgeload-cli-"));
+    try {
+      await project.init(dir);
+      expect(JSON.parse(await readFile(join(dir, "edgeload.json"), "utf8")))
+        .toEqual({ name: "edgeload", hosts: ["api.example.com"] });
+      expect(await readFile(join(dir, ".edgeload", "verify-token"), "utf8")).toMatch(/^[0-9a-f]{32}\n$/);
+      expect(await readFile(join(dir, ".gitignore"), "utf8")).toBe(".edgeload/\n");
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 });
 

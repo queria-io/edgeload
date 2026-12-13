@@ -1,14 +1,14 @@
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { once } from "node:events";
-import { mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build, type BuildOptions } from "esbuild";
 import { BINDINGS, SCENARIO_MODULE } from "../protocol";
 import { verifyTargets } from "./guard";
-import { parseConfig, readCredentials, readOptional } from "./project";
+import { ensureVerificationToken, parseConfig, readCredentials, readOptional } from "./project";
 
 export function wranglerConfig(name: string, allowed: string[], date = new Date()) {
   const bindings = Object.values(BINDINGS);
@@ -48,7 +48,8 @@ async function wrangler(args: string[], cwd: string, outputPath: string, input?:
 }
 
 export async function deploy(dir: string, input: string, scenario: string) {
-  const { name, hosts, verifyToken } = parseConfig(input);
+  const { name, hosts } = parseConfig(input);
+  const verifyToken = await ensureVerificationToken(dir);
   const { allowed, rejected } = await verifyTargets(hosts, {
     verifyToken, accountId: process.env.CLOUDFLARE_ACCOUNT_ID, apiToken: process.env.CLOUDFLARE_API_TOKEN,
   });
@@ -59,7 +60,6 @@ export async function deploy(dir: string, input: string, scenario: string) {
   const cfg = ".edgeload/wrangler.jsonc";
   const entry = fileURLToPath(new URL("../src/worker/index.ts", import.meta.url));
   const credentials = await readCredentials(dir);
-  await mkdir(out, { recursive: true });
   await build(bundleOptions(entry, scenario, join(out, "worker.js")));
   await writeFile(join(dir, cfg), JSON.stringify(wranglerConfig(name, allowed), null, 2) + "\n");
 
