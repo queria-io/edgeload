@@ -43,7 +43,7 @@ describe("deployment", () => {
     expect(bundleOptions("/pkg/src/worker/index.ts", "/project/scenario.js", "/project/.edgeload/worker.js")).toEqual({
       entryPoints: ["/pkg/src/worker/index.ts"], outfile: "/project/.edgeload/worker.js",
       bundle: true, format: "esm", target: "es2022", conditions: ["workerd", "worker", "browser"],
-      alias: { [SCENARIO_MODULE]: "/project/scenario.js" },
+      alias: { [SCENARIO_MODULE]: "/project/scenario.js" }, external: ["cloudflare:workers"],
     });
   });
 

@@ -25,6 +25,7 @@ export function bundleOptions(entry: string, scenario: string, outfile: string):
   return {
     entryPoints: [entry], outfile, bundle: true, format: "esm", target: "es2022",
     conditions: ["workerd", "worker", "browser"], alias: { [SCENARIO_MODULE]: scenario },
+    external: ["cloudflare:workers"],
   };
 }
 

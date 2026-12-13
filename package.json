@@ -18,7 +18,7 @@
   "scripts": {
     "build": "esbuild src/cli/index.ts --bundle --platform=node --format=esm --packages=external --outfile=dist/cli.js",
     "typecheck": "tsc --noEmit && tsc --noEmit -p src/worker",
-    "test": "vitest run"
+    "test": "vitest run && vitest run -c vitest.config.cli.ts"
   },
   "dependencies": {
     "esbuild": "^0.28.2",
