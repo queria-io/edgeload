@@ -10,13 +10,13 @@ const MAX_IN_FLIGHT = 6;
 
 export interface RunnerConfig {
   rate: number;
-  startAt: number;
   stopAt: number;
   timeoutMs: number;
 }
 
 interface Progress {
   config: RunnerConfig;
+  firstTickAt?: number;
   tick: number;
   stopped: boolean;
   stats: Stats;
@@ -38,7 +38,7 @@ export class Runner extends DurableObject<WorkerVars> {
     this.#progress = { config, tick: 0, stopped: false, stats: stats() };
     await Promise.all([
       this.ctx.storage.put("progress", this.#progress),
-      this.ctx.storage.setAlarm(config.startAt),
+      this.ctx.storage.setAlarm(Date.now()),
     ]);
   }
 
@@ -57,19 +57,21 @@ export class Runner extends DurableObject<WorkerVars> {
   async alarm() {
     const p = this.#progress;
     if (!p || p.stopped) return;
-    const { rate, startAt, stopAt, timeoutMs } = p.config;
-    const end = Math.min(stopAt, Date.now() + SLICE_MS);
+    const { rate, stopAt, timeoutMs } = p.config;
+    const sliceStart = Date.now();
+    const firstTickAt = p.firstTickAt ??= sliceStart;
+    const end = Math.min(stopAt, sliceStart + SLICE_MS);
     const slots = (tick: number) => Math.floor(tick * rate / (1000 / TICK_MS));
     while (!p.stopped) {
       const now = Date.now();
-      const tickAt = startAt + p.tick * TICK_MS;
+      const tickAt = firstTickAt + p.tick * TICK_MS;
       if (now >= end || tickAt >= end) break;
       if (tickAt > now) {
         try { await scheduler.wait(tickAt - now, { signal: this.#stop.signal }); }
         catch (err) { if (!p.stopped) throw err; }
         continue;
       }
-      const current = Math.floor((now - startAt) / TICK_MS);
+      const current = Math.floor((now - firstTickAt) / TICK_MS);
       p.stats.droppedIterations += slots(current) - slots(p.tick);
       const count = slots(current + 1) - slots(current);
       const start = Math.min(count, MAX_IN_FLIGHT - this.#inFlight);
@@ -78,7 +80,7 @@ export class Runner extends DurableObject<WorkerVars> {
       for (let i = 0; i < start; i++) this.ctx.waitUntil(this.#iteration(p.stats, timeoutMs));
     }
     if (p.stopped) return;
-    const next = Math.min(stopAt, startAt + p.tick * TICK_MS);
+    const next = Math.min(stopAt, firstTickAt + p.tick * TICK_MS);
     if (Date.now() >= stopAt) await this.stop();
     else await Promise.all([this.ctx.storage.put("progress", p), this.ctx.storage.setAlarm(next)]);
   }

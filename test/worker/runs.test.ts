@@ -60,12 +60,25 @@ it("paces a short run and freezes its final totals", async () => {
   const done = await finished(run.id, "done");
   expect(done.total.requests).toBeGreaterThanOrEqual(36);
   expect(done.total.requests).toBeLessThanOrEqual(40);
-  expect(done.total.iterations + done.total.droppedIterations).toBe(40);
+  expect(done.total.iterations + done.total.droppedIterations).toBeLessThanOrEqual(40);
   expect(done.total.latencyMs?.p95).toBeGreaterThanOrEqual(0);
   expect(done.total.errors).toEqual({});
   expect(done.regions[0]?.requests).toBe(done.total.requests);
   expect(await status(run.id)).toEqual(done);
 }, 8_000);
+
+it("starts a late runner without counting startup time as dropped iterations", async () => {
+  const runner = env.RUNNER.get(env.RUNNER.newUniqueId());
+  const now = Date.now();
+  const config = { rate: 10, startAt: now - 1_000, stopAt: now + 2_000, timeoutMs: 100 };
+  await runner.start(config);
+  try {
+    await expect.poll(async () => (await runner.snapshot()).iterations).toBeGreaterThan(0);
+    expect((await runner.snapshot()).droppedIterations).toBe(0);
+  } finally {
+    await runner.stop();
+  }
+});
 
 it("aborts above the threshold once enough requests have completed", async () => {
   const run = await start({ rate: 70, duration: "20s", abortOnErrorRate: 0.05 }, "error");
@@ -105,6 +118,6 @@ it("drops iterations that would exceed the in-flight limit", async () => {
   const run = await start({ rate: 50, duration: "700ms" }, "slow");
   const done = await finished(run.id, "done");
   expect(done.total.droppedIterations).toBeGreaterThan(0);
-  expect(done.total.iterations + done.total.droppedIterations).toBe(35);
+  expect(done.total.iterations + done.total.droppedIterations).toBeLessThanOrEqual(35);
   expect(done.total.errors).toEqual({});
 }, 8_000);

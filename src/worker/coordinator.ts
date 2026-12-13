@@ -39,7 +39,7 @@ export class Coordinator extends DurableObject<Env> {
       await Promise.all([this.ctx.storage.put("run", run), this.ctx.storage.setAlarm(Math.min(run.stopAt, startedAt + WATCH_MS))]);
       try {
         await this.#fanOut(run, runner => runner.start({
-          rate: options.rate / regions.length / runners, startAt: startedAt, stopAt: run.stopAt, timeoutMs,
+          rate: options.rate / regions.length / runners, stopAt: run.stopAt, timeoutMs,
         }));
       } catch (err) {
         await this.#finish(run, "aborted", "Could not start all runners");
