@@ -1,0 +1,40 @@
+{
+  "name": "edgeload",
+  "version": "0.0.0",
+  "description": "Distributed load testing from Cloudflare Workers and Durable Objects, deployed to your own account",
+  "license": "MIT",
+  "type": "module",
+  "repository": "github:queria-io/edgeload",
+  "bin": {
+    "eload": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "src"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "esbuild src/cli/index.ts --bundle --platform=node --format=esm --packages=external --outfile=dist/cli.js",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p src/worker",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "esbuild": "^0.28.2",
+    "wrangler": "^4.173.1"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-pool-workers": "^0.23.0",
+    "@cloudflare/workers-types": "^5.20261210.1",
+    "@types/node": "^26.6.12",
+    "typescript": "^7.0.2",
+    "vitest": "^4.1.12"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild",
+      "workerd"
+    ]
+  }
+}
