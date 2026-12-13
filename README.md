@@ -72,7 +72,7 @@ export default async (http) => {
 | --- | --- | --- | --- | --- |
 | `rate` | `number` | Yes | — | Scenario iterations started per second, summed across all regions. |
 | `duration` | `string` | Yes | — | Test length as a positive integer with `s`, `m`, or `h` (e.g. `"30s"`, `"2m"`, `"1h"`). |
-| `abortOnErrorRate` | `number` | No | — | Stop all Runners when `errors / requests` exceeds this ratio (`0`..`1`, checked once at least 20 requests complete). |
+| `abortOnErrorRate` | `number` | No | — | Stop all Runners when `errors / requests` exceeds this ratio (`0`..`1`, checked once at least 100 requests complete). |
 | `regions` | `Region[]` | No | `["wnam", "weur", "apac"]` | Durable Object `locationHint` regions: `wnam`, `enam`, `sam`, `weur`, `eeur`, `apac`, `oc`, `afr`, `me`. |
 | `timeout` | `string` | No | `"30s"` | Per-request timeout (e.g. `"10s"`). |
 
