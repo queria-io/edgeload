@@ -1,0 +1,110 @@
+import { SELF } from "cloudflare:test";
+import { env } from "cloudflare:workers";
+import { expect, it } from "vitest";
+import type { Options, RunStatus } from "../../src/protocol";
+import worker from "../../src/worker/index";
+import type { Env } from "../../src/worker/coordinator";
+
+declare global {
+  namespace Cloudflare {
+    interface Env extends WorkerEnv { TARGET: Fetcher }
+  }
+}
+type WorkerEnv = Env;
+
+const headers = { Authorization: "Bearer local-test-token" };
+
+async function start(overrides?: Partial<Options>, mode = "ok") {
+  await env.TARGET.fetch("https://target.test/mode", { method: "POST", body: mode });
+  const response = await SELF.fetch("https://worker.test/runs", {
+    method: "POST", headers, body: JSON.stringify({ overrides }),
+  });
+  expect(response.status).toBe(201);
+  return response.json<RunStatus>();
+}
+
+async function status(id: string, method = "GET") {
+  const response = await SELF.fetch(`https://worker.test/runs/${id}`, { method, headers });
+  expect(response.status).toBe(200);
+  return response.json<RunStatus>();
+}
+
+async function finished(id: string, state: RunStatus["state"]) {
+  let current = await status(id);
+  await expect.poll(async () => {
+    current = await status(id);
+    return current.state;
+  }, { timeout: 6_000, interval: 150 }).toBe(state);
+  return current;
+}
+
+it("requires the configured bearer token", async () => {
+  const url = "https://worker.test/runs";
+  expect((await SELF.fetch(url, { method: "POST" })).status).toBe(401);
+  expect((await SELF.fetch(url, { headers: { Authorization: "Bearer wrong" } })).status).toBe(401);
+  expect((await worker.fetch(new Request(url, { headers }), { ...env, EDGELOAD_TOKEN: "" })).status).toBe(401);
+});
+
+it("rejects invalid overrides before creating a run", async () => {
+  for (const overrides of [{ rate: 0 }, { duration: "soon" }, { regions: ["unknown"] }, { abortOnErrorRate: 2 }]) {
+    const response = await SELF.fetch("https://worker.test/runs", {
+      method: "POST", headers, body: JSON.stringify({ overrides }),
+    });
+    expect(response.status).toBe(400);
+  }
+});
+
+it("paces a short run and freezes its final totals", async () => {
+  const run = await start();
+  expect(run.state).toBe("running");
+  const done = await finished(run.id, "done");
+  expect(done.total.requests).toBeGreaterThanOrEqual(36);
+  expect(done.total.requests).toBeLessThanOrEqual(40);
+  expect(done.total.iterations + done.total.droppedIterations).toBe(40);
+  expect(done.total.latencyMs?.p95).toBeGreaterThanOrEqual(0);
+  expect(done.total.errors).toEqual({});
+  expect(done.regions[0]?.requests).toBe(done.total.requests);
+  expect(await status(run.id)).toEqual(done);
+}, 8_000);
+
+it("aborts above the threshold once enough requests have completed", async () => {
+  const run = await start({ rate: 70, duration: "20s", abortOnErrorRate: 0.05 }, "error");
+  const done = await finished(run.id, "aborted");
+  expect(done.total.requests).toBeGreaterThanOrEqual(100);
+  expect(done.total.errors.status_5xx).toBe(done.total.requests);
+  expect(done.regions[0]?.runners).toBe(2);
+  expect(done.reason).toBe("error rate 1 > 0.05");
+}, 8_000);
+
+it("stops all runners via DELETE", async () => {
+  const run = await start({ duration: "20s" });
+  const stopped = await status(run.id, "DELETE");
+  expect(stopped.state).toBe("stopped");
+  expect(stopped.elapsedMs).toBeLessThan(20_000);
+  await scheduler.wait(250);
+  expect(await status(run.id)).toEqual(stopped);
+  expect(await status(run.id, "DELETE")).toEqual(stopped);
+});
+
+it("records host_not_allowed without reaching the outbound target for that host", async () => {
+  const run = await start({ duration: "500ms" }, "blocked");
+  const done = await finished(run.id, "done");
+  expect(done.total.errors.host_not_allowed).toBeGreaterThan(0);
+  expect(done.total.errors.host_not_allowed).toBe(done.total.requests / 2);
+  expect(done.total.latencyMs).not.toBeNull();
+}, 8_000);
+
+it("does not follow redirects to an unlisted host", async () => {
+  const run = await start({ duration: "500ms" }, "redirect");
+  const done = await finished(run.id, "done");
+  expect(done.total.requests).toBeGreaterThan(0);
+  expect(done.total.errors).toEqual({});
+}, 8_000);
+
+it("drops iterations that would exceed the in-flight limit", async () => {
+  const run = await start({ rate: 50, duration: "700ms" }, "slow");
+  const done = await finished(run.id, "done");
+  expect(done.total.droppedIterations).toBeGreaterThan(0);
+  expect(done.total.iterations + done.total.droppedIterations).toBe(35);
+  expect(done.total.errors).toEqual({});
+}, 8_000);

@@ -1,0 +1,111 @@
+import { DurableObject } from "cloudflare:workers";
+import * as scenario from "edgeload-scenario";
+import type { WorkerVars } from "../protocol";
+import { client } from "./http";
+import { error, stats, type Stats } from "./stats";
+
+const TICK_MS = 100;
+const SLICE_MS = 10_000;
+const MAX_IN_FLIGHT = 6;
+
+export interface RunnerConfig {
+  rate: number;
+  startAt: number;
+  stopAt: number;
+  timeoutMs: number;
+}
+
+interface Progress {
+  config: RunnerConfig;
+  tick: number;
+  stopped: boolean;
+  stats: Stats;
+}
+
+export class Runner extends DurableObject<WorkerVars> {
+  #progress?: Progress;
+  #stop = new AbortController();
+  #inFlight = 0;
+  #allowed = new Set(this.env.ALLOWED_HOSTS?.split(",").map(host => host.trim().toLowerCase()).filter(Boolean));
+
+  constructor(ctx: DurableObjectState, env: WorkerVars) {
+    super(ctx, env);
+    ctx.blockConcurrencyWhile(async () => { this.#progress = await ctx.storage.get("progress"); });
+  }
+
+  async start(config: RunnerConfig) {
+    if (this.#progress) return;
+    this.#progress = { config, tick: 0, stopped: false, stats: stats() };
+    await Promise.all([
+      this.ctx.storage.put("progress", this.#progress),
+      this.ctx.storage.setAlarm(config.startAt),
+    ]);
+  }
+
+  snapshot() { return this.#progress?.stats ?? stats(); }
+
+  async stop() {
+    const p = this.#progress;
+    if (p && !p.stopped) {
+      p.stopped = true;
+      this.#stop.abort();
+      await Promise.all([this.ctx.storage.put("progress", p), this.ctx.storage.deleteAlarm()]);
+    }
+    return this.snapshot();
+  }
+
+  async alarm() {
+    const p = this.#progress;
+    if (!p || p.stopped) return;
+    const { rate, startAt, stopAt, timeoutMs } = p.config;
+    const end = Math.min(stopAt, Date.now() + SLICE_MS);
+    const slots = (tick: number) => Math.floor(tick * rate / (1000 / TICK_MS));
+    while (!p.stopped) {
+      const now = Date.now();
+      const tickAt = startAt + p.tick * TICK_MS;
+      if (now >= end || tickAt >= end) break;
+      if (tickAt > now) {
+        try { await scheduler.wait(tickAt - now, { signal: this.#stop.signal }); }
+        catch (err) { if (!p.stopped) throw err; }
+        continue;
+      }
+      const current = Math.floor((now - startAt) / TICK_MS);
+      p.stats.droppedIterations += slots(current) - slots(p.tick);
+      const count = slots(current + 1) - slots(current);
+      const start = Math.min(count, MAX_IN_FLIGHT - this.#inFlight);
+      p.tick = current + 1;
+      p.stats.droppedIterations += count - start;
+      for (let i = 0; i < start; i++) this.ctx.waitUntil(this.#iteration(p.stats, timeoutMs));
+    }
+    if (p.stopped) return;
+    const next = Math.min(stopAt, startAt + p.tick * TICK_MS);
+    if (Date.now() >= stopAt) await this.stop();
+    else await Promise.all([this.ctx.storage.put("progress", p), this.ctx.storage.setAlarm(next)]);
+  }
+
+  async #iteration(s: Stats, timeoutMs: number) {
+    s.iterations++;
+    this.#inFlight++;
+    const signal = this.#stop.signal;
+    const { http, close } = client(s, this.#allowed, timeoutMs, signal);
+    let abort: () => void = () => undefined;
+    try {
+      await Promise.race([
+        new Promise<void>(resolve => {
+          abort = resolve;
+          signal.addEventListener("abort", abort, { once: true });
+        }),
+        scenario.default(http),
+      ]);
+    } catch {
+      if (!signal.aborted) {
+        s.requests++;
+        error(s, "script_error");
+      }
+    } finally {
+      signal.removeEventListener("abort", abort);
+      close();
+      this.#inFlight--;
+    }
+  }
+}

@@ -1,0 +1,130 @@
+import { DurableObject } from "cloudflare:workers";
+import type { Options, Region, RunStatus, WorkerVars } from "../protocol";
+import type { Runner } from "./runner";
+import { validate } from "./options";
+import { add, stats, totals, type Stats } from "./stats";
+
+export interface Env extends WorkerVars {
+  COORDINATOR: DurableObjectNamespace<Coordinator>;
+  RUNNER: DurableObjectNamespace<Runner>;
+}
+
+const WATCH_MS = 2_000;
+const MIN_REQUESTS = 100;
+const MAX_RATE_PER_RUNNER = 50;
+const BATCH_SIZE = 6;
+
+interface Run {
+  id: string;
+  options: Options;
+  regions: Region[];
+  runners: number;
+  startedAt: number;
+  stopAt: number;
+  timeoutMs: number;
+  ending?: { state: "done" | "aborted" | "stopped"; at: number; reason?: string };
+  final?: RunStatus;
+}
+
+export class Coordinator extends DurableObject<Env> {
+  #queue: Promise<unknown> = Promise.resolve();
+  #cached?: { at: number; samples: Stats[] };
+
+  async start(id: string, options: Options) {
+    return this.#serial(async () => {
+      const { regions, durationMs, timeoutMs } = validate(options);
+      const startedAt = Date.now();
+      const runners = Math.max(1, Math.ceil(options.rate / regions.length / MAX_RATE_PER_RUNNER));
+      const run: Run = { id, options, regions, startedAt, stopAt: startedAt + durationMs, timeoutMs, runners };
+      await Promise.all([this.ctx.storage.put("run", run), this.ctx.storage.setAlarm(Math.min(run.stopAt, startedAt + WATCH_MS))]);
+      try {
+        await this.#fanOut(run, runner => runner.start({
+          rate: options.rate / regions.length / runners, startAt: startedAt, stopAt: run.stopAt, timeoutMs,
+        }));
+      } catch (err) {
+        await this.#finish(run, "aborted", "Could not start all runners");
+        throw err;
+      }
+      return this.#status(run, []);
+    });
+  }
+
+  status(stop = false) { return this.#serial(() => this.#poll(stop)); }
+  async alarm() { await this.status(); }
+
+  #serial<T>(work: () => Promise<T>) {
+    const result = this.#queue.then(work);
+    this.#queue = result.catch(() => undefined);
+    return result;
+  }
+
+  async #poll(stop: boolean) {
+    const run = await this.ctx.storage.get<Run>("run");
+    if (!run || run.final) return run?.final;
+    const now = Date.now();
+    if (run.ending) return this.#finish(run, run.ending.state);
+    if (stop) return this.#finish(run, "stopped");
+    if (now >= run.stopAt) return this.#finish(run, "done");
+    if (!this.#cached || now - this.#cached.at >= 500) {
+      this.#cached = { at: now, samples: await this.#fanOut(run, runner => runner.snapshot()) };
+    }
+    const status = this.#status(run, this.#cached.samples);
+    const { requests, errors } = status.total;
+    const threshold = run.options.abortOnErrorRate;
+    if (threshold !== undefined && requests >= MIN_REQUESTS) {
+      const rate = Object.values(errors).reduce((a, b) => a + b, 0) / requests;
+      if (rate > threshold) return this.#finish(run, "aborted", `error rate ${rate} > ${threshold}`);
+    }
+    if (await this.ctx.storage.getAlarm() === null) {
+      await this.ctx.storage.setAlarm(Math.min(run.stopAt, Date.now() + WATCH_MS));
+    }
+    return status;
+  }
+
+  async #finish(run: Run, state: NonNullable<Run["ending"]>["state"], reason?: string) {
+    if (!run.ending) {
+      run.ending = { state, at: state === "done" ? run.stopAt : Date.now(), reason };
+      await this.ctx.storage.put("run", run);
+    }
+    const samples = await this.#fanOut(run, runner => runner.stop());
+    run.final = this.#status(run, samples);
+    await Promise.all([this.ctx.storage.put("run", run), this.ctx.storage.deleteAlarm()]);
+    return run.final;
+  }
+
+  async #fanOut<T>(run: Run, call: (runner: DurableObjectStub<Runner>) => Promise<T>) {
+    const result: T[] = [];
+    const failures: unknown[] = [];
+    const count = run.regions.length * run.runners;
+    for (let i = 0; i < count; i += BATCH_SIZE) {
+      const batch = Array.from({ length: Math.min(BATCH_SIZE, count - i) }, async (_, j) => {
+        const index = i + j;
+        const region = run.regions[Math.floor(index / run.runners)];
+        const id = this.env.RUNNER.idFromName(`${run.id}:${region}:${index % run.runners}`);
+        return call(this.env.RUNNER.get(id, { locationHint: region }));
+      });
+      const settled = await Promise.allSettled(batch);
+      for (const item of settled) {
+        if (item.status === "rejected") failures.push(item.reason);
+        else result.push(item.value);
+      }
+    }
+    if (failures.length) throw new AggregateError(failures, "Runner fan-out failed");
+    return result;
+  }
+
+  #status(run: Run, samples: Stats[]): RunStatus {
+    const elapsedMs = Math.max(0, Math.min(run.stopAt, run.ending?.at ?? Date.now()) - run.startedAt);
+    const all = stats();
+    const regions = run.regions.map((region, i) => {
+      const summary = stats();
+      for (const sample of samples.slice(i * run.runners, (i + 1) * run.runners)) add(summary, sample);
+      add(all, summary);
+      return { region, runners: run.runners, ...totals(summary, elapsedMs) };
+    });
+    return {
+      id: run.id, state: run.ending?.state ?? "running", reason: run.ending?.reason,
+      options: run.options, startedAt: run.startedAt, elapsedMs, total: totals(all, elapsedMs), regions,
+    };
+  }
+}

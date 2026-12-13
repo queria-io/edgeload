@@ -1,0 +1,28 @@
+import { fileURLToPath } from "node:url";
+import { cloudflareTest } from "@cloudflare/vitest-pool-workers";
+import { defineConfig } from "vitest/config";
+import { BINDINGS } from "./src/protocol.ts";
+
+export default defineConfig({
+  plugins: [cloudflareTest({
+    main: "./src/worker/index.ts",
+    miniflare: {
+      compatibilityDate: "2026-08-15",
+      bindings: { EDGELOAD_TOKEN: "local-test-token", ALLOWED_HOSTS: "target.test" },
+      durableObjects: Object.fromEntries(Object.values(BINDINGS).map(({ binding, className }) =>
+        [binding, { className, useSQLite: true }])),
+      outboundService: "target",
+      serviceBindings: { TARGET: "target" },
+      workers: [{
+        name: "target",
+        modules: true,
+        scriptPath: "./test/worker/fixtures/target.mjs",
+        compatibilityDate: "2026-08-15",
+      }],
+    },
+  })],
+  resolve: {
+    alias: { "edgeload-scenario": fileURLToPath(new URL("./test/worker/fixtures/scenario.ts", import.meta.url)) },
+  },
+  test: { include: ["test/worker/**/*.test.ts"] },
+});

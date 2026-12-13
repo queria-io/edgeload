@@ -46,7 +46,9 @@ Because `StartRunRequest` sends only `options` (`rate`, `regions`), the Coordina
 **Tick model (`dt = 100 ms`, 10 ticks/s):**
 - Inside each 10 s slice, loop with `await scheduler.wait(delay, { signal })` driven by a per-Runner `AbortController` so `stop()` interrupts immediately.
 - **Timer note (Spectre mitigation):** In production Workers, `Date.now()` and `performance.now()` stay frozen during pure CPU work and advance only across I/O (`fetch()`, `scheduler.wait()`, storage calls). Because every tick awaits `scheduler.wait()` and every request awaits `fetch()`, both tick scheduling and per-request latency (`performance.now()` before/after `fetch`) advance accurately.
-- **Fractional rate & saturation:** Maintain a floating-point token accumulator `tokens += runnerRate * 0.1`, launching `k = Math.floor(tokens); tokens -= k` iterations per tick. Cap concurrent in-flight iterations at **`MAX_IN_FLIGHT = 24`** per Runner (**estimate (unmeasured)**, `4×` the 6-connection header-wait cap). When `inFlight >= MAX_IN_FLIGHT`, do not queue; skip the remaining iterations for that tick and add them to `droppedIterations`.
+- **Fractional rate & saturation:** Maintain a floating-point token accumulator `tokens += runnerRate * 0.1`, launching `k = Math.floor(tokens); tokens -= k` iterations per tick. Cap concurrent in-flight iterations at **`MAX_IN_FLIGHT = 6`** per Runner. For one request per iteration, the header-wait ceiling is `6 / TTFB`. The 50 iter/s sizing assumes TTFB at or below about 120 ms and sufficiently short response handling. Runners drop iterations that miss their 100 ms tick or exceed the in-flight cap and report them in `droppedIterations`.
+
+The HTTP client returns redirect responses without following them so each outgoing destination goes through the allowlist check. It cancels unread, unlocked response bodies when the iteration finishes.
 
 ## 5. Mergeable Latency Histogram
 
@@ -61,12 +63,13 @@ Runners maintain a fixed-bucket geometric log histogram paired with exact scalar
 
 ## 6. Coordinator Architecture
 
+- **Runtime import:** The CLI's esbuild bundle leaves `cloudflare:workers` external so workerd can resolve the Durable Object base class.
 - **One Coordinator DO per run:** `POST /runs` generates `runId = crypto.randomUUID()`, calls `env.COORDINATOR.getByName(runId).start(runId, options)`, and returns `201 RunStatus`. Avoids a global singleton bottleneck and isolates run state.
 - **Fan-out:** Coordinator persists run metadata (`id`, `state`, `options`, `startedAt`, `stopAt`, runner specs) and invokes `runner.start(...)` in parallel batches of **6** (matching the 6-connection waiting-for-headers cap; 21 Runners start in 4 sequential batches).
 - **Pull vs. push:** **Pull** Runner snapshots on `GET /runs/:id` and on a **2 s Coordinator watchdog alarm** (avoiding continuous fan-in push traffic and keeping Runners unaware of the Coordinator). Cache snapshots briefly (e.g. 500 ms) so concurrent polls and watchdog checks don't double-poll Runners.
 - **Stopping (`duration`, `abortOnErrorRate`, `DELETE /runs/:id`):**
   1. Every Runner checks `Date.now() >= stopAt` locally so runs always terminate even if the Coordinator is never polled again.
-  2. On each 2 s watchdog alarm (and on `GET /runs/:id`), the Coordinator merges Runner snapshots. If `Date.now() >= stopAt` → state `"done"`; if `abortOnErrorRate` is set, `total.requests >= 20`, and `totalErrors / total.requests > abortOnErrorRate` → state `"aborted"` with `reason`.
+  2. On each 2 s watchdog alarm (and on `GET /runs/:id`), the Coordinator merges Runner snapshots. If `Date.now() >= stopAt` → state `"done"`; if `abortOnErrorRate` is set, `total.requests >= 100`, and `totalErrors / total.requests > abortOnErrorRate` → state `"aborted"` with `reason`.
   3. On transition to `"done"`, `"aborted"`, or `"stopped"` (`DELETE /runs/:id`), Coordinator fans out idempotent `runner.stop()` (batches of 6), persists the final frozen `RunStatus`, and deletes its alarm. Subsequent `GET /runs/:id` serves the cached `RunStatus` without waking Runners.
 
 ## 7. Pricing Inputs & Worked Example
