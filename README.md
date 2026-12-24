@@ -1,10 +1,10 @@
 # edgeload
 
-**edgeload** (`eload`) is an open-source distributed load-testing tool that runs on Cloudflare Workers and Durable Objects, deployed directly to your own Cloudflare account. You write a scenario as a JavaScript module that exports `options` and a `default` async function, bundle and deploy it with one command, and drive traffic from multiple regions while the CLI collects merged latency percentiles (`p50`/`p90`/`p95`/`p99`), throughput, and error breakdowns in real time.
+edgeload (`eload`) is an open-source load-testing tool that runs on Cloudflare Workers and Durable Objects in your own Cloudflare account. You write a scenario in JavaScript, deploy it with one command, and send traffic from several regions at once. While the test runs, the CLI shows latency percentiles (`p50`/`p90`/`p95`/`p99`), throughput and errors for all regions combined.
 
 ## Quick Start
 
-Requirements: Node.js 20+, a Cloudflare account on the **Workers Paid** plan (Workers Free limits are too low for load generation), and Wrangler authentication (`npx wrangler login` or `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID`).
+Requirements: Node.js 20+, a Cloudflare account on the **Workers Paid** plan (the Workers Free limits are too low for load testing), and Wrangler authentication (`npx wrangler login` or `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID`).
 
 1. Initialize a project in the current directory (or pass a directory path):
 
@@ -88,20 +88,29 @@ Requests to hosts outside the verified `ALLOWED_HOSTS` list fail with error kind
 
 ## How It Works
 
-- **Coordinator Durable Object**: Each run creates a dedicated Coordinator DO (`POST /runs`). It shards `options.rate` across the requested regions, starts Runner DOs, pulls Runner snapshots on `GET /runs/:id` and on a 2-second watchdog alarm, merges latencies and counters into a single `RunStatus`, enforces `duration` and `abortOnErrorRate`, and broadcasts `stop()` when the run finishes, aborts, or receives `DELETE /runs/:id`.
-- **Runner Durable Objects & `locationHint`**: Each region runs `N = max(1, ceil(regionRate / 50))` Runners (at most 50 iterations/second per Runner). Runs use fresh run-scoped IDs (`${runId}:${region}:${i}`) with `{ locationHint: region }` because Cloudflare evaluates `locationHint` only when a Durable Object is first created.
-- **Pacing & concurrency**: Each Runner executes in chained 10-second `alarm()` slices so Cloudflare subrequest and CPU budgets reset cleanly across long runs. Inside each slice, 100 ms `scheduler.wait()` ticks launch iterations using a fractional token accumulator. Concurrent in-flight iterations are capped at **6** per Runner (matching Cloudflare's 6 simultaneous outbound connection limit); when all 6 slots are busy, excess iterations are counted as `droppedIterations` instead of queueing.
-- **Metrics**: Each Runner records latencies in a fixed-bucket geometric histogram that merges losslessly across Runners to produce exact `min`/`mean`/`max` and approximate `p50`/`p90`/`p95`/`p99`.
+### Coordinator
 
-See [docs/design.md](docs/design.md) for architecture details and Cloudflare platform limit analysis.
+Each run (`POST /runs`) gets its own Coordinator Durable Object. It splits `options.rate` across the regions, starts the Runners, and collects their results on every `GET /runs/:id` and every 2 seconds. It adds the results up into one `RunStatus`. It stops the Runners when `duration` ends, when `abortOnErrorRate` is exceeded, or when it receives `DELETE /runs/:id`.
+
+### Runners
+
+Each region runs `N = max(1, ceil(regionRate / 50))` Runners, so a Runner starts at most 50 iterations per second. Every run creates new Runners with new IDs (`${runId}:${region}:${i}`), because Cloudflare only looks at `locationHint` when a Durable Object is first created.
+
+A Runner works in 10-second slices, each started by an `alarm()`, so that long runs stay within Cloudflare's subrequest and CPU limits. Within a slice, it starts iterations every 100 ms. It runs at most 6 at a time, because Cloudflare allows 6 simultaneous outbound connections. When all 6 are busy, further iterations are not queued. They are skipped and counted as `droppedIterations`.
+
+### Metrics
+
+Each Runner records latencies in a histogram with fixed buckets, so histograms from different Runners can be added together. `min`, `mean` and `max` are exact; `p50`, `p90`, `p95` and `p99` are approximate.
+
+See [docs/design.md](docs/design.md) for the architecture and the Cloudflare limits behind these numbers.
 
 ## Target Verification
 
 Before bundling or deploying, `eload deploy` verifies every hostname in `edgeload.json` (`hosts`) and writes the verified list into the Worker's `ALLOWED_HOSTS` environment variable. Empty names, `localhost` (`*.localhost`), and IP literals are always rejected.
 
-The `.well-known` and DNS proofs use your personal token from the gitignored `.edgeload/verify-token` file. A fresh clone gets a new token. Publish a proof for that token unless the target is covered by a verified Cloudflare zone in your account.
+The `.well-known` and DNS proofs use your personal token from the gitignored `.edgeload/verify-token` file. A fresh clone gets a new token. You need to publish a proof for that token unless the target is in a Cloudflare zone in your account.
 
-Each host passes if any of the following holds, checked in order:
+A host passes if any of these is true. They are checked in this order:
 
 1. **Cloudflare account zone**: When `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` are set in your environment, `eload` lists active zones for that account (`GET /client/v4/zones?account.id=...`) and allows exact zone names and subdomains.
 2. **`.well-known` HTTP file**: Serve your token from `.edgeload/verify-token` as plain text (whitespace trimmed) at:
@@ -117,7 +126,7 @@ Each host passes if any of the following holds, checked in order:
 
 ## Cost Estimate
 
-edgeload requires a Cloudflare **Workers Paid** plan ($5.00/month minimum). Outbound `fetch()` calls from Workers and Durable Objects carry no separate per-request charge; cost is driven primarily by Durable Object active duration.
+edgeload requires a Cloudflare **Workers Paid** plan ($5.00/month minimum). Cloudflare does not charge per outbound `fetch()` call from Workers and Durable Objects. Most of the cost is the time Durable Objects are active.
 
 Current reference pricing (from [docs/design.md](docs/design.md)):
 
@@ -129,27 +138,31 @@ Current reference pricing (from [docs/design.md](docs/design.md)):
 | Durable Objects Duration (128 MB = 0.125 GB/DO) | 400,000 GB-s | $12.50 / million GB-s |
 | Durable Objects SQLite Storage | 5 GB / 25B reads / 50M writes | $0.20/GB-mo; $0.001/M read; $1.00/M write |
 
-**Worked example** — `1,000 iter/s × 1 req/iter` for **2 minutes (120 s)** across **3 regions** (120,000 outbound requests; 21 Runner DOs + 1 Coordinator DO = 22 DOs):
+For example, a test that sends 1,000 requests per second for 2 minutes across 3 regions makes 120,000 requests and uses 22 Durable Objects (21 Runners and 1 Coordinator):
 
-- **Workers Requests / CPU**: ~62 requests, ~100 CPU-ms (negligible)
-- **Durable Objects Requests**: ~1,676 requests (~0.17% of included quota)
-- **Durable Objects Duration**: **330 GB-s** active, or **715 GB-s** worst-case including a 140 s non-hibernateable idle tail (~0.18% of included quota)
-- **Estimated total**: **$0.00 incremental** inside the $5/month allowance (~560 such runs/month fit in 400,000 GB-s), or **~$0.004–$0.009 per run** at marginal overage rates.
+| Meter | Used |
+| --- | --- |
+| Workers Requests | about 62 |
+| Workers CPU Time | about 100 CPU-ms |
+| Durable Objects Requests | about 1,676 (0.17% of the included amount) |
+| Durable Objects Duration | 330 GB-s, or up to 715 GB-s if the objects stay in memory for 140 seconds after the run (0.18% of the included amount) |
 
-Cloudflare prices and included allowances may change; verify current rates on the [Cloudflare Workers Pricing](https://developers.cloudflare.com/workers/platform/pricing/) and [Durable Objects Pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/) pages.
+That fits in the $5 monthly plan, which covers about 560 such runs a month. Beyond the included amount, each run costs about $0.004–$0.009.
+
+Cloudflare may change these prices. Check the current ones on the [Cloudflare Workers Pricing](https://developers.cloudflare.com/workers/platform/pricing/) and [Durable Objects Pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/) pages.
 
 ## Limitations
 
-- **Cloudflare-hosted targets see optimistic latency**: When the target itself is hosted on or proxied through Cloudflare, traffic stays inside Cloudflare's network instead of traversing the public internet. Latency numbers will be lower than what external users observe.
-- **Regions are hints, not guarantees**: `locationHint` is best-effort placement rather than a strict geographic or compliance guarantee. Some hints (`sam`, `afr`, `me`) currently fall back to nearby supported data centers.
-- **Per-Runner rate and concurrency caps**: Each Runner is capped at 50 iter/s and 6 concurrent in-flight iterations. Targets with slow TTFB (>100–120 ms) can saturate Runners and produce `droppedIterations`; reduce `rate` or distribute across more regions if you see drops.
-- **The target fence is an accident guard, not a security boundary**: Verification helps prevent accidental load tests against mistyped or unintended domains. Because you deploy the Worker to your own Cloudflare account and control its code and environment variables, the fence is not a tamper-proof access control.
+- Latency looks better than it is for targets on Cloudflare. If the target is hosted on Cloudflare or behind its proxy, the traffic never leaves Cloudflare's network, so the numbers are lower than what your users see.
+- Cloudflare may not run a test in the region you ask for. `locationHint` is only a hint, and `sam`, `afr` and `me` currently fall back to nearby data centers.
+- Each Runner is limited to 50 iterations per second and 6 at a time. If the target takes longer than about 100–120 ms to respond, Runners can fall behind, and the iterations they skip are counted as `droppedIterations`. If you see any, lower `rate` or add regions.
+- Target verification is there to catch mistakes, such as a mistyped hostname. It is not a security control: the Worker runs in your account, so you could change its code or environment variables to get around it.
 
 ## Responsible Use
 
-Only load-test systems that you own or have explicit authorization to test. Because edgeload runs inside your own Cloudflare account, you are solely responsible for all traffic you generate and any resulting impact or charges. Do not use edgeload for denial-of-service (DoS/DDoS) attacks or unauthorized stress testing.
+Only test systems that you own or have permission to test. The traffic comes from your own Cloudflare account, so you are responsible for it, for its effects and for any charges. Do not use edgeload for denial-of-service (DoS/DDoS) attacks.
 
-Usage must comply with Cloudflare's [Terms of Use](https://www.cloudflare.com/terms/) and [Abuse Policies](https://www.cloudflare.com/abuse/policy/).
+You must also follow Cloudflare's [Terms of Use](https://www.cloudflare.com/terms/) and [Abuse Policies](https://www.cloudflare.com/abuse/policy/).
 
 ## License
 
