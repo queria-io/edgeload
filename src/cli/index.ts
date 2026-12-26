@@ -1,8 +1,7 @@
 #!/usr/bin/env node
 import { basename, join, resolve } from "node:path";
-import type { Options } from "../protocol";
 import { version } from "../../package.json";
-import { afterInit, help, parseCommand, runCommand } from "./args";
+import { afterInit, help, parseCommand, runCommand, type RunFlags } from "./args";
 import { deploy, isDeployed } from "./deploy";
 import { findProject, init, urlProject } from "./project";
 import { run } from "./run";
@@ -17,8 +16,7 @@ async function main(args: string[]) {
     return console.log(`Created edgeload.json and scenario.js in ${resolve(dir)}\nNext:\n${afterInit(options.path, options.url)}`);
   }
   if (options.command === "url") {
-    const { url, overrides, json } = options;
-    return deployAndRun(await urlProject(url), overrides, json, url);
+    return deployAndRun(await urlProject(options.url), options, options.url);
   }
   const { dir, config } = await findProject(options.path);
   const scenario = options.path ? resolve(options.path) : join(dir, "scenario.js");
@@ -26,17 +24,17 @@ async function main(args: string[]) {
     await deploy(dir, config, scenario);
     return console.log(`Ready. Start the test with: ${runCommand(options.path)}`);
   }
-  return deployAndRun({ dir, config, scenario }, options.overrides, options.json, basename(scenario));
+  return deployAndRun({ dir, config, scenario }, options, basename(scenario));
 }
 
 interface Project { dir: string; config: string; scenario: string }
 
-async function deployAndRun({ dir, config, scenario }: Project, overrides: Partial<Options>, json: boolean, title: string) {
+async function deployAndRun({ dir, config, scenario }: Project, { overrides, note, json }: RunFlags, title: string) {
   if (!await isDeployed(dir, config, scenario)) {
     console.error("Deploying to your Cloudflare account");
     await deploy(dir, config, scenario, { quiet: true });
   }
-  return run(dir, { overrides }, json, title);
+  return run(dir, { overrides, title, note }, json);
 }
 
 main(process.argv.slice(2)).then((code) => {

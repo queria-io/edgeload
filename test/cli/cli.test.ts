@@ -47,8 +47,8 @@ describe("edgeload <url>", () => {
 
 describe("run flags", () => {
   it("parses duration, rate, repeated regions, and JSON alongside a scenario path", () => {
-    expect(parseCommand(["run", "cases/http.js", "--duration", "2m", "--rate", "10", "--rate-per-runner", "2.5", "--region", "weur", "--region", "apac", "--json"]))
-      .toEqual({ command: "run", path: "cases/http.js", overrides: { duration: "2m", rate: 10, ratePerRunner: 2.5, regions: ["weur", "apac"] }, json: true });
+    expect(parseCommand(["run", "cases/http.js", "--duration", "2m", "--rate", "10", "--rate-per-runner", "2.5", "--region", "weur", "--region", "apac", "--note", "after the fix", "--json"]))
+      .toEqual({ command: "run", path: "cases/http.js", overrides: { duration: "2m", rate: 10, ratePerRunner: 2.5, regions: ["weur", "apac"] }, note: "after the fix", json: true });
   });
 
   it.each([["--duration", "0s"], ["--duration", "100"], ["--rate=Infinity"], ["--region", "unknown"], ["--rate=0"], ["--rate-per-runner=0"]])(
@@ -70,8 +70,8 @@ describe("deployment", () => {
   it("sets the migration, bindings, compatibility date, and allowed hosts", () => {
     expect(wranglerConfig({ name: "load-test", hosts: [], secrets: ["API_KEY"] }, ["api.example.com", "static.example.com"], "abc")).toEqual({
       name: "load-test", main: "worker.js", compatibility_date: "2026-12-01",
-      durable_objects: { bindings: [{ name: "COORDINATOR", class_name: "Coordinator" }, { name: "RUNNER", class_name: "Runner" }] },
-      migrations: [{ tag: "v1", new_sqlite_classes: ["Coordinator", "Runner"] }],
+      durable_objects: { bindings: [{ name: "COORDINATOR", class_name: "Coordinator" }, { name: "RUNNER", class_name: "Runner" }, { name: "HISTORY", class_name: "History" }] },
+      migrations: [{ tag: "v1", new_sqlite_classes: ["Coordinator", "Runner"] }, { tag: "v2", new_sqlite_classes: ["History"] }],
       vars: { ALLOWED_HOSTS: "api.example.com,static.example.com", SCENARIO_SECRETS: "API_KEY", DEPLOYED: "abc" },
       observability: { enabled: true },
     });

@@ -56,10 +56,11 @@ export const SCENARIO_MODULE = "edgeload-scenario";
 /** Iterations a runner has in flight at most: Cloudflare allows 6 simultaneous outbound connections. */
 export const MAX_IN_FLIGHT = 6;
 
-/** Worker bindings. The CLI writes them into the generated wrangler config. */
+/** Worker bindings. The CLI writes them into the generated wrangler config. `since` is the migration that adds the class. */
 export const BINDINGS = {
-  coordinator: { binding: "COORDINATOR", className: "Coordinator" },
-  runner: { binding: "RUNNER", className: "Runner" },
+  coordinator: { binding: "COORDINATOR", className: "Coordinator", since: "v1" },
+  runner: { binding: "RUNNER", className: "Runner", since: "v1" },
+  history: { binding: "HISTORY", className: "History", since: "v2" },
 } as const;
 
 export interface WorkerVars {
@@ -81,12 +82,20 @@ export interface WorkerVars {
 //   GET    /runs/:id                           -> 200 RunStatus
 //   DELETE /runs/:id                           -> 200 RunStatus (stops all runners)
 //
+// Without the token, for anyone who has the id of a finished run:
+//
+//   GET    /r/:id                              -> 200 result page
+//
 // Options come from the bundled scenario. A request URL whose host is not in
 // ALLOWED_HOSTS fails that request with error kind "host_not_allowed".
 
 export interface StartRunRequest {
   /** Overrides for the bundled options (e.g. from CLI flags). */
   overrides?: Partial<Options>;
+  /** What is tested. Runs with the same title are compared on the result page. */
+  title?: string;
+  /** Shown on the result page. */
+  note?: string;
 }
 
 export type RunState = "starting" | "running" | "done" | "aborted" | "stopped";

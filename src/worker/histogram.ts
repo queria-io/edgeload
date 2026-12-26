@@ -26,6 +26,14 @@ export function merge(h: Histogram, other: Histogram) {
   h.max = Math.max(h.max, other.max);
 }
 
+/** What was recorded in `h` after `earlier`, a copy of it. */
+export function since(h: Histogram, earlier: Histogram): Histogram {
+  return {
+    buckets: h.buckets.map((count, i) => count - (earlier.buckets[i] ?? 0)),
+    count: h.count - earlier.count, sum: h.sum - earlier.sum, min: h.min, max: h.max,
+  };
+}
+
 export function quantile(h: Histogram, q: number) {
   if (!h.count) return null;
   let rank = Math.max(1, Math.ceil(q * h.count));

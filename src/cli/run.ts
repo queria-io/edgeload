@@ -57,7 +57,7 @@ async function errorDetail(response: Response) {
 
 const MAX_POLL_FAILURES = 5;
 
-export async function run(dir: string, request: StartRunRequest, json: boolean, title = "edgeload") {
+export async function run(dir: string, request: StartRunRequest, json: boolean) {
   const { url, token } = await readCredentials(dir);
   if (!url || !token) throw new Error("Nothing is deployed yet. Run edgeload deploy first");
   const api = new URL(url);
@@ -75,6 +75,7 @@ export async function run(dir: string, request: StartRunRequest, json: boolean, 
   const onInterrupt = () => interrupt.abort();
   process.on("SIGINT", onInterrupt);
   const live = !json && process.stderr.isTTY;
+  const title = request.title ?? "edgeload";
   const { draw, clear } = painter(process.stderr);
   const rates: number[] = [];
   let status: RunStatus;
@@ -108,6 +109,8 @@ export async function run(dir: string, request: StartRunRequest, json: boolean, 
     process.off("SIGINT", onInterrupt);
   }
   console.log(json ? JSON.stringify(status) : formatSummary(status, title).split("\n").map((line) => color(line, process.stdout)).join("\n"));
+  // Standard output is left to the JSON.
+  (json ? console.error : console.log)(`Results: ${new URL(`/r/${status.id}`, api)}`);
   const failed = failure(status);
   if (failed) console.error(failed);
   return status.state === "done" && !failed ? 0 : 1;

@@ -20,7 +20,9 @@ export function wranglerConfig({ name, accountId, secrets }: Config, allowed: st
   return {
     name, ...(accountId && { account_id: accountId }), main: "worker.js", compatibility_date: COMPATIBILITY_DATE,
     durable_objects: { bindings: bindings.map(({ binding, className }) => ({ name: binding, class_name: className })) },
-    migrations: [{ tag: "v1", new_sqlite_classes: bindings.map(({ className }) => className) }],
+    migrations: [...new Set(bindings.map(({ since }) => since))].map((tag) => ({
+      tag, new_sqlite_classes: bindings.filter(({ since }) => since === tag).map(({ className }) => className),
+    })),
     vars: { ALLOWED_HOSTS: allowed.join(","), SCENARIO_SECRETS: secrets.join(","), DEPLOYED: deployed },
     observability: { enabled: true },
   };

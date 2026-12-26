@@ -42,6 +42,20 @@ The first run opens the browser if you are not logged in to Cloudflare. It then 
 npx wrangler delete -c ~/.edgeload/url/.edgeload/wrangler.jsonc
 ```
 
+## Share the Results
+
+When a run ends, the CLI prints a link to its result page. The page is served by the Worker in your account, so there is nothing else to host:
+
+```sh
+npx edgeload https://api.example.com/v1/x --note "added an index"
+```
+
+The page shows the response times during the test, by region and as a chart. It compares them with the previous run that had the same rate, duration and regions, and lists the latest 100 runs of the same test with their `--note`. Runs belong to the same test when they have the same URL or scenario file name.
+
+- Anyone with the link can see the page and the other runs of the same test. The link cannot be guessed, and it cannot be used to start a run. To require a login, put [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/) in front of `/r/*`.
+- To keep a copy, save the page in your browser. It has no scripts or external files.
+- The Worker keeps the latest 1,000 results. Deleting the Worker deletes them.
+
 ## Write a Scenario
 
 To send several requests in order, or to use an API key, write a scenario. In CI, log in by setting `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.

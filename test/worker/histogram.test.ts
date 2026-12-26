@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { distribution, histogram, merge, quantile, record, summarize } from "../../src/worker/histogram";
+import { distribution, histogram, merge, quantile, record, since, summarize } from "../../src/worker/histogram";
 
 it("merges bucket counts and exact scalar aggregates", () => {
   const a = histogram();
@@ -44,4 +44,13 @@ it("groups the recorded values into a few ranges", () => {
     counted += count;
     expect(Math.abs(counted - (upToMs - 19)) / upToMs).toBeLessThan(0.04);
   }
+});
+
+it("separates what was recorded after an earlier copy", () => {
+  const h = histogram();
+  record(h, 10);
+  const earlier = structuredClone(h);
+  record(h, 100);
+  expect(since(h, earlier).count).toBe(1);
+  expect(quantile(since(h, earlier), 0.5)).toBeGreaterThan(90);
 });

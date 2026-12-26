@@ -2,7 +2,9 @@ import * as scenario from "edgeload-scenario";
 import type { StartRunRequest } from "../protocol";
 import { type Env } from "./coordinator";
 import { validate } from "./options";
+import { html } from "./page";
 
+export { History } from "./history";
 export { Coordinator } from "./coordinator";
 export { Runner } from "./runner";
 
@@ -14,15 +16,34 @@ async function authorized(header: string | null, token: string | undefined) {
   return crypto.subtle.timingSafeEqual(expected, supplied);
 }
 
+const label = (value: unknown) => typeof value === "string" ? value.slice(0, 500) : "";
+
+/** For anyone who has the link: the id is random and cannot be guessed. */
+async function resultPage(id: string, env: Env) {
+  const page = await env.HISTORY.getByName("history").page(id);
+  if (!page) return new Response("Not found", { status: 404 });
+  return new Response(html(page), {
+    headers: {
+      "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store",
+      "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'",
+      "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff", "X-Robots-Tag": "noindex",
+    },
+  });
+}
+
 export default {
   async fetch(request: Request, env: Env) {
+    const url = new URL(request.url);
+    const shared = /^\/r\/([0-9a-f-]{36})$/.exec(url.pathname)?.[1];
+    if (shared && request.method === "GET") return resultPage(shared, env);
     if (!await authorized(request.headers.get("Authorization"), env.EDGELOAD_TOKEN)) {
       return new Response("Unauthorized", { status: 401 });
     }
-    const path = new URL(request.url).pathname;
+    const path = url.pathname;
     if (path === "/health") return new Response(env.DEPLOYED ?? "");
     if (path === "/runs" && request.method === "POST") {
       let options;
+      let labels;
       try {
         const body = await request.json<StartRunRequest>();
         if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error("Invalid start request");
@@ -32,11 +53,12 @@ export default {
         }
         options = { ...scenario.options, ...overrides };
         validate(options);
+        labels = { title: label(body.title) || "edgeload", note: label(body.note) };
       } catch (err) {
         return Response.json({ error: err instanceof Error ? err.message : "Invalid run options" }, { status: 400 });
       }
       const id = crypto.randomUUID();
-      return Response.json(await env.COORDINATOR.getByName(id).start(id, options), { status: 201 });
+      return Response.json(await env.COORDINATOR.getByName(id).start(id, options, labels), { status: 201 });
     }
     const id = /^\/runs\/([0-9a-f-]{36})$/.exec(path)?.[1];
     if (id && (request.method === "GET" || request.method === "DELETE")) {

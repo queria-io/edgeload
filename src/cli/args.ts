@@ -15,6 +15,7 @@ Options:
   --region apac        Where to send from; repeat for several (default: wnam, weur, apac)
                        One of wnam, enam, sam, weur, eeur, apac, oc, afr, me
   --rate-per-runner n  Lower this when iterations are skipped
+  --note "text"        Shown with the result, to tell runs apart
   --json               Print the result as JSON
   --version, --help
 
@@ -31,15 +32,17 @@ export const runCommand = (scenario?: string) => `npx edgeload run${scenario ? `
 
 const regions: readonly Region[] = ["wnam", "enam", "sam", "weur", "eeur", "apac", "oc", "afr", "me"];
 
+export interface RunFlags { overrides: Partial<Options>; note?: string; json: boolean }
+
 type Command = { command: "help" } | { command: "version" } | {
   command: "init"; path?: string; url?: string;
 } | {
   command: "deploy"; path?: string;
-} | {
-  command: "run"; path?: string; overrides: Partial<Options>; json: boolean;
-} | {
-  command: "url"; url: string; overrides: Partial<Options>; json: boolean;
-};
+} | ({
+  command: "run"; path?: string;
+} & RunFlags) | ({
+  command: "url"; url: string;
+} & RunFlags);
 
 const isUrl = (value: string) => /^https?:\/\//i.test(value);
 
@@ -61,6 +64,7 @@ export function parseCommand(args: string[]): Command {
       "rate-per-runner": { type: "string" },
       duration: { type: "string", short: "z" },
       region: { type: "string", multiple: true },
+      note: { type: "string" },
       json: { type: "boolean" },
     },
   });
@@ -95,6 +99,6 @@ export function parseCommand(args: string[]): Command {
     if (!region) throw new Error(`Unknown region: ${value}`);
     return region;
   });
-  const json = values.json ?? false;
-  return url ? { command: "url", url: new URL(url).href, overrides, json } : { command: "run", path, overrides, json };
+  const flags = { overrides, json: values.json ?? false, ...(values.note !== undefined && { note: values.note }) };
+  return url ? { command: "url", url: new URL(url).href, ...flags } : { command: "run", path, ...flags };
 }

@@ -155,3 +155,33 @@ it("drops iterations that would exceed the in-flight limit", async () => {
   expect(done.total.iterations + done.total.droppedIterations).toBeLessThanOrEqual(35);
   expect(done.total.errors).toEqual({});
 }, 8_000);
+
+it("shares the result of a finished run by its link only", async () => {
+  await env.TARGET.fetch("https://target.test/mode", { method: "POST", body: "ok" });
+  const begin = async (note: string) => {
+    const response = await SELF.fetch("https://worker.test/runs", {
+      method: "POST", headers, body: JSON.stringify({ title: "<b>search</b>", note, overrides: { duration: "3s" } }),
+    });
+    return response.json<RunStatus>();
+  };
+  const first = await begin("before");
+  const page = (id: string) => SELF.fetch(`https://worker.test/r/${id}`);
+  expect((await page(first.id)).status).toBe(404);
+  await finished(first.id, "done");
+  const second = await begin("after");
+  await finished(second.id, "done");
+
+  const response = await page(second.id);
+  expect(response.headers.get("Content-Security-Policy")).toContain("default-src 'none'");
+  const body = await response.text();
+  expect(body).toContain("&#60;b&#62;search&#60;/b&#62;");
+  expect(body).not.toContain("<b>search");
+  expect(body).toContain("Response time during the test");
+  expect(body).toMatch(/than the previous run|the same as the previous run/);
+  expect(body).toContain(`href="${first.id}"`);
+  expect(body).toContain("before");
+  expect(await (await page(first.id)).text()).not.toContain("previous run");
+
+  expect((await page(crypto.randomUUID())).status).toBe(404);
+  expect((await SELF.fetch(`https://worker.test/runs/${second.id}`)).status).toBe(401);
+}, 15_000);

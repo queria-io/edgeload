@@ -1,20 +1,25 @@
 import { DurableObject } from "cloudflare:workers";
 import type { Options, Region, RunStatus, WorkerVars } from "../protocol";
+import type { History, Point } from "./history";
 import type { Runner } from "./runner";
 import { validate } from "./options";
-import { distribution } from "./histogram";
+import { distribution, quantile, since } from "./histogram";
 import { add, stats, totals, type Stats } from "./stats";
 
 export interface Env extends WorkerVars {
   COORDINATOR: DurableObjectNamespace<Coordinator>;
   RUNNER: DurableObjectNamespace<Runner>;
+  HISTORY: DurableObjectNamespace<History>;
 }
 
 const WATCH_MS = 2_000;
 const MIN_REQUESTS = 100;
 const BATCH_SIZE = 6;
+const MAX_POINTS = 60;
 
-interface Run {
+export interface Labels { title: string; note: string }
+
+interface Run extends Labels {
   id: string;
   options: Options;
   regions: Region[];
@@ -29,13 +34,15 @@ interface Run {
 export class Coordinator extends DurableObject<Env> {
   #queue: Promise<unknown> = Promise.resolve();
   #cached?: { at: number; samples: Stats[] };
+  /** Everything up to the last point of the series. Lost if the object restarts; the series then has a gap. */
+  #measured?: { elapsedMs: number; stats: Stats };
 
-  async start(id: string, options: Options) {
+  async start(id: string, options: Options, labels: Labels) {
     return this.#serial(async () => {
       const { regions, durationMs, timeoutMs, ratePerRunner } = validate(options);
       const startedAt = Date.now();
       const runners = Math.max(1, Math.ceil(options.rate / regions.length / ratePerRunner));
-      const run: Run = { id, options, regions, startedAt, stopAt: startedAt + durationMs, timeoutMs, runners };
+      const run: Run = { ...labels, id, options, regions, startedAt, stopAt: startedAt + durationMs, timeoutMs, runners };
       await Promise.all([this.ctx.storage.put("run", run), this.ctx.storage.setAlarm(Math.min(run.stopAt, startedAt + WATCH_MS))]);
       try {
         await this.#fanOut(run, (runner, region, i) => runner.start({
@@ -69,6 +76,7 @@ export class Coordinator extends DurableObject<Env> {
     if (!this.#cached || now - this.#cached.at >= 500) {
       this.#cached = { at: now, samples: await this.#fanOut(run, runner => runner.snapshot()) };
     }
+    await this.#measure(run, this.#cached.samples, this.#cached.at - run.startedAt);
     const status = this.#status(run, this.#cached.samples);
     const { requests, errors } = status.total;
     const threshold = run.options.abortOnErrorRate;
@@ -88,9 +96,36 @@ export class Coordinator extends DurableObject<Env> {
       await this.ctx.storage.put("run", run);
     }
     const samples = await this.#fanOut(run, runner => runner.stop());
-    run.final = this.#status(run, samples);
+    const status = this.#status(run, samples);
+    await this.#measure(run, samples, status.elapsedMs);
+    const series = await this.ctx.storage.get<Point[]>("series") ?? [];
+    try {
+      await this.env.HISTORY.getByName("history").add({ title: run.title, note: run.note, status, series });
+    } catch (err) {
+      // The run itself is fine: only its result page is missing.
+      console.error("Could not save the result", err);
+    }
+    run.final = status;
     await Promise.all([this.ctx.storage.put("run", run), this.ctx.storage.deleteAlarm()]);
     return run.final;
+  }
+
+  /** Adds a point to the series when enough time has passed since the last one. */
+  async #measure(run: Run, samples: Stats[], elapsedMs: number) {
+    const last = this.#measured ?? (await this.ctx.storage.get("series") ? undefined : { elapsedMs: 0, stats: stats() });
+    const interval = run.ending ? 1_000 : Math.max(WATCH_MS, (run.stopAt - run.startedAt) / MAX_POINTS);
+    // Alarms come a little early or late.
+    if (last && elapsedMs - last.elapsedMs < 0.9 * interval) return;
+    const all = stats();
+    for (const sample of samples) add(all, sample);
+    this.#measured = { elapsedMs, stats: all };
+    if (!last) return;
+    const latency = since(all.latency, last.stats.latency);
+    const point: Point = {
+      elapsedMs, rps: (all.requests - last.stats.requests) * 1000 / (elapsedMs - last.elapsedMs),
+      p50: quantile(latency, .5), p95: quantile(latency, .95),
+    };
+    await this.ctx.storage.put("series", [...await this.ctx.storage.get<Point[]>("series") ?? [], point]);
   }
 
   async #fanOut<T>(run: Run, call: (runner: DurableObjectStub<Runner>, region: number, i: number) => Promise<T>) {
