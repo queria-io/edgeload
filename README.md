@@ -13,6 +13,8 @@ npx edgeload https://api.example.com/v1/x
 This sends 10 requests per second for 10 seconds from North America, Europe and Asia. While it runs, the terminal shows the progress, the throughput and the response times. At the end, you get the results for each region:
 
 ```
+https://api.example.com/v1/x
+
 region  requests  req/s  p50  p90  p95  p99  max  errors
 wnam          33    3.3   68   92  101  118  118       0
 weur          33    3.3   31   39   42   44   44       0

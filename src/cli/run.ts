@@ -4,9 +4,11 @@ import { validate } from "../worker/options";
 import { readCredentials } from "./project";
 import { color, painter, results, screen } from "./screen";
 
-export function formatSummary(status: RunStatus) {
+export function formatSummary(status: RunStatus, title: string) {
   const advice = droppedAdvice(status);
   return [
+    title,
+    "",
     ...results(status),
     "",
     ...(advice ? [advice] : []),
@@ -105,7 +107,7 @@ export async function run(dir: string, request: StartRunRequest, json: boolean, 
     if (live) clear();
     process.off("SIGINT", onInterrupt);
   }
-  console.log(json ? JSON.stringify(status) : formatSummary(status).split("\n").map((line) => color(line, process.stdout)).join("\n"));
+  console.log(json ? JSON.stringify(status) : formatSummary(status, title).split("\n").map((line) => color(line, process.stdout)).join("\n"));
   const failed = failure(status);
   if (failed) console.error(failed);
   return status.state === "done" && !failed ? 0 : 1;

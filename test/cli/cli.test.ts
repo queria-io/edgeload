@@ -233,7 +233,9 @@ describe("deployed scenario", () => {
 describe("run results", () => {
   it("formats the distribution, the regions and the reason for aborting", () => {
     const twoRegions = { ...sample, regions: [...sample.regions, { ...totals, region: "apac" as const, runners: 1 }] };
-    expect(formatSummary(twoRegions)).toBe(`region  requests  req/s  p50  p90  p95  p99  max  errors
+    expect(formatSummary(twoRegions, "scenario.js")).toBe(`scenario.js
+
+region  requests  req/s  p50  p90  p95  p99  max  errors
 weur          40   20.0  2.0  4.0  5.0  7.0  9.0       3
 apac          40   20.0  2.0  4.0  5.0  7.0  9.0       3
 total         40   20.0  2.0  4.0  5.0  7.0  9.0       3
@@ -252,7 +254,7 @@ Run aborted: error rate threshold exceeded after 2.0s`);
   it("formats a run without responses", () => {
     const empty = { ...totals, requests: 0, droppedIterations: 0, errors: {}, latencyMs: null };
     const status = { ...sample, total: empty, distribution: [], regions: [{ ...empty, region: "weur" as const, runners: 1 }] };
-    expect(formatSummary(status)).not.toContain("Response time");
+    expect(formatSummary(status, "scenario.js")).not.toContain("Response time");
     expect(screen(status, "scenario.js", 120_000, []).join("\n")).toContain("0 requests  20.0 req/s  0.00% errors");
   });
 

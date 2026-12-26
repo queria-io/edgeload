@@ -33,9 +33,8 @@ interface Project { dir: string; config: string; scenario: string }
 
 async function deployAndRun({ dir, config, scenario }: Project, overrides: Partial<Options>, json: boolean, title: string) {
   if (!await isDeployed(dir, config, scenario)) {
-    console.error("The scenario or its settings are not deployed yet. Deploying");
-    // Standard output is left to the result.
-    await deploy(dir, config, scenario, "stderr");
+    console.error("Deploying to your Cloudflare account");
+    await deploy(dir, config, scenario, { quiet: true });
   }
   return run(dir, { overrides }, json, title);
 }

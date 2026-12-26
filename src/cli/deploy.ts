@@ -39,13 +39,14 @@ export function captureDeployUrl(output: string, name: string) {
   return urls.find((url) => new URL(url).hostname.startsWith(`${name}.`));
 }
 
-type Stdout = "inherit" | "stderr" | "pipe";
+/** Where the output of Wrangler goes. "ignore" and "pipe" also keep it from asking questions. */
+type Stdout = "inherit" | "stderr" | "pipe" | "ignore";
 
 function wranglerProcess(args: string[], cwd: string, stdout: Stdout, env?: NodeJS.ProcessEnv) {
   const pkg = createRequire(import.meta.url).resolve("wrangler/package.json");
   return spawn(process.execPath, [join(dirname(pkg), "bin/wrangler.js"), ...args], {
     cwd, env: { ...process.env, ...env },
-    stdio: stdout === "pipe" ? ["ignore", "pipe", "ignore"] : ["inherit", stdout === "stderr" ? 2 : "inherit", "inherit"],
+    stdio: stdout === "pipe" || stdout === "ignore" ? ["ignore", stdout, "ignore"] : ["inherit", stdout === "stderr" ? 2 : "inherit", "inherit"],
   });
 }
 
@@ -107,7 +108,7 @@ export async function waitUntilReady(url: string, token: string, deployed: strin
   throw new Error(`${url} did not become ready. Run edgeload deploy again`);
 }
 
-export async function deploy(dir: string, input: string, scenario: string, stdout: "inherit" | "stderr" = "inherit") {
+export async function deploy(dir: string, input: string, scenario: string, { quiet = false } = {}) {
   const config = parseConfig(input);
   const { name, hosts } = config;
   const scenarioSecrets = readSecrets(config);
@@ -133,9 +134,14 @@ export async function deploy(dir: string, input: string, scenario: string, stdou
   const secrets = join(scratch, "secrets.json");
   try {
     await writeFile(secrets, JSON.stringify({ ...scenarioSecrets, EDGELOAD_TOKEN: token }), { mode: 0o600 });
-    const child = wranglerProcess(["deploy", "-c", cfg, "--secrets-file", secrets], dir, stdout, { WRANGLER_OUTPUT_FILE_PATH: output });
-    const [code] = await once(child, "close");
-    if (code !== 0) throw new Error("wrangler deploy failed");
+    const upload = async (stdout: Stdout) => {
+      const child = wranglerProcess(["deploy", "-c", cfg, "--secrets-file", secrets], dir, stdout, { WRANGLER_OUTPUT_FILE_PATH: output });
+      const [code] = await once(child, "close");
+      return code === 0;
+    };
+    // The second time, Wrangler shows what went wrong, or asks for what it needs, such as the account.
+    const uploaded = quiet ? await upload("ignore") || await upload("stderr") : await upload("inherit");
+    if (!uploaded) throw new Error("wrangler deploy failed");
     const url = captureDeployUrl((await readOptional(output)) ?? "", name);
     if (!url) throw new Error("Wrangler did not report a workers.dev URL");
     const save = async (credentials: Credentials) => {
