@@ -4,9 +4,9 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { SCENARIO_MODULE, type RunStatus } from "../../src/protocol";
 import { afterInit, parseCommand, runCommand } from "../../src/cli/args";
-import { bundleOptions, captureDeployUrl, checkDeployed, deploy, fingerprint, parseAuthToken, waitUntilReady, wranglerConfig } from "../../src/cli/deploy";
+import { bundleOptions, captureDeployUrl, deploy, fingerprint, isDeployed, parseAuthToken, waitUntilReady, wranglerConfig } from "../../src/cli/deploy";
 import * as project from "../../src/cli/project";
-import { formatSummary, run } from "../../src/cli/run";
+import { droppedAdvice, failure, formatSummary, run } from "../../src/cli/run";
 
 const totals = {
   requests: 40, iterations: 48, droppedIterations: 8, achievedRps: 20,
@@ -42,13 +42,27 @@ describe("next commands", () => {
 
 describe("deployment", () => {
   it("sets the migration, bindings, compatibility date, and allowed hosts", () => {
-    expect(wranglerConfig("load-test", ["api.example.com", "static.example.com"])).toEqual({
+    expect(wranglerConfig({ name: "load-test", hosts: [], secrets: ["API_KEY"] }, ["api.example.com", "static.example.com"])).toEqual({
       name: "load-test", main: "worker.js", compatibility_date: "2026-12-01",
       durable_objects: { bindings: [{ name: "COORDINATOR", class_name: "Coordinator" }, { name: "RUNNER", class_name: "Runner" }] },
       migrations: [{ tag: "v1", new_sqlite_classes: ["Coordinator", "Runner"] }],
-      vars: { ALLOWED_HOSTS: "api.example.com,static.example.com" },
+      vars: { ALLOWED_HOSTS: "api.example.com,static.example.com", SCENARIO_SECRETS: "API_KEY" },
       observability: { enabled: true },
     });
+  });
+
+  it("deploys to the account in the config", () => {
+    const accountId = "0123456789abcdef0123456789abcdef";
+    expect(wranglerConfig({ name: "load-test", hosts: [], secrets: [], accountId }, [])).toMatchObject({ account_id: accountId });
+  });
+
+  it("rejects bad account IDs, reserved secret names and unset secrets", () => {
+    const base = { name: "load-test", hosts: ["api.example.com"] };
+    const parse = (extra: object) => project.parseConfig(JSON.stringify({ ...base, ...extra }));
+    expect(() => parse({ accountId: "my-account" })).toThrow("accountId");
+    for (const secrets of ["API_KEY", ["EDGELOAD_TOKEN"], ["RUNNER"], ["A-B"], [1]]) expect(() => parse({ secrets })).toThrow("secrets");
+    expect(project.readSecrets(parse({ secrets: ["API_KEY"] }), { API_KEY: "k", OTHER: "x" })).toEqual({ API_KEY: "k" });
+    expect(() => project.readSecrets(parse({ secrets: ["API_KEY"] }), {})).toThrow("Set API_KEY in your environment");
   });
 
   it("bundles the package Worker entry with a scenario alias", () => {
@@ -114,23 +128,53 @@ describe("deployment", () => {
   });
 });
 
+describe("init with a URL", () => {
+  it("tells a URL from a directory", () => {
+    const url = "https://api.example.com/v1/x?q=1";
+    expect(parseCommand(["init"])).toEqual({ command: "init" });
+    expect(parseCommand(["init", url])).toEqual({ command: "init", url });
+    expect(parseCommand(["init", "demo", url])).toEqual({ command: "init", path: "demo", url });
+    expect(() => parseCommand(["init", "a", "b"])).toThrow("Usage");
+    expect(() => parseCommand(["init", "--rate", "1"])).toThrow("Run flags");
+    expect(afterInit(undefined, url)).not.toContain("edgeload.json");
+  });
+
+  it("writes the hostname and the request", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "edgeload-cli-"));
+    try {
+      await project.init(dir, "https://www.example.org/a?b=\"c\"");
+      expect(JSON.parse(await readFile(join(dir, "edgeload.json"), "utf8")).hosts).toEqual(["www.example.org"]);
+      expect(await readFile(join(dir, "scenario.js"), "utf8")).toContain('http.get("https://www.example.org/a?b=%22c%22")');
+      await expect(project.init(join(dir, "local"), "http://localhost:8787/")).rejects.toThrow("localhost is not allowed");
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("deployed scenario", () => {
   const config = JSON.stringify({ name: "load-test", hosts: ["api.example.com"] });
   const source = 'export const options = { rate: 1, duration: "1s" };\nexport default async (http) => { await http.get("https://api.example.com/"); };\n';
 
-  it("refuses to run until the current scenario and config are deployed", async () => {
+  it("needs a deploy until the current scenario, config and secrets are deployed", async () => {
     const dir = await mkdtemp(join(tmpdir(), "edgeload-cli-"));
     const scenario = join(dir, "scenario.js");
+    const withSecret = JSON.stringify({ ...JSON.parse(config), secrets: ["EDGELOAD_TEST_KEY"] });
+    vi.stubEnv("EDGELOAD_TEST_KEY", "first");
     try {
       await writeFile(scenario, source);
-      await expect(checkDeployed(dir, config, scenario)).rejects.toThrow("Nothing is deployed yet");
+      expect(await isDeployed(dir, withSecret, scenario)).toBe(false);
       await mkdir(join(dir, ".edgeload"));
-      await writeFile(join(dir, ".edgeload", "credentials.json"), JSON.stringify({ deployed: await fingerprint(config, scenario) }));
-      await expect(checkDeployed(dir, config, scenario)).resolves.toBeUndefined();
-      await expect(checkDeployed(dir, config.replace("api.", "www."), scenario)).rejects.toThrow("changed since the last deploy");
+      await writeFile(join(dir, ".edgeload", "credentials.json"), JSON.stringify({ deployed: await fingerprint(withSecret, scenario) }));
+      expect(await isDeployed(dir, withSecret, scenario)).toBe(true);
+      expect(await isDeployed(dir, withSecret.replace("api.", "www."), scenario)).toBe(false);
+      vi.stubEnv("EDGELOAD_TEST_KEY", "second");
+      expect(await isDeployed(dir, withSecret, scenario)).toBe(false);
+      vi.stubEnv("EDGELOAD_TEST_KEY", "first");
       await writeFile(scenario, source.replace("rate: 1", "rate: 2"));
-      await expect(checkDeployed(dir, config, scenario)).rejects.toThrow("changed since the last deploy");
+      expect(await isDeployed(dir, withSecret, scenario)).toBe(false);
     } finally {
+      vi.unstubAllEnvs();
       await rm(dir, { recursive: true, force: true });
     }
   });
@@ -162,7 +206,23 @@ describe("deployed scenario", () => {
 describe("run results", () => {
   it("formats regional and total statistics, including the reason for aborting", () => {
     const stats = "40 requests  20.0 rps  min=1.0 ms  mean=3.0 ms  p50=2.0 ms  p90=4.0 ms  p95=5.0 ms  p99=7.0 ms  max=9.0 ms  errors: status_5xx=1, timeout=2  dropped iterations: 8";
-    expect(formatSummary(sample)).toBe(`weur  ${stats}\ntotal  ${stats}\nRun aborted: error rate threshold exceeded`);
+    expect(formatSummary(sample)).toBe(`weur  ${stats}\ntotal  ${stats}\n8 iterations were skipped because the runners were busy. Try a lower --rate or more regions.\nRun aborted: error rate threshold exceeded`);
+  });
+
+  it("fails a finished run in which no request succeeded", () => {
+    const done = { ...sample, state: "done" as const };
+    expect(failure(done)).toBeUndefined();
+    expect(failure({ ...done, total: { ...totals, errors: { status_5xx: 30, timeout: 10 } } })).toBe("Every request failed");
+    expect(failure({ ...done, total: { ...totals, requests: 0, errors: {} } })).toBe("No request completed");
+  });
+
+  it("suggests a rate per runner that suits the response time", () => {
+    const slow = { ...totals, requests: 48, latencyMs: { ...totals.latencyMs, p95: 1000 } };
+    const status = { ...sample, options: { rate: 24, duration: "2m" }, total: slow };
+    expect(droppedAdvice(status)).toContain("--rate-per-runner 4.8 (now 24)");
+    expect(droppedAdvice({ ...status, total: { ...slow, requests: 96 } })).toContain("--rate-per-runner 2.4");
+    expect(droppedAdvice({ ...status, total: { ...slow, latencyMs: null } })).toContain("lower --rate");
+    expect(droppedAdvice({ ...status, total: { ...slow, droppedIterations: 0 } })).toBeUndefined();
   });
 
   it("sends DELETE on SIGINT and returns the final stopped status as JSON", async () => {

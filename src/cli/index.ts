@@ -2,7 +2,7 @@
 import { join, resolve } from "node:path";
 import { version } from "../../package.json";
 import { afterInit, help, parseCommand, runCommand } from "./args";
-import { checkDeployed, deploy } from "./deploy";
+import { deploy, isDeployed } from "./deploy";
 import { findProject, init } from "./project";
 import { run } from "./run";
 
@@ -12,8 +12,8 @@ async function main(args: string[]) {
   if (options.command === "version") return console.log(version);
   if (options.command === "init") {
     const dir = options.path ?? ".";
-    await init(dir);
-    return console.log(`Created edgeload.json and scenario.js in ${resolve(dir)}\nNext:\n${afterInit(options.path)}`);
+    await init(dir, options.url);
+    return console.log(`Created edgeload.json and scenario.js in ${resolve(dir)}\nNext:\n${afterInit(options.path, options.url)}`);
   }
   const { dir, config } = await findProject(options.path);
   const scenario = options.path ? resolve(options.path) : join(dir, "scenario.js");
@@ -21,7 +21,11 @@ async function main(args: string[]) {
     await deploy(dir, config, scenario);
     return console.log(`Ready. Start the test with: ${runCommand(options.path)}`);
   }
-  await checkDeployed(dir, config, scenario);
+  if (!await isDeployed(dir, config, scenario)) {
+    console.error("The scenario or its settings are not deployed yet. Deploying");
+    // Standard output is left to the result.
+    await deploy(dir, config, scenario, "stderr");
+  }
   return run(dir, { overrides: options.overrides }, options.json);
 }
 

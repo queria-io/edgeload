@@ -42,7 +42,8 @@ export interface Http {
 /** Shape of a scenario module after bundling. */
 export interface Scenario {
   options: Options;
-  default: (http: Http) => Promise<void>;
+  /** `env` holds the environment variables named by `secrets` in edgeload.json. */
+  default: (http: Http, env: Record<string, string>) => Promise<void>;
 }
 
 /**
@@ -51,6 +52,9 @@ export interface Scenario {
  * tests map it to a fixture.
  */
 export const SCENARIO_MODULE = "edgeload-scenario";
+
+/** Iterations a runner has in flight at most: Cloudflare allows 6 simultaneous outbound connections. */
+export const MAX_IN_FLIGHT = 6;
 
 /** Worker bindings. The CLI writes them into the generated wrangler config. */
 export const BINDINGS = {
@@ -63,6 +67,8 @@ export interface WorkerVars {
   EDGELOAD_TOKEN: string;
   /** Comma-separated hostnames the scenario may request. Set by the CLI at deploy. */
   ALLOWED_HOSTS: string;
+  /** Comma-separated names of the secrets to pass to the scenario. Set by the CLI at deploy. */
+  SCENARIO_SECRETS?: string;
 }
 
 // HTTP API of the Worker. Every request carries

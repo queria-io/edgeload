@@ -116,6 +116,13 @@ it("keeps the total rate when each runner starts less than one iteration", async
   for (const region of done.regions) expect(region.iterations).toBeGreaterThan(0);
 }, 8_000);
 
+it("passes only the listed secrets to the scenario", async () => {
+  const run = await start({ duration: "500ms" }, "key");
+  const done = await finished(run.id, "done");
+  expect(done.total.requests).toBeGreaterThan(0);
+  expect(done.total.errors).toEqual({});
+}, 8_000);
+
 it("stops all runners via DELETE", async () => {
   const run = await start({ duration: "20s" });
   const stopped = await status(run.id, "DELETE");

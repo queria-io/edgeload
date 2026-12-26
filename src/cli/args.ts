@@ -2,7 +2,7 @@ import { parseArgs } from "node:util";
 import type { Options, Region } from "../protocol";
 
 export const help = `Usage:
-  edgeload init [dir]
+  edgeload init [dir] [https://api.example.com/path]
   edgeload deploy [scenario.js]
   edgeload run [scenario.js] [--rate n] [--duration 2m] [--region weur --region apac] [--rate-per-runner n] [--json]
   edgeload --version
@@ -10,10 +10,9 @@ export const help = `Usage:
 eload is a shorter name for the same command.`;
 
 /** The commands to type next, with the path the user gave: `run` checks and starts the scenario it is given. */
-export const afterInit = (dir?: string) => [
+export const afterInit = (dir?: string, url?: string) => [
   ...(dir ? [`cd ${dir}`] : []),
-  "Set your hostnames in edgeload.json and write your requests in scenario.js",
-  "npx edgeload deploy",
+  url ? "Edit the requests and the rate in scenario.js" : "Set your hostnames in edgeload.json and write your requests in scenario.js",
   "npx edgeload run",
 ].map((step, i) => `  ${i + 1}. ${step}`).join("\n");
 
@@ -22,7 +21,9 @@ export const runCommand = (scenario?: string) => `npx edgeload run${scenario ? `
 const regions: readonly Region[] = ["wnam", "enam", "sam", "weur", "eeur", "apac", "oc", "afr", "me"];
 
 type Command = { command: "help" } | { command: "version" } | {
-  command: "init" | "deploy" | "run"; path?: string; overrides: Partial<Options>; json: boolean;
+  command: "init"; path?: string; url?: string;
+} | {
+  command: "deploy" | "run"; path?: string; overrides: Partial<Options>; json: boolean;
 };
 
 function positive(flag: string, value: string) {
@@ -48,8 +49,17 @@ export function parseCommand(args: string[]): Command {
   });
   if (values.help) return { command: "help" };
   if (values.version) return { command: "version" };
+  if (command === "init" && !Object.keys(values).length) {
+    const given = [path, ...extra].filter((value) => value !== undefined);
+    const [url, ...otherUrls] = given.filter((value) => /^https?:\/\//i.test(value));
+    const [dir, ...otherDirs] = given.filter((value) => !/^https?:\/\//i.test(value));
+    if (otherUrls.length || otherDirs.length) throw new Error(help);
+    return { command, path: dir, url };
+  }
   if (extra.length || (command !== "init" && command !== "deploy" && command !== "run")) throw new Error(help);
-  if (command !== "run" && Object.keys(values).length) throw new Error("Run flags are only available with edgeload run");
+  if (command === "init" || (command === "deploy" && Object.keys(values).length)) {
+    throw new Error("Run flags are only available with edgeload run");
+  }
   const overrides: Partial<Options> = {};
   if (values.rate !== undefined) overrides.rate = positive("--rate", values.rate);
   if (values["rate-per-runner"] !== undefined) {
