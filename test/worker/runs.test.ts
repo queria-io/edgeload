@@ -4,6 +4,7 @@ import { expect, it } from "vitest";
 import type { Options, RunStatus } from "../../src/protocol";
 import worker from "../../src/worker/index";
 import type { Env } from "../../src/worker/coordinator";
+import { iterationsBefore } from "../../src/worker/runner";
 
 declare global {
   namespace Cloudflare {
@@ -101,10 +102,16 @@ it("divides the rate among more runners when ratePerRunner is lower", async () =
 }, 8_000);
 
 it("keeps the total rate when each runner starts less than one iteration", async () => {
+  const runners = 21;
+  const total = (tick: number) => Array.from({ length: runners }, (_, i) => iterationsBefore(tick, 10 / runners, i / runners))
+    .reduce((a, b) => a + b, 0);
+  // 10 per second is one per 100 ms tick.
+  for (const tick of [0, 1, 7, 20, 100]) expect(Math.abs(total(tick) - tick)).toBeLessThanOrEqual(1);
+
   const run = await start({ rate: 10, duration: "2s", ratePerRunner: 0.5, regions: ["wnam", "weur", "apac"] });
   const done = await finished(run.id, "done");
   expect(done.regions[0]?.runners).toBe(7);
-  expect(done.total.iterations + done.total.droppedIterations).toBeGreaterThanOrEqual(17);
+  // Runners that start late have less of the 2 seconds left, so only the upper bound is exact.
   expect(done.total.iterations + done.total.droppedIterations).toBeLessThanOrEqual(20);
   for (const region of done.regions) expect(region.iterations).toBeGreaterThan(0);
 }, 8_000);

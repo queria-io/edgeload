@@ -16,6 +16,9 @@ export interface RunnerConfig {
   timeoutMs: number;
 }
 
+/** Iterations a runner is due to start before a tick. */
+export const iterationsBefore = (tick: number, rate: number, phase: number) => Math.ceil(tick * rate / (1000 / TICK_MS) - phase);
+
 interface Progress {
   config: RunnerConfig;
   firstTickAt?: number;
@@ -63,7 +66,7 @@ export class Runner extends DurableObject<WorkerVars> {
     const sliceStart = Date.now();
     const firstTickAt = p.firstTickAt ??= sliceStart;
     const end = Math.min(stopAt, sliceStart + SLICE_MS);
-    const slots = (tick: number) => Math.ceil(tick * rate / (1000 / TICK_MS) - phase);
+    const slots = (tick: number) => iterationsBefore(tick, rate, phase);
     while (!p.stopped) {
       const now = Date.now();
       const tickAt = firstTickAt + p.tick * TICK_MS;
