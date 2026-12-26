@@ -135,7 +135,6 @@ export async function deploy(dir: string, input: string, scenario: string) {
     await rename(pending, join(out, "credentials.json"));
     console.log("Waiting for the Worker to become ready");
     await waitUntilReady(url, token);
-    console.log("Ready. Start the test with: npx edgeload run");
   } finally {
     await rm(scratch, { recursive: true, force: true });
   }
