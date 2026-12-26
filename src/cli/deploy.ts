@@ -10,7 +10,7 @@ import { build, type BuildOptions } from "esbuild";
 import { version } from "../../package.json";
 import { BINDINGS, SCENARIO_MODULE } from "../protocol";
 import { validateHost, verifyTargets } from "./guard";
-import { ensureVerificationToken, parseConfig, readCredentials, readOptional, readSecrets, type Config } from "./project";
+import { ensureVerificationToken, parseConfig, readCredentials, readOptional, readSecrets, type Config, type Credentials } from "./project";
 
 /** Fixed, so that a release behaves the same whenever it is deployed. */
 const COMPATIBILITY_DATE = "2026-12-01";
@@ -130,11 +130,16 @@ export async function deploy(dir: string, input: string, scenario: string, stdou
     if (code !== 0) throw new Error("wrangler deploy failed");
     const url = captureDeployUrl((await readOptional(output)) ?? "", name);
     if (!url) throw new Error("Wrangler did not report a workers.dev URL");
-    const pending = join(scratch, "credentials.json");
-    await writeFile(pending, JSON.stringify({ url, token, deployed }) + "\n", { mode: 0o600 });
-    await rename(pending, join(out, "credentials.json"));
+    const save = async (credentials: Credentials) => {
+      const pending = join(scratch, "credentials.json");
+      await writeFile(pending, JSON.stringify(credentials) + "\n", { mode: 0o600 });
+      await rename(pending, join(out, "credentials.json"));
+    };
+    await save({ url, token });
     console.error("Waiting for the Worker to become ready");
     await waitUntilReady(url, token, deployed);
+    // Saved last, so that a run after a timeout deploys again instead of reaching the previous version.
+    await save({ url, token, deployed });
   } finally {
     await rm(scratch, { recursive: true, force: true });
   }
