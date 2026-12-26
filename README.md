@@ -31,7 +31,7 @@ Requirements: Node.js 22.19+, a Cloudflare account on the **Workers Paid** plan 
    npx edgeload deploy
    ```
 
-   You can pass an explicit scenario path (`npx edgeload deploy path/to/scenario.js`). If you cloned a project, `edgeload deploy` generates your own verification token in `.edgeload/verify-token` and prints the proof to publish for any unverified host. The first deploy creates a separate bearer token and uploads it as the `EDGELOAD_TOKEN` Worker secret. The Worker URL and bearer token are stored in `.edgeload/credentials.json` (`0600`). The command returns once the Worker answers.
+   You can pass an explicit scenario path (`npx edgeload deploy path/to/scenario.js`); then pass the same path to `edgeload run`. If you cloned a project, `edgeload deploy` generates your own verification token in `.edgeload/verify-token` and prints the proof to publish for any unverified host. The first deploy creates a separate bearer token and uploads it as the `EDGELOAD_TOKEN` Worker secret. The Worker URL and bearer token are stored in `.edgeload/credentials.json` (`0600`). The command returns once the Worker answers.
 
 4. Run the test. The scenario runs as it was deployed, so deploy again after you change `scenario.js` or `edgeload.json`; `edgeload run` stops with an error if you forget:
 

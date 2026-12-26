@@ -9,6 +9,16 @@ export const help = `Usage:
 
 eload is a shorter name for the same command.`;
 
+/** The commands to type next, with the path the user gave: `run` checks and starts the scenario it is given. */
+export const afterInit = (dir?: string) => [
+  ...(dir ? [`cd ${dir}`] : []),
+  "Set your hostnames in edgeload.json and write your requests in scenario.js",
+  "npx edgeload deploy",
+  "npx edgeload run",
+].map((step, i) => `  ${i + 1}. ${step}`).join("\n");
+
+export const runCommand = (scenario?: string) => `npx edgeload run${scenario ? ` ${scenario}` : ""}`;
+
 const regions: readonly Region[] = ["wnam", "enam", "sam", "weur", "eeur", "apac", "oc", "afr", "me"];
 
 type Command = { command: "help" } | { command: "version" } | {

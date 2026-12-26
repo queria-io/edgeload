@@ -10,9 +10,14 @@ const MAX_IN_FLIGHT = 6;
 
 export interface RunnerConfig {
   rate: number;
+  /** Fraction of an iteration (0..1) this runner starts later than the first one, so that runners take turns. */
+  phase: number;
   stopAt: number;
   timeoutMs: number;
 }
+
+/** Iterations a runner is due to start before a tick. */
+export const iterationsBefore = (tick: number, rate: number, phase: number) => Math.ceil(tick * rate / (1000 / TICK_MS) - phase);
 
 interface Progress {
   config: RunnerConfig;
@@ -57,11 +62,11 @@ export class Runner extends DurableObject<WorkerVars> {
   async alarm() {
     const p = this.#progress;
     if (!p || p.stopped) return;
-    const { rate, stopAt, timeoutMs } = p.config;
+    const { rate, phase, stopAt, timeoutMs } = p.config;
     const sliceStart = Date.now();
     const firstTickAt = p.firstTickAt ??= sliceStart;
     const end = Math.min(stopAt, sliceStart + SLICE_MS);
-    const slots = (tick: number) => Math.floor(tick * rate / (1000 / TICK_MS));
+    const slots = (tick: number) => iterationsBefore(tick, rate, phase);
     while (!p.stopped) {
       const now = Date.now();
       const tickAt = firstTickAt + p.tick * TICK_MS;
