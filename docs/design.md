@@ -11,15 +11,15 @@ Architecture decisions derived from Cloudflare Workers / Durable Objects platfor
 | Active CPU time per invocation | **30 s** default, configurable up to **5 min** (`limits.cpu_ms`) | Simple `fetch` + histogram update is ~0.05–0.2 ms CPU (**estimate (unmeasured)**); 50 req/s uses ~2.5–10 ms CPU/s. (Workers Free is **10 ms**, unusable.) |
 | Memory | **128 MB** per V8 isolate (shared across colocated DOs of the same class) | Runner state (fixed histogram + counters + bounded in-flight promises) stays < 1 MB (**estimate (unmeasured)**). Unread response bodies should be cancelled/drained promptly. |
 
-**Decision — max rate per Runner & sharding:** Cap each Runner at **`MAX_RATE_PER_RUNNER = 50` iter/s** (**estimate (unmeasured)**, targeting ≤100 ms TTFB with headroom below the `6 / 0.1 s = 60 req/s` queueing cliff). For a total `options.rate` across `R = regions.length` (default 3 regions: `["wnam", "weur", "apac"]`):
+**Decision — max rate per Runner & sharding:** Cap each Runner at **`MAX_RATE_PER_RUNNER = 50` iter/s** (**estimate (unmeasured)**, targeting ≤100 ms TTFB with headroom below the `6 / 0.1 s = 60 req/s` queueing cliff). For a slower target, `options.ratePerRunner` lowers the cap, so that more Runners share the rate. For a total `options.rate` across `R = regions.length` (default 3 regions: `["wnam", "weur", "apac"]`):
 
 ```text
 regionRate = options.rate / R
-N          = max(1, ceil(regionRate / 50))   // Runners per region
+N          = max(1, ceil(regionRate / ratePerRunner))   // Runners per region (ratePerRunner = 50 by default)
 runnerRate = regionRate / N                  // iter/s per Runner
 ```
 
-Because `StartRunRequest` sends only `options` (`rate`, `regions`), the Coordinator computes `N` deterministically and reports it via `RegionStatus.runners`; the CLI can apply the same formula locally for pre-run cost estimates. Example: `1,000 iter/s` across 3 regions → `333.33 iter/s` per region → **`N = 7` Runners/region (`21` Runners total)** at `~47.6 iter/s` each.
+Because `StartRunRequest` sends only `options` (`rate`, `regions`, `ratePerRunner`), the Coordinator computes `N` deterministically and reports it via `RegionStatus.runners`; the CLI can apply the same formula locally for pre-run cost estimates. Example: `1,000 iter/s` across 3 regions → `333.33 iter/s` per region → **`N = 7` Runners/region (`21` Runners total)** at `~47.6 iter/s` each.
 
 ## 2. Subrequest Limits
 
@@ -47,7 +47,7 @@ Because `StartRunRequest` sends only `options` (`rate`, `regions`), the Coordina
 - Each Runner starts its pacing clock at its first tick and uses the shared `stopAt` deadline. Startup time contributes to the Coordinator's elapsed time for achieved RPS and adds no dropped iterations.
 - Inside each 10 s slice, loop with `await scheduler.wait(delay, { signal })` driven by a per-Runner `AbortController` so `stop()` interrupts immediately.
 - **Timer note (Spectre mitigation):** In production Workers, `Date.now()` and `performance.now()` stay frozen during pure CPU work and advance only across I/O (`fetch()`, `scheduler.wait()`, storage calls). Because every tick awaits `scheduler.wait()` and every request awaits `fetch()`, both tick scheduling and per-request latency (`performance.now()` before/after `fetch`) advance accurately.
-- **Fractional rate & saturation:** Maintain a floating-point token accumulator `tokens += runnerRate * 0.1`, launching `k = Math.floor(tokens); tokens -= k` iterations per tick. Cap concurrent in-flight iterations at **`MAX_IN_FLIGHT = 6`** per Runner. For one request per iteration, the header-wait ceiling is `6 / TTFB`. The 50 iter/s sizing assumes TTFB at or below about 120 ms and sufficiently short response handling. Runners drop iterations that miss their 100 ms tick or exceed the in-flight cap and report them in `droppedIterations`.
+- **Fractional rate & saturation:** Maintain a floating-point token accumulator `tokens += runnerRate * 0.1`, launching `k = Math.floor(tokens); tokens -= k` iterations per tick. Cap concurrent in-flight iterations at **`MAX_IN_FLIGHT = 6`** per Runner. For one request per iteration, the header-wait ceiling is `6 / TTFB`. The 50 iter/s sizing assumes TTFB at or below about 120 ms and sufficiently short response handling. Set `ratePerRunner` below `6 / TTFB` for slower targets. Runners drop iterations that miss their 100 ms tick or exceed the in-flight cap and report them in `droppedIterations`.
 
 The HTTP client returns redirect responses without following them so each outgoing destination goes through the allowlist check. It cancels unread, unlocked response bodies when the iteration finishes.
 

@@ -21,11 +21,11 @@ const sample: RunStatus = {
 
 describe("run flags", () => {
   it("parses duration, rate, repeated regions, and JSON alongside a scenario path", () => {
-    expect(parseCommand(["run", "cases/http.js", "--duration", "2m", "--rate", "10", "--region", "weur", "--region", "apac", "--json"]))
-      .toEqual({ command: "run", path: "cases/http.js", overrides: { duration: "2m", rate: 10, regions: ["weur", "apac"] }, json: true });
+    expect(parseCommand(["run", "cases/http.js", "--duration", "2m", "--rate", "10", "--rate-per-runner", "2.5", "--region", "weur", "--region", "apac", "--json"]))
+      .toEqual({ command: "run", path: "cases/http.js", overrides: { duration: "2m", rate: 10, ratePerRunner: 2.5, regions: ["weur", "apac"] }, json: true });
   });
 
-  it.each([["--duration", "0s"], ["--duration", "100"], ["--rate=Infinity"], ["--region", "unknown"], ["--rate=0"]])(
+  it.each([["--duration", "0s"], ["--duration", "100"], ["--rate=Infinity"], ["--region", "unknown"], ["--rate=0"], ["--rate-per-runner=0"]])(
     "rejects invalid flags (%s %s)",
     (...flags) => expect(() => parseCommand(["run", ...flags])).toThrow(),
   );

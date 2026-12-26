@@ -46,7 +46,7 @@ it("requires the configured bearer token", async () => {
 });
 
 it("rejects invalid overrides before creating a run", async () => {
-  for (const overrides of [{ rate: 0 }, { duration: "soon" }, { regions: ["unknown"] }, { abortOnErrorRate: 2 }]) {
+  for (const overrides of [{ rate: 0 }, { duration: "soon" }, { regions: ["unknown"] }, { abortOnErrorRate: 2 }, { ratePerRunner: 0 }, { ratePerRunner: 51 }]) {
     const response = await SELF.fetch("https://worker.test/runs", {
       method: "POST", headers, body: JSON.stringify({ overrides }),
     });
@@ -87,6 +87,12 @@ it("aborts above the threshold once enough requests have completed", async () =>
   expect(done.total.errors.status_5xx).toBe(done.total.requests);
   expect(done.regions[0]?.runners).toBe(2);
   expect(done.reason).toBe("error rate 1 > 0.05");
+}, 8_000);
+
+it("divides the rate among more runners when ratePerRunner is lower", async () => {
+  const run = await start({ rate: 20, duration: "700ms", ratePerRunner: 5 });
+  const done = await finished(run.id, "done");
+  expect(done.regions[0]?.runners).toBe(4);
 }, 8_000);
 
 it("stops all runners via DELETE", async () => {
