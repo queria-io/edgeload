@@ -69,12 +69,14 @@ export interface WorkerVars {
   ALLOWED_HOSTS: string;
   /** Comma-separated names of the secrets to pass to the scenario. Set by the CLI at deploy. */
   SCENARIO_SECRETS?: string;
+  /** Identifies this deploy, so that the CLI can tell when it has replaced the previous one. Set by the CLI. */
+  DEPLOYED?: string;
 }
 
 // HTTP API of the Worker. Every request carries
 // `Authorization: Bearer <EDGELOAD_TOKEN>`; anything else gets 401.
 //
-//   GET    /health                             -> 204 once the Worker and its token are live
+//   GET    /health                             -> 200 WorkerVars.DEPLOYED
 //   POST   /runs        body: StartRunRequest  -> 201 RunStatus
 //   GET    /runs/:id                           -> 200 RunStatus
 //   DELETE /runs/:id                           -> 200 RunStatus (stops all runners)

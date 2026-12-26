@@ -42,18 +42,18 @@ describe("next commands", () => {
 
 describe("deployment", () => {
   it("sets the migration, bindings, compatibility date, and allowed hosts", () => {
-    expect(wranglerConfig({ name: "load-test", hosts: [], secrets: ["API_KEY"] }, ["api.example.com", "static.example.com"])).toEqual({
+    expect(wranglerConfig({ name: "load-test", hosts: [], secrets: ["API_KEY"] }, ["api.example.com", "static.example.com"], "abc")).toEqual({
       name: "load-test", main: "worker.js", compatibility_date: "2026-12-01",
       durable_objects: { bindings: [{ name: "COORDINATOR", class_name: "Coordinator" }, { name: "RUNNER", class_name: "Runner" }] },
       migrations: [{ tag: "v1", new_sqlite_classes: ["Coordinator", "Runner"] }],
-      vars: { ALLOWED_HOSTS: "api.example.com,static.example.com", SCENARIO_SECRETS: "API_KEY" },
+      vars: { ALLOWED_HOSTS: "api.example.com,static.example.com", SCENARIO_SECRETS: "API_KEY", DEPLOYED: "abc" },
       observability: { enabled: true },
     });
   });
 
   it("deploys to the account in the config", () => {
     const accountId = "0123456789abcdef0123456789abcdef";
-    expect(wranglerConfig({ name: "load-test", hosts: [], secrets: [], accountId }, [])).toMatchObject({ account_id: accountId });
+    expect(wranglerConfig({ name: "load-test", hosts: [], secrets: [], accountId }, [], "abc")).toMatchObject({ account_id: accountId });
   });
 
   it("rejects bad account IDs, reserved secret names and unset secrets", () => {
@@ -185,17 +185,18 @@ describe("deployed scenario", () => {
     expect(parseAuthToken("not logged in")).toBeUndefined();
   });
 
-  it("waits until the Worker accepts the token", async () => {
+  it("waits until this deploy answers, not the previous one", async () => {
     const fetch = vi.fn<typeof globalThis.fetch>()
       .mockRejectedValueOnce(new TypeError("fetch failed"))
       .mockResolvedValueOnce(new Response("Unauthorized", { status: 401 }))
-      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+      .mockResolvedValueOnce(new Response("previous"))
+      .mockResolvedValueOnce(new Response("current"));
     vi.stubGlobal("fetch", fetch);
     try {
-      await waitUntilReady("https://load-test.example.workers.dev", "t", { attempts: 3, intervalMs: 0 });
-      expect(fetch).toHaveBeenCalledTimes(3);
-      fetch.mockResolvedValue(new Response("Not found", { status: 404 }));
-      await expect(waitUntilReady("https://load-test.example.workers.dev", "t", { attempts: 2, intervalMs: 0 }))
+      await waitUntilReady("https://load-test.example.workers.dev", "t", "current", { attempts: 4, intervalMs: 0 });
+      expect(fetch).toHaveBeenCalledTimes(4);
+      fetch.mockImplementation(async () => new Response("current", { status: 404 }));
+      await expect(waitUntilReady("https://load-test.example.workers.dev", "t", "current", { attempts: 2, intervalMs: 0 }))
         .rejects.toThrow("did not become ready");
     } finally {
       vi.unstubAllGlobals();

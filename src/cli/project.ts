@@ -37,7 +37,7 @@ export interface Config {
 
 const RESERVED: readonly string[] = [
   ...Object.values(BINDINGS).map(({ binding }) => binding),
-  "EDGELOAD_TOKEN", "ALLOWED_HOSTS", "SCENARIO_SECRETS",
+  "EDGELOAD_TOKEN", "ALLOWED_HOSTS", "SCENARIO_SECRETS", "DEPLOYED",
 ];
 
 export function parseConfig(input: string): Config {

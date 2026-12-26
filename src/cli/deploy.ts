@@ -15,13 +15,13 @@ import { ensureVerificationToken, parseConfig, readCredentials, readOptional, re
 /** Fixed, so that a release behaves the same whenever it is deployed. */
 const COMPATIBILITY_DATE = "2026-12-01";
 
-export function wranglerConfig({ name, accountId, secrets }: Config, allowed: string[]) {
+export function wranglerConfig({ name, accountId, secrets }: Config, allowed: string[], deployed: string) {
   const bindings = Object.values(BINDINGS);
   return {
     name, ...(accountId && { account_id: accountId }), main: "worker.js", compatibility_date: COMPATIBILITY_DATE,
     durable_objects: { bindings: bindings.map(({ binding, className }) => ({ name: binding, class_name: className })) },
     migrations: [{ tag: "v1", new_sqlite_classes: bindings.map(({ className }) => className) }],
-    vars: { ALLOWED_HOSTS: allowed.join(","), SCENARIO_SECRETS: secrets.join(",") },
+    vars: { ALLOWED_HOSTS: allowed.join(","), SCENARIO_SECRETS: secrets.join(","), DEPLOYED: deployed },
     observability: { enabled: true },
   };
 }
@@ -85,16 +85,15 @@ export async function isDeployed(dir: string, config: string, scenario: string) 
   return (await readCredentials(dir)).deployed === await fingerprint(config, scenario);
 }
 
-/** A new workers.dev address or secret takes a few seconds to reach every location. */
-export async function waitUntilReady(url: string, token: string, { attempts = 30, intervalMs = 2000 } = {}) {
+/** A new workers.dev address or version takes a few seconds to arrive. Until then, the previous deploy may answer. */
+export async function waitUntilReady(url: string, token: string, deployed: string, { attempts = 30, intervalMs = 2000 } = {}) {
   for (let i = 0; i < attempts; i++) {
     if (i) await delay(intervalMs);
     try {
       const response = await fetch(new URL("/health", url), {
         redirect: "error", signal: AbortSignal.timeout(10_000), headers: { Authorization: `Bearer ${token}` },
       });
-      await response.body?.cancel();
-      if (response.status === 204) return;
+      if (response.ok && await response.text() === deployed) return;
     } catch { /* The address does not resolve yet. */ }
   }
   throw new Error(`${url} did not become ready. Run edgeload deploy again`);
@@ -119,7 +118,7 @@ export async function deploy(dir: string, input: string, scenario: string, stdou
   const token = (await readCredentials(dir)).token ?? randomBytes(32).toString("hex");
   const deployed = await fingerprint(input, scenario);
   await build(bundleOptions(entry, scenario, join(out, "worker.js")));
-  await writeFile(join(dir, cfg), JSON.stringify(wranglerConfig(config, allowed), null, 2) + "\n");
+  await writeFile(join(dir, cfg), JSON.stringify(wranglerConfig(config, allowed, deployed), null, 2) + "\n");
 
   const scratch = await mkdtemp(join(out, "deploy-"));
   const output = join(scratch, "output.jsonl");
@@ -135,7 +134,7 @@ export async function deploy(dir: string, input: string, scenario: string, stdou
     await writeFile(pending, JSON.stringify({ url, token, deployed }) + "\n", { mode: 0o600 });
     await rename(pending, join(out, "credentials.json"));
     console.error("Waiting for the Worker to become ready");
-    await waitUntilReady(url, token);
+    await waitUntilReady(url, token, deployed);
   } finally {
     await rm(scratch, { recursive: true, force: true });
   }

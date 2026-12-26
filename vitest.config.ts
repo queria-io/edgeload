@@ -8,7 +8,7 @@ export default defineConfig({
     main: "./src/worker/index.ts",
     miniflare: {
       compatibilityDate: "2026-08-15",
-      bindings: { EDGELOAD_TOKEN: "local-test-token", ALLOWED_HOSTS: "target.test", SCENARIO_SECRETS: "API_KEY", API_KEY: "secret-value" },
+      bindings: { EDGELOAD_TOKEN: "local-test-token", ALLOWED_HOSTS: "target.test", SCENARIO_SECRETS: "API_KEY", API_KEY: "secret-value", DEPLOYED: "this-deploy" },
       durableObjects: Object.fromEntries(Object.values(BINDINGS).map(({ binding, className }) =>
         [binding, { className, useSQLite: true }])),
       outboundService: "target",

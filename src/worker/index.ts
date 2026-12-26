@@ -20,7 +20,7 @@ export default {
       return new Response("Unauthorized", { status: 401 });
     }
     const path = new URL(request.url).pathname;
-    if (path === "/health") return new Response(null, { status: 204 });
+    if (path === "/health") return new Response(env.DEPLOYED ?? "");
     if (path === "/runs" && request.method === "POST") {
       let options;
       try {
