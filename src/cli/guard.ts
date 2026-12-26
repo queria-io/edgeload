@@ -44,14 +44,15 @@ export const hasVerifyTxtRecord = (body: unknown, token: string) => {
 };
 
 const rejectionReason = (host: string, token: string) =>
-  `ownership not verified — add ${host} to your Cloudflare account, ` +
+  `ownership not verified — log in with "npx wrangler login" if ${host} is in your Cloudflare account, ` +
   `serve "${token}" at https://${host}/.well-known/edgeload-${encodeURIComponent(token)}.txt, ` +
   `or add TXT record _edgeload.${host} = "edgeload-verify=${token}"`;
 
-async function listAccountZones(accountId: string, apiToken: string, fetchFn: typeof fetch): Promise<string[]> {
+async function listAccountZones(accountId: string | undefined, apiToken: string, fetchFn: typeof fetch): Promise<string[]> {
   const zones: string[] = [];
+  const account = accountId ? `account.id=${encodeURIComponent(accountId)}&` : "";
   for (let page = 1; page <= 100; page++) {
-    const url = `${CF_ZONES_URL}?account.id=${encodeURIComponent(accountId)}&page=${page}&per_page=50`;
+    const url = `${CF_ZONES_URL}?${account}page=${page}&per_page=50`;
     try {
       const res = await fetchFn(url, {
         redirect: "manual", signal: AbortSignal.timeout(10_000),
@@ -105,7 +106,7 @@ export const verifyTargets: (hosts: string[], ctx: GuardContext, fetchFn?: typeo
     if (!valid.length) return { allowed, rejected };
 
     const token = ctx.verifyToken.trim();
-    const zones = ctx.accountId && ctx.apiToken ? await listAccountZones(ctx.accountId, ctx.apiToken, fetchFn) : [];
+    const zones = ctx.apiToken ? await listAccountZones(ctx.accountId, ctx.apiToken, fetchFn) : [];
     for (const host of valid) {
       if (matchesZone(host, zones) || (token && (await checkWellKnown(host, token, fetchFn) || await checkDnsTxt(host, token, fetchFn)))) {
         allowed.push(host);

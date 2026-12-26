@@ -1,16 +1,28 @@
 #!/usr/bin/env node
 import { join, resolve } from "node:path";
+import { version } from "../../package.json";
 import { help, parseCommand } from "./args";
-import { deploy } from "./deploy";
+import { checkDeployed, deploy } from "./deploy";
 import { findProject, init } from "./project";
 import { run } from "./run";
 
 async function main(args: string[]) {
   const options = parseCommand(args);
   if (options.command === "help") return console.log(help);
-  if (options.command === "init") return init(options.path);
+  if (options.command === "version") return console.log(version);
+  if (options.command === "init") {
+    const dir = options.path ?? ".";
+    await init(dir);
+    return console.log(`Created edgeload.json and scenario.js in ${resolve(dir)}
+Next:
+  1. Set your hostnames in edgeload.json and write your requests in scenario.js
+  2. npx edgeload deploy
+  3. npx edgeload run`);
+  }
   const { dir, config } = await findProject(options.path);
-  if (options.command === "deploy") return deploy(dir, config, options.path ? resolve(options.path) : join(dir, "scenario.js"));
+  const scenario = options.path ? resolve(options.path) : join(dir, "scenario.js");
+  if (options.command === "deploy") return deploy(dir, config, scenario);
+  await checkDeployed(dir, config, scenario);
   return run(dir, { overrides: options.overrides }, options.json);
 }
 

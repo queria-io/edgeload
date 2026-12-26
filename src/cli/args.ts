@@ -2,13 +2,16 @@ import { parseArgs } from "node:util";
 import type { Options, Region } from "../protocol";
 
 export const help = `Usage:
-  eload init [dir]
-  eload deploy [scenario.js]
-  eload run [scenario.js] [--rate n] [--duration 2m] [--region weur --region apac] [--json]`;
+  edgeload init [dir]
+  edgeload deploy [scenario.js]
+  edgeload run [scenario.js] [--rate n] [--duration 2m] [--region weur --region apac] [--json]
+  edgeload --version
+
+eload is a shorter name for the same command.`;
 
 const regions: readonly Region[] = ["wnam", "enam", "sam", "weur", "eeur", "apac", "oc", "afr", "me"];
 
-type Command = { command: "help" } | {
+type Command = { command: "help" } | { command: "version" } | {
   command: "init" | "deploy" | "run"; path?: string; overrides: Partial<Options>; json: boolean;
 };
 
@@ -17,6 +20,7 @@ export function parseCommand(args: string[]): Command {
     args, allowPositionals: true,
     options: {
       help: { type: "boolean", short: "h" },
+      version: { type: "boolean", short: "v" },
       rate: { type: "string" },
       duration: { type: "string" },
       region: { type: "string", multiple: true },
@@ -24,8 +28,9 @@ export function parseCommand(args: string[]): Command {
     },
   });
   if (values.help) return { command: "help" };
+  if (values.version) return { command: "version" };
   if (extra.length || (command !== "init" && command !== "deploy" && command !== "run")) throw new Error(help);
-  if (command !== "run" && Object.keys(values).length) throw new Error("Run flags are only available with eload run");
+  if (command !== "run" && Object.keys(values).length) throw new Error("Run flags are only available with edgeload run");
   const overrides: Partial<Options> = {};
   if (values.rate !== undefined) {
     const rate = Number(values.rate);

@@ -1,10 +1,10 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { SCENARIO_MODULE, type RunStatus } from "../../src/protocol";
 import { parseCommand } from "../../src/cli/args";
-import { bundleOptions, captureDeployUrl, deploy, wranglerConfig } from "../../src/cli/deploy";
+import { bundleOptions, captureDeployUrl, checkDeployed, deploy, fingerprint, parseAuthToken, waitUntilReady, wranglerConfig } from "../../src/cli/deploy";
 import * as project from "../../src/cli/project";
 import { formatSummary, run } from "../../src/cli/run";
 
@@ -105,6 +105,51 @@ describe("deployment", () => {
   });
 });
 
+describe("deployed scenario", () => {
+  const config = JSON.stringify({ name: "load-test", hosts: ["api.example.com"] });
+  const source = 'export const options = { rate: 1, duration: "1s" };\nexport default async (http) => { await http.get("https://api.example.com/"); };\n';
+
+  it("refuses to run until the current scenario and config are deployed", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "edgeload-cli-"));
+    const scenario = join(dir, "scenario.js");
+    try {
+      await writeFile(scenario, source);
+      await expect(checkDeployed(dir, config, scenario)).rejects.toThrow("Nothing is deployed yet");
+      await mkdir(join(dir, ".edgeload"));
+      await writeFile(join(dir, ".edgeload", "credentials.json"), JSON.stringify({ deployed: await fingerprint(config, scenario) }));
+      await expect(checkDeployed(dir, config, scenario)).resolves.toBeUndefined();
+      await expect(checkDeployed(dir, config.replace("api.", "www."), scenario)).rejects.toThrow("changed since the last deploy");
+      await writeFile(scenario, source.replace("rate: 1", "rate: 2"));
+      await expect(checkDeployed(dir, config, scenario)).rejects.toThrow("changed since the last deploy");
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("reads the token wrangler prints and ignores other credentials", () => {
+    expect(parseAuthToken('notice\n{"type":"oauth","token":"abc"}\n')).toBe("abc");
+    expect(parseAuthToken('{"type":"api_key","key":"k","email":"e"}')).toBeUndefined();
+    expect(parseAuthToken("not logged in")).toBeUndefined();
+  });
+
+  it("waits until the Worker accepts the token", async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>()
+      .mockRejectedValueOnce(new TypeError("fetch failed"))
+      .mockResolvedValueOnce(new Response("Unauthorized", { status: 401 }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetch);
+    try {
+      await waitUntilReady("https://load-test.example.workers.dev", "t", { attempts: 3, intervalMs: 0 });
+      expect(fetch).toHaveBeenCalledTimes(3);
+      fetch.mockResolvedValue(new Response("Not found", { status: 404 }));
+      await expect(waitUntilReady("https://load-test.example.workers.dev", "t", { attempts: 2, intervalMs: 0 }))
+        .rejects.toThrow("did not become ready");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
 describe("run results", () => {
   it("formats regional and total statistics, including the reason for aborting", () => {
     const stats = "40 requests  20.0 rps  min=1.0 ms  mean=3.0 ms  p50=2.0 ms  p90=4.0 ms  p95=5.0 ms  p99=7.0 ms  max=9.0 ms  errors: status_5xx=1, timeout=2  dropped iterations: 8";
@@ -134,4 +179,23 @@ describe("run results", () => {
       log.mockRestore();
     }
   });
+
+  it("keeps polling through a failed poll and shows why the Worker rejected a run", async () => {
+    const credentials = vi.spyOn(project, "readCredentials").mockResolvedValue({ url: "http://localhost", token: "fixture" });
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const fetch = vi.fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(Response.json({ ...sample, state: "running" }))
+      .mockRejectedValueOnce(new TypeError("fetch failed"))
+      .mockResolvedValueOnce(Response.json({ ...sample, state: "done" }))
+      .mockResolvedValueOnce(Response.json({ error: "Invalid regions" }, { status: 400 }));
+    vi.stubGlobal("fetch", fetch);
+    try {
+      await expect(run(".", {}, true)).resolves.toBe(0);
+      await expect(run(".", {}, true)).rejects.toThrow("POST /runs returned HTTP 400: Invalid regions");
+    } finally {
+      vi.unstubAllGlobals();
+      credentials.mockRestore();
+      log.mockRestore();
+    }
+  }, 10_000);
 });

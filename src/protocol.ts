@@ -1,4 +1,4 @@
-// The contract between the eload CLI and the deployed Worker.
+// The contract between the edgeload CLI and the deployed Worker.
 // Both sides import this file; change it only together with both sides.
 
 /** Durable Object location hints accepted by Cloudflare. */
@@ -63,6 +63,7 @@ export interface WorkerVars {
 // HTTP API of the Worker. Every request carries
 // `Authorization: Bearer <EDGELOAD_TOKEN>`; anything else gets 401.
 //
+//   GET    /health                             -> 204 once the Worker and its token are live
 //   POST   /runs        body: StartRunRequest  -> 201 RunStatus
 //   GET    /runs/:id                           -> 200 RunStatus
 //   DELETE /runs/:id                           -> 200 RunStatus (stops all runners)

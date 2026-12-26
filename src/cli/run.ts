@@ -28,9 +28,22 @@ export function formatSummary(status: RunStatus) {
 
 const isFinal = ({ state }: RunStatus) => state === "done" || state === "aborted" || state === "stopped";
 
+class HttpError extends Error {
+  constructor(message: string, readonly status: number) { super(message); }
+}
+
+async function errorDetail(response: Response) {
+  try {
+    const { error } = await response.json();
+    return typeof error === "string" ? `: ${error}` : "";
+  } catch { return ""; }
+}
+
+const MAX_POLL_FAILURES = 5;
+
 export async function run(dir: string, request: StartRunRequest, json: boolean) {
   const { url, token } = await readCredentials(dir);
-  if (!url || !token) throw new Error("Run eload deploy first to create credentials");
+  if (!url || !token) throw new Error("Nothing is deployed yet. Run edgeload deploy first");
   const api = new URL(url);
   async function call(method: string, path: string, body?: StartRunRequest): Promise<RunStatus> {
     const response = await fetch(new URL(path, api), {
@@ -38,7 +51,7 @@ export async function run(dir: string, request: StartRunRequest, json: boolean) 
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
       body: body && JSON.stringify(body),
     });
-    if (!response.ok) throw new Error(`${method} ${path} returned HTTP ${response.status}`);
+    if (!response.ok) throw new HttpError(`${method} ${path} returned HTTP ${response.status}${await errorDetail(response)}`, response.status);
     return response.json();
   }
 
@@ -51,14 +64,23 @@ export async function run(dir: string, request: StartRunRequest, json: boolean) 
     status = await call("POST", "/runs", request);
     const path = `/runs/${encodeURIComponent(status.id)}`;
     let stopSent = false;
+    let failures = 0;
     while (!isFinal(status)) {
       if (live) process.stderr.write(`\r\x1b[K${progress(status)}`);
       await delay(2000, undefined, { signal: stopSent ? undefined : interrupt.signal }).catch((error) => {
         if (error.name !== "AbortError") throw error;
       });
       const stop: boolean = interrupt.signal.aborted && !stopSent;
-      status = await call(stop ? "DELETE" : "GET", path);
-      stopSent ||= stop;
+      try {
+        status = await call(stop ? "DELETE" : "GET", path);
+        failures = 0;
+        stopSent ||= stop;
+      } catch (error) {
+        // The run goes on in the Worker, so a failed poll alone does not end it here.
+        const rejected = error instanceof HttpError && error.status < 500;
+        if (rejected || ++failures >= MAX_POLL_FAILURES) throw error;
+        if (stop) await delay(1000);
+      }
     }
   } finally {
     if (live) process.stderr.write("\r\x1b[K");

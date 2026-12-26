@@ -1,10 +1,10 @@
 # edgeload
 
-edgeload (`eload`) is an open-source load-testing tool that runs on Cloudflare Workers and Durable Objects in your own Cloudflare account. You write a scenario in JavaScript, deploy it with one command, and send traffic from several regions at once. While the test runs, the CLI shows latency percentiles (`p50`/`p90`/`p95`/`p99`), throughput and errors for all regions combined.
+edgeload is an open-source load-testing tool that runs on Cloudflare Workers and Durable Objects in your own Cloudflare account. You write a scenario in JavaScript, deploy it with one command, and send traffic from several regions at once. While the test runs, the CLI shows latency percentiles (`p50`/`p90`/`p95`/`p99`), throughput and errors for all regions combined.
 
 ## Quick Start
 
-Requirements: Node.js 20+, a Cloudflare account on the **Workers Paid** plan (the Workers Free limits are too low for load testing), and Wrangler authentication (`npx wrangler login` or `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID`).
+Requirements: Node.js 22.19+, a Cloudflare account on the **Workers Paid** plan (the Workers Free limits are too low for load testing), and a Cloudflare login: run `npx wrangler login`, or set `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. There is nothing to install: `npx` downloads edgeload the first time you run it.
 
 1. Initialize a project in the current directory (or pass a directory path):
 
@@ -28,25 +28,33 @@ Requirements: Node.js 20+, a Cloudflare account on the **Workers Paid** plan (th
 3. Verify target ownership, bundle the Worker, and deploy it to your account:
 
    ```sh
-   eload deploy
+   npx edgeload deploy
    ```
 
-   You can pass an explicit scenario path (`eload deploy path/to/scenario.js`). If you cloned a project, `eload deploy` generates your own verification token in `.edgeload/verify-token` and prints the proof to publish for any unverified host. On the first successful deploy, `eload` creates a separate bearer token, saves it as the `EDGELOAD_TOKEN` Worker secret, and stores the Worker URL and bearer token in `.edgeload/credentials.json` (`0600`).
+   You can pass an explicit scenario path (`npx edgeload deploy path/to/scenario.js`). If you cloned a project, `edgeload deploy` generates your own verification token in `.edgeload/verify-token` and prints the proof to publish for any unverified host. The first deploy creates a separate bearer token and uploads it as the `EDGELOAD_TOKEN` Worker secret. The Worker URL and bearer token are stored in `.edgeload/credentials.json` (`0600`). The command returns once the Worker answers.
 
-4. Run the test:
+4. Run the test. The scenario runs as it was deployed, so deploy again after you change `scenario.js` or `edgeload.json`; `edgeload run` stops with an error if you forget:
 
    ```sh
-   eload run
+   npx edgeload run
    ```
 
    Override bundled scenario options or output raw JSON:
 
    ```sh
-   eload run --rate 500 --duration 1m --region weur --region apac
-   eload run --json
+   npx edgeload run --rate 500 --duration 1m --region weur --region apac
+   npx edgeload run --json
    ```
 
-   Press `Ctrl+C` at any time to stop all Runners cleanly (`DELETE /runs/:id`). Exit codes: `0` when the run completes (`done`), `1` when aborted or stopped early, `2` on CLI error.
+   Press `Ctrl+C` at any time to stop all Runners cleanly (`DELETE /runs/:id`). If the CLI loses its connection to the Worker, the test still ends at `duration`. Exit codes: `0` when the run completes (`done`), `1` when aborted or stopped early, `2` on CLI error.
+
+5. When you no longer need it, delete the Worker from your account:
+
+   ```sh
+   npx wrangler delete -c .edgeload/wrangler.jsonc
+   ```
+
+To keep the command around, install it with `npm install -g edgeload` (or `npm install -D edgeload` in a project). `eload` is a shorter name for the same command.
 
 ## Scenario Format
 
@@ -106,13 +114,13 @@ See [docs/design.md](docs/design.md) for the architecture and the Cloudflare lim
 
 ## Target Verification
 
-Before bundling or deploying, `eload deploy` verifies every hostname in `edgeload.json` (`hosts`) and writes the verified list into the Worker's `ALLOWED_HOSTS` environment variable. Empty names, `localhost` (`*.localhost`), and IP literals are always rejected.
+Before bundling or deploying, `edgeload deploy` verifies every hostname in `edgeload.json` (`hosts`) and writes the verified list into the Worker's `ALLOWED_HOSTS` environment variable. Empty names, `localhost` (`*.localhost`), and IP literals are always rejected.
 
 The `.well-known` and DNS proofs use your personal token from the gitignored `.edgeload/verify-token` file. A fresh clone gets a new token. You need to publish a proof for that token unless the target is in a Cloudflare zone in your account.
 
 A host passes if any of these is true. They are checked in this order:
 
-1. **Cloudflare account zone**: When `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` are set in your environment, `eload` lists active zones for that account (`GET /client/v4/zones?account.id=...`) and allows exact zone names and subdomains.
+1. **Cloudflare account zone**: `edgeload` lists the active zones your Cloudflare login can access (`GET /client/v4/zones`) and allows exact zone names and subdomains. It uses `CLOUDFLARE_API_TOKEN` if set, otherwise the login saved by `wrangler login`. If `CLOUDFLARE_ACCOUNT_ID` is set, only zones in that account count.
 2. **`.well-known` HTTP file**: Serve your token from `.edgeload/verify-token` as plain text (whitespace trimmed) at:
    ```text
    https://<host>/.well-known/edgeload-<verifyToken>.txt
@@ -122,7 +130,7 @@ A host passes if any of these is true. They are checked in this order:
    ```text
    edgeload-verify=<verifyToken>
    ```
-   `eload` verifies it over DNS over HTTPS (`https://cloudflare-dns.com/dns-query`).
+   `edgeload` verifies it over DNS over HTTPS (`https://cloudflare-dns.com/dns-query`).
 
 ## Cost Estimate
 

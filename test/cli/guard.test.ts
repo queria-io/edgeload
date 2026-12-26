@@ -59,6 +59,15 @@ describe("verifyTargets", () => {
     expect(fetchFn).toHaveBeenCalledTimes(2);
   });
 
+  it("lists every zone the login can access when no account is given", async () => {
+    const fetchFn = vi.fn<typeof fetch>(async (input) => {
+      expect(toUrl(input).searchParams.has("account.id")).toBe(false);
+      return Response.json({ success: true, result: [{ name: "one.test", status: "active" }], result_info: { total_pages: 1 } });
+    });
+    const result = await verifyTargets(["api.one.test"], { verifyToken: "tok", apiToken: "cf-tok" }, fetchFn);
+    expect(result).toEqual({ allowed: ["api.one.test"], rejected: [] });
+  });
+
   it("verifies via a single non-redirecting .well-known GET and skips DoH on success", async () => {
     const fetchFn = vi.fn<typeof fetch>(async (input, init) => {
       expect(toUrl(input).toString()).toBe("https://api.example.com/.well-known/edgeload-deadbeef.txt");

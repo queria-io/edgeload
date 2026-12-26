@@ -67,12 +67,19 @@ export async function ensureVerificationToken(dir: string) {
   return token;
 }
 
-export async function readCredentials(dir: string) {
-  const input = await readOptional(join(dir, ".edgeload", "credentials.json"));
-  return JSON.parse(input ?? "{}") as { url?: string; token?: string };
+export interface Credentials {
+  url?: string;
+  token?: string;
+  /** Identifies what the last deploy uploaded; see `fingerprint` in deploy.ts. */
+  deployed?: string;
 }
 
-export async function init(dir = ".") {
+export async function readCredentials(dir: string) {
+  const input = await readOptional(join(dir, ".edgeload", "credentials.json"));
+  return JSON.parse(input ?? "{}") as Credentials;
+}
+
+export async function init(dir: string) {
   await mkdir(dir, { recursive: true });
   const configPath = join(dir, CONFIG);
   const scenarioPath = join(dir, "scenario.js");
