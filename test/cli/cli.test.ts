@@ -1,12 +1,14 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { PassThrough } from "node:stream";
 import { describe, expect, it, vi } from "vitest";
 import { SCENARIO_MODULE, type RunStatus } from "../../src/protocol";
 import { afterInit, parseCommand, runCommand } from "../../src/cli/args";
 import { bundleOptions, captureDeployUrl, deploy, fingerprint, isDeployed, parseAuthToken, waitUntilReady, wranglerConfig } from "../../src/cli/deploy";
 import * as project from "../../src/cli/project";
 import { droppedAdvice, failure, formatSummary, run } from "../../src/cli/run";
+import { painter, screen } from "../../src/cli/screen";
 
 const totals = {
   requests: 40, iterations: 48, droppedIterations: 8, achievedRps: 20,
@@ -16,8 +18,32 @@ const totals = {
 const sample: RunStatus = {
   id: "sample", state: "aborted", reason: "error rate threshold exceeded",
   options: { rate: 24, duration: "2m" }, startedAt: 100, elapsedMs: 2000,
-  total: totals, regions: [{ region: "weur", runners: 1, ...totals }],
+  total: totals, distribution: [{ upToMs: 3, count: 36 }, { upToMs: 9, count: 4 }], regions: [{ region: "weur", runners: 1, ...totals }],
 };
+
+describe("edgeload <url>", () => {
+  it("takes the same flags as run", () => {
+    const url = "https://api.example.com/x";
+    expect(parseCommand([url])).toEqual({ command: "url", url, overrides: {}, json: false });
+    expect(parseCommand([url, "--region", "weur", "--json"])).toEqual({ command: "url", url, overrides: { regions: ["weur"] }, json: true });
+    expect(parseCommand([url, "-q", "20", "-z", "30s"])).toMatchObject({ overrides: { rate: 20, duration: "30s" } });
+    expect(() => parseCommand([url, "extra"])).toThrow("Usage");
+    expect(() => parseCommand(["ftp://api.example.com/"])).toThrow("Usage");
+  });
+
+  it("reuses one project for every URL", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "edgeload-cli-"));
+    try {
+      await project.urlProject("https://a.example.com/", dir);
+      const { config, scenario } = await project.urlProject("https://b.example.com/x", dir);
+      expect(JSON.parse(config)).toEqual({ name: "edgeload-url", hosts: ["b.example.com"] });
+      expect(await readFile(scenario, "utf8")).toContain('http.get("https://b.example.com/x")');
+      await expect(project.urlProject("http://localhost:3000/", dir)).rejects.toThrow("localhost is not allowed");
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});
 
 describe("run flags", () => {
   it("parses duration, rate, repeated regions, and JSON alongside a scenario path", () => {
@@ -205,9 +231,43 @@ describe("deployed scenario", () => {
 });
 
 describe("run results", () => {
-  it("formats regional and total statistics, including the reason for aborting", () => {
-    const stats = "40 requests  20.0 rps  min=1.0 ms  mean=3.0 ms  p50=2.0 ms  p90=4.0 ms  p95=5.0 ms  p99=7.0 ms  max=9.0 ms  errors: status_5xx=1, timeout=2  dropped iterations: 8";
-    expect(formatSummary(sample)).toBe(`weur  ${stats}\ntotal  ${stats}\n8 iterations were skipped because the runners were busy. Try a lower --rate or more regions.\nRun aborted: error rate threshold exceeded`);
+  it("formats the distribution, the regions and the reason for aborting", () => {
+    const twoRegions = { ...sample, regions: [...sample.regions, { ...totals, region: "apac" as const, runners: 1 }] };
+    expect(formatSummary(twoRegions)).toBe(`region  requests  req/s  p50  p90  p95  p99  max  errors
+weur          40   20.0  2.0  4.0  5.0  7.0  9.0       3
+apac          40   20.0  2.0  4.0  5.0  7.0  9.0       3
+total         40   20.0  2.0  4.0  5.0  7.0  9.0       3
+(response times in ms)
+
+Errors: status_5xx 1, timeout 2
+
+Response time
+  3.0 ms  36  ${"■".repeat(40)}
+  9.0 ms   4  ■■■■
+
+8 iterations were skipped because the runners were busy. Try a lower --rate or more regions.
+Run aborted: error rate threshold exceeded after 2.0s`);
+  });
+
+  it("formats a run without responses", () => {
+    const empty = { ...totals, requests: 0, droppedIterations: 0, errors: {}, latencyMs: null };
+    const status = { ...sample, total: empty, distribution: [], regions: [{ ...empty, region: "weur" as const, runners: 1 }] };
+    expect(formatSummary(status)).not.toContain("Response time");
+    expect(screen(status, "scenario.js", 120_000, []).join("\n")).toContain("0 requests  20.0 req/s  0.00% errors");
+  });
+
+  it("draws the progress over the previous frame, within the terminal", () => {
+    const lines = screen(sample, "https://api.example.com/", 4000, [10, 20, 40]);
+    expect(lines.slice(0, 5)).toEqual([
+      "https://api.example.com/", `${"█".repeat(15)}${"░".repeat(15)}  2s / 4s`, "",
+      "40 requests  20.0 req/s  7.50% errors", "req/s  ▃▅█",
+    ]);
+    const write = vi.fn();
+    const { draw, clear } = painter(Object.assign(new PassThrough(), { write, rows: 4, columns: 10 }) as unknown as NodeJS.WriteStream);
+    draw(lines);
+    clear();
+    clear();
+    expect(write.mock.calls).toEqual([[expect.stringMatching(/^https:\/\/a\n[^\n]*\n\n$/)], ["\x1b[3A\r\x1b[J"]]);
   });
 
   it("fails a finished run in which no request succeeded", () => {

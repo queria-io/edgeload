@@ -1,30 +1,16 @@
 import { setTimeout as delay } from "node:timers/promises";
-import { MAX_IN_FLIGHT, type RunStatus, type StartRunRequest, type Totals } from "../protocol";
+import { MAX_IN_FLIGHT, type RunStatus, type StartRunRequest } from "../protocol";
+import { validate } from "../worker/options";
 import { readCredentials } from "./project";
-
-const progress = ({ elapsedMs, total }: RunStatus) => {
-  const errors = Object.values(total.errors).reduce((sum, count) => sum + count, 0);
-  const rate = total.requests ? (100 * errors) / total.requests : 0;
-  return `${(elapsedMs / 1000).toFixed(1)}s  ${total.requests} requests  ${total.achievedRps.toFixed(1)} rps  ${rate.toFixed(2)}% errors  p95=${total.latencyMs?.p95.toFixed(1) ?? "n/a"} ms`;
-};
-
-function summaryLine(label: string, total: Totals) {
-  const latency = total.latencyMs;
-  const timings = latency
-    ? (["min", "mean", "p50", "p90", "p95", "p99", "max"] as const)
-        .map((key) => `${key}=${latency[key].toFixed(1)} ms`).join("  ")
-    : "latency=n/a";
-  const errors = Object.entries(total.errors).sort().map(([kind, count]) => `${kind}=${count}`).join(", ");
-  return `${label}  ${total.requests} requests  ${total.achievedRps.toFixed(1)} rps  ${timings}  errors: ${errors || "none"}  dropped iterations: ${total.droppedIterations}`;
-}
+import { color, painter, results, screen } from "./screen";
 
 export function formatSummary(status: RunStatus) {
   const advice = droppedAdvice(status);
   return [
-    ...status.regions.map((region) => summaryLine(region.region, region)),
-    summaryLine("total", status.total),
+    ...results(status),
+    "",
     ...(advice ? [advice] : []),
-    `Run ${status.state}${status.reason ? `: ${status.reason}` : ""}`,
+    `Run ${status.state}${status.reason ? `: ${status.reason}` : ""} after ${(status.elapsedMs / 1000).toFixed(1)}s`,
   ].join("\n");
 }
 
@@ -69,7 +55,7 @@ async function errorDetail(response: Response) {
 
 const MAX_POLL_FAILURES = 5;
 
-export async function run(dir: string, request: StartRunRequest, json: boolean) {
+export async function run(dir: string, request: StartRunRequest, json: boolean, title = "edgeload") {
   const { url, token } = await readCredentials(dir);
   if (!url || !token) throw new Error("Nothing is deployed yet. Run edgeload deploy first");
   const api = new URL(url);
@@ -87,6 +73,8 @@ export async function run(dir: string, request: StartRunRequest, json: boolean) 
   const onInterrupt = () => interrupt.abort();
   process.on("SIGINT", onInterrupt);
   const live = !json && process.stderr.isTTY;
+  const { draw, clear } = painter(process.stderr);
+  const rates: number[] = [];
   let status: RunStatus;
   try {
     status = await call("POST", "/runs", request);
@@ -94,13 +82,16 @@ export async function run(dir: string, request: StartRunRequest, json: boolean) 
     let stopSent = false;
     let failures = 0;
     while (!isFinal(status)) {
-      if (live) process.stderr.write(`\r\x1b[K${progress(status)}`);
-      await delay(2000, undefined, { signal: stopSent ? undefined : interrupt.signal }).catch((error) => {
+      if (live) draw(screen(status, title, validate(status.options).durationMs, rates));
+      await delay(live ? 1000 : 2000, undefined, { signal: stopSent ? undefined : interrupt.signal }).catch((error) => {
         if (error.name !== "AbortError") throw error;
       });
       const stop: boolean = interrupt.signal.aborted && !stopSent;
       try {
+        const previous: RunStatus = status;
         status = await call(stop ? "DELETE" : "GET", path);
+        const seconds = (status.elapsedMs - previous.elapsedMs) / 1000;
+        if (seconds > 0) rates.push(Math.max(0, status.total.requests - previous.total.requests) / seconds);
         failures = 0;
         stopSent ||= stop;
       } catch (error) {
@@ -111,10 +102,10 @@ export async function run(dir: string, request: StartRunRequest, json: boolean) 
       }
     }
   } finally {
-    if (live) process.stderr.write("\r\x1b[K");
+    if (live) clear();
     process.off("SIGINT", onInterrupt);
   }
-  console.log(json ? JSON.stringify(status) : formatSummary(status));
+  console.log(json ? JSON.stringify(status) : formatSummary(status).split("\n").map((line) => color(line, process.stdout)).join("\n"));
   const failed = failure(status);
   if (failed) console.error(failed);
   return status.state === "done" && !failed ? 0 : 1;

@@ -2,6 +2,7 @@ import { DurableObject } from "cloudflare:workers";
 import type { Options, Region, RunStatus, WorkerVars } from "../protocol";
 import type { Runner } from "./runner";
 import { validate } from "./options";
+import { distribution } from "./histogram";
 import { add, stats, totals, type Stats } from "./stats";
 
 export interface Env extends WorkerVars {
@@ -126,7 +127,7 @@ export class Coordinator extends DurableObject<Env> {
     });
     return {
       id: run.id, state: run.ending?.state ?? "running", reason: run.ending?.reason,
-      options: run.options, startedAt: run.startedAt, elapsedMs, total: totals(all, elapsedMs), regions,
+      options: run.options, startedAt: run.startedAt, elapsedMs, total: totals(all, elapsedMs), distribution: distribution(all.latency), regions,
     };
   }
 }

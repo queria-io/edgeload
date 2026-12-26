@@ -60,7 +60,7 @@ Runners maintain a fixed-bucket geometric log histogram paired with exact scalar
   - Bucket `i` (`1 ≤ i ≤ 373`): `[1.03^(i-1), 1.03^i)` ms, index `Math.min(374, Math.floor(Math.log(ms) / Math.log(1.03)) + 1)`
   - Bucket `374` (overflow): `≥ 1.03^373 ≈ 61,417 ms`
 - **Footprint:** **375** uint32 buckets = **1.5 KB** RAM per Runner; serialize non-zero entries or a plain array over RPC.
-- **Merge & quantiles:** Element-wise addition (`buckets[i] += other.buckets[i]`, summing `count`/`sum`, taking `min`/`max`) is associative and lossless. `min`, `max`, and `mean = sum / count` are exact; `p50`/`p90`/`p95`/`p99` locate the bucket containing `ceil(q * count)`, return its geometric midpoint `1.03^(i - 0.5)` clamped to `[min, max]`, and populate `LatencySummary`.
+- **Merge & quantiles:** Element-wise addition (`buckets[i] += other.buckets[i]`, summing `count`/`sum`, taking `min`/`max`) is associative and lossless. `min`, `max`, and `mean = sum / count` are exact; `p50`/`p90`/`p95`/`p99` locate the bucket containing `ceil(q * count)`, return its geometric midpoint `1.03^(i - 0.5)` clamped to `[min, max]`, and populate `LatencySummary`. `distribution` groups the same buckets into at most 10 ranges, each the same factor wide.
 
 ## 6. Coordinator Architecture
 

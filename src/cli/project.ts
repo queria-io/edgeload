@@ -1,7 +1,8 @@
 import { randomBytes } from "node:crypto";
 import { appendFile, link, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
-import { BINDINGS } from "../protocol";
+import { BINDINGS, type Options } from "../protocol";
 import { validateHost } from "./guard";
 
 const CONFIG = "edgeload.json";
@@ -119,12 +120,28 @@ export async function init(dir: string, url = "https://api.example.com/") {
     if (await readOptional(path) !== undefined) throw new Error(`${basename(path)} already exists`);
   }
   await ensureVerificationToken(dir);
-  const config = { name: "edgeload", hosts: [host.host] };
-  await writeFile(configPath, JSON.stringify(config, null, 2) + "\n", { flag: "wx" });
-  await writeFile(scenarioPath, `export const options = { rate: 1, duration: "30s" };
+  await writeFile(configPath, configFor("edgeload", host.host), { flag: "wx" });
+  await writeFile(scenarioPath, scenarioFor(target, { rate: 1, duration: "30s" }), { flag: "wx" });
+}
+
+const configFor = (name: string, host: string) => JSON.stringify({ name, hosts: [host] }, null, 2) + "\n";
+
+const scenarioFor = (url: URL, { rate, duration }: Options) => `export const options = { rate: ${rate}, duration: ${JSON.stringify(duration)} };
 
 export default async (http) => {
-  await http.get(${JSON.stringify(target.href)});
+  await http.get(${JSON.stringify(url.href)});
 };
-`, { flag: "wx" });
+`;
+
+/** The project behind `edgeload <url>`. One for all URLs, so that only one Worker is left in the account. */
+export async function urlProject(url: string, dir = join(homedir(), ".edgeload", "url")) {
+  const target = new URL(url);
+  const host = validateHost(target.hostname);
+  if (!host.ok) throw new Error(`${target.hostname}: ${host.reason}`);
+  await mkdir(dir, { recursive: true });
+  const config = configFor("edgeload-url", host.host);
+  const scenario = join(dir, "scenario.js");
+  await writeFile(join(dir, CONFIG), config);
+  await writeFile(scenario, scenarioFor(target, { rate: 10, duration: "10s" }));
+  return { dir, config, scenario };
 }

@@ -60,6 +60,14 @@ async function apiToken(cwd: string) {
   return code === 0 ? parseAuthToken(output) : undefined;
 }
 
+/** Opens the browser to log in, if there is someone to do it. */
+async function login(cwd: string) {
+  if (!process.stdin.isTTY || !process.stderr.isTTY) return;
+  console.error("Log in to Cloudflare to send requests from your own account");
+  const [code] = await once(wranglerProcess(["login"], cwd, "stderr"), "close");
+  return code === 0 ? apiToken(cwd) : undefined;
+}
+
 export function parseAuthToken(output: string): string | undefined {
   try {
     const { token } = JSON.parse(output.slice(output.indexOf("{")));
@@ -107,7 +115,7 @@ export async function deploy(dir: string, input: string, scenario: string, stdou
   const { allowed, rejected } = await verifyTargets(hosts, {
     verifyToken, accountId: config.accountId ?? process.env.CLOUDFLARE_ACCOUNT_ID,
     // Without a valid hostname there is nothing to look up.
-    apiToken: hosts.some((host) => validateHost(host).ok) ? await apiToken(dir) : undefined,
+    apiToken: hosts.some((host) => validateHost(host).ok) ? await apiToken(dir) ?? await login(dir) : undefined,
   });
   if (rejected.length) throw new Error(rejected.map(({ host, reason }) => `${host}: ${reason}`).join("\n"));
   if (!allowed.length) throw new Error("No verified hosts");

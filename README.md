@@ -1,10 +1,48 @@
 # edgeload
 
-edgeload is an open-source load-testing tool that runs on Cloudflare Workers and Durable Objects in your own Cloudflare account. You write a scenario in JavaScript, deploy it with one command, and send traffic from several regions at once. While the test runs, the CLI shows latency percentiles (`p50`/`p90`/`p95`/`p99`), throughput and errors for all regions combined.
+edgeload is an open-source load-testing tool. Give it a URL and it sends requests from several regions at once, using Cloudflare Workers and Durable Objects in your own Cloudflare account. There are no servers to set up.
 
 ## Quick Start
 
-Requirements: Node.js 22.19+, a Cloudflare account on the **Workers Paid** plan (the Workers Free limits are too low for load testing), and a Cloudflare login: run `npx wrangler login`, or set `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. There is nothing to install: `npx` downloads edgeload the first time you run it.
+You need Node.js 22.19+, a Cloudflare account on the **Workers Paid** plan (the Workers Free limits are too low for load testing), and a host you own.
+
+```sh
+npx edgeload https://api.example.com/v1/x
+```
+
+This sends 10 requests per second for 10 seconds from North America, Europe and Asia. While it runs, the terminal shows the progress, the throughput and the response times. At the end, you get the results for each region:
+
+```
+region  requests  req/s  p50  p90  p95  p99  max  errors
+wnam          33    3.3   68   92  101  118  118       0
+weur          33    3.3   31   39   42   44   44       0
+apac          34    3.4   57   77   80   96   96       0
+total        100   10.0   48   82   92  101  118       0
+(response times in ms)
+
+Response time
+   24 ms   3  ■■■■
+   36 ms  31  ■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■
+   54 ms  22  ■■■■■■■■■■■■■■■■■■■■■■■■■■■■
+   81 ms  30  ■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■
+  118 ms  14  ■■■■■■■■■■■■■■■■■■
+```
+
+Change the rate, the length and the regions with flags:
+
+```sh
+npx edgeload https://api.example.com/v1/x --rate 1000 --duration 1m --region weur --region apac
+```
+
+The first run opens the browser if you are not logged in to Cloudflare. It then checks that you own the host (see [Target Verification](#target-verification)) and deploys a Worker named `edgeload-url` to your account. Testing the same URL again does not deploy again. The files are in `~/.edgeload/url`. When you no longer need the Worker, delete it:
+
+```sh
+npx wrangler delete -c ~/.edgeload/url/.edgeload/wrangler.jsonc
+```
+
+## Write a Scenario
+
+To send several requests in order, or to use an API key, write a scenario. In CI, log in by setting `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
 
 1. Create a project in the current directory with the URL to test (a directory path can come before it):
 

@@ -2,10 +2,21 @@ import { parseArgs } from "node:util";
 import type { Options, Region } from "../protocol";
 
 export const help = `Usage:
+  edgeload https://api.example.com/path [options]
+
+With a scenario file:
   edgeload init [dir] [https://api.example.com/path]
   edgeload deploy [scenario.js]
-  edgeload run [scenario.js] [--rate n] [--duration 2m] [--region weur --region apac] [--rate-per-runner n] [--json]
-  edgeload --version
+  edgeload run [scenario.js] [options]
+
+Options:
+  -q, --rate n         Iterations started per second (default for a URL: 10)
+  -z, --duration 2m    Length of the test (default for a URL: 10s)
+  --region apac        Where to send from; repeat for several (default: wnam, weur, apac)
+                       One of wnam, enam, sam, weur, eeur, apac, oc, afr, me
+  --rate-per-runner n  Lower this when iterations are skipped
+  --json               Print the result as JSON
+  --version, --help
 
 eload is a shorter name for the same command.`;
 
@@ -23,8 +34,14 @@ const regions: readonly Region[] = ["wnam", "enam", "sam", "weur", "eeur", "apac
 type Command = { command: "help" } | { command: "version" } | {
   command: "init"; path?: string; url?: string;
 } | {
-  command: "deploy" | "run"; path?: string; overrides: Partial<Options>; json: boolean;
+  command: "deploy"; path?: string;
+} | {
+  command: "run"; path?: string; overrides: Partial<Options>; json: boolean;
+} | {
+  command: "url"; url: string; overrides: Partial<Options>; json: boolean;
 };
+
+const isUrl = (value: string) => /^https?:\/\//i.test(value);
 
 function positive(flag: string, value: string) {
   const number = Number(value);
@@ -40,9 +57,9 @@ export function parseCommand(args: string[]): Command {
     options: {
       help: { type: "boolean", short: "h" },
       version: { type: "boolean", short: "v" },
-      rate: { type: "string" },
+      rate: { type: "string", short: "q" },
       "rate-per-runner": { type: "string" },
-      duration: { type: "string" },
+      duration: { type: "string", short: "z" },
       region: { type: "string", multiple: true },
       json: { type: "boolean" },
     },
@@ -51,15 +68,17 @@ export function parseCommand(args: string[]): Command {
   if (values.version) return { command: "version" };
   if (command === "init" && !Object.keys(values).length) {
     const given = [path, ...extra].filter((value) => value !== undefined);
-    const [url, ...otherUrls] = given.filter((value) => /^https?:\/\//i.test(value));
-    const [dir, ...otherDirs] = given.filter((value) => !/^https?:\/\//i.test(value));
+    const [url, ...otherUrls] = given.filter(isUrl);
+    const [dir, ...otherDirs] = given.filter((value) => !isUrl(value));
     if (otherUrls.length || otherDirs.length) throw new Error(help);
     return { command, path: dir, url };
   }
-  if (extra.length || (command !== "init" && command !== "deploy" && command !== "run")) throw new Error(help);
+  const url = command !== undefined && isUrl(command) ? command : undefined;
+  if (extra.length || (url ? path !== undefined : command !== "init" && command !== "deploy" && command !== "run")) throw new Error(help);
   if (command === "init" || (command === "deploy" && Object.keys(values).length)) {
-    throw new Error("Run flags are only available with edgeload run");
+    throw new Error("Run flags are only available with a URL or edgeload run");
   }
+  if (command === "deploy") return { command, path };
   const overrides: Partial<Options> = {};
   if (values.rate !== undefined) overrides.rate = positive("--rate", values.rate);
   if (values["rate-per-runner"] !== undefined) {
@@ -76,5 +95,6 @@ export function parseCommand(args: string[]): Command {
     if (!region) throw new Error(`Unknown region: ${value}`);
     return region;
   });
-  return { command, path, overrides, json: values.json ?? false };
+  const json = values.json ?? false;
+  return url ? { command: "url", url: new URL(url).href, overrides, json } : { command: "run", path, overrides, json };
 }

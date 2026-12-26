@@ -39,6 +39,22 @@ export function quantile(h: Histogram, q: number) {
   return h.max;
 }
 
+/** The recorded values in at most `size` ranges, each the same factor wide. */
+export function distribution({ buckets, count, max }: Histogram, size = 10) {
+  if (!count) return [];
+  const first = buckets.findIndex(n => n > 0);
+  const last = buckets.reduce((found, n, i) => n > 0 ? i : found, first);
+  const step = Math.ceil((last - first + 1) / size);
+  return Array.from({ length: Math.ceil((last - first + 1) / step) }, (_, i) => {
+    const start = first + i * step;
+    const end = start + step - 1;
+    return {
+      upToMs: end >= last ? max : GROWTH ** end,
+      count: buckets.subarray(start, end + 1).reduce((sum, n) => sum + n, 0),
+    };
+  });
+}
+
 export function summarize(h: Histogram): LatencySummary | null {
   if (!h.count) return null;
   return {

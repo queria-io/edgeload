@@ -130,5 +130,7 @@ export interface RunStatus {
   startedAt: number;
   elapsedMs: number;
   total: Totals;
+  /** Responses by response time, fastest first. `upToMs` is the upper end of each range. */
+  distribution: { upToMs: number; count: number }[];
   regions: RegionStatus[];
 }
