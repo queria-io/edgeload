@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { SCENARIO_MODULE, type RunStatus } from "../../src/protocol";
-import { parseCommand } from "../../src/cli/args";
+import { afterInit, parseCommand, runCommand } from "../../src/cli/args";
 import { bundleOptions, captureDeployUrl, checkDeployed, deploy, fingerprint, parseAuthToken, waitUntilReady, wranglerConfig } from "../../src/cli/deploy";
 import * as project from "../../src/cli/project";
 import { formatSummary, run } from "../../src/cli/run";
@@ -29,6 +29,15 @@ describe("run flags", () => {
     "rejects invalid flags (%s %s)",
     (...flags) => expect(() => parseCommand(["run", ...flags])).toThrow(),
   );
+});
+
+describe("next commands", () => {
+  it("repeats the path given to init and deploy", () => {
+    expect(afterInit("demo")).toMatch(/^  1\. cd demo\n/);
+    expect(afterInit()).toMatch(/^  1\. Set your hostnames/);
+    expect(runCommand("cases/http.js")).toBe("npx edgeload run cases/http.js");
+    expect(runCommand()).toBe("npx edgeload run");
+  });
 });
 
 describe("deployment", () => {
