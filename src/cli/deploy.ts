@@ -10,18 +10,18 @@ import { build, type BuildOptions } from "esbuild";
 import { version } from "../../package.json";
 import { BINDINGS, SCENARIO_MODULE } from "../protocol";
 import { validateHost, verifyTargets } from "./guard";
-import { ensureVerificationToken, parseConfig, readCredentials, readOptional } from "./project";
+import { ensureVerificationToken, parseConfig, readCredentials, readOptional, readSecrets, type Config, type Credentials } from "./project";
 
 /** Fixed, so that a release behaves the same whenever it is deployed. */
 const COMPATIBILITY_DATE = "2026-12-01";
 
-export function wranglerConfig(name: string, allowed: string[]) {
+export function wranglerConfig({ name, accountId, secrets }: Config, allowed: string[], deployed: string) {
   const bindings = Object.values(BINDINGS);
   return {
-    name, main: "worker.js", compatibility_date: COMPATIBILITY_DATE,
+    name, ...(accountId && { account_id: accountId }), main: "worker.js", compatibility_date: COMPATIBILITY_DATE,
     durable_objects: { bindings: bindings.map(({ binding, className }) => ({ name: binding, class_name: className })) },
     migrations: [{ tag: "v1", new_sqlite_classes: bindings.map(({ className }) => className) }],
-    vars: { ALLOWED_HOSTS: allowed.join(",") },
+    vars: { ALLOWED_HOSTS: allowed.join(","), SCENARIO_SECRETS: secrets.join(","), DEPLOYED: deployed },
     observability: { enabled: true },
   };
 }
@@ -39,11 +39,13 @@ export function captureDeployUrl(output: string, name: string) {
   return urls.find((url) => new URL(url).hostname.startsWith(`${name}.`));
 }
 
-function wranglerProcess(args: string[], cwd: string, stdout: "inherit" | "pipe", env?: NodeJS.ProcessEnv) {
+type Stdout = "inherit" | "stderr" | "pipe";
+
+function wranglerProcess(args: string[], cwd: string, stdout: Stdout, env?: NodeJS.ProcessEnv) {
   const pkg = createRequire(import.meta.url).resolve("wrangler/package.json");
   return spawn(process.execPath, [join(dirname(pkg), "bin/wrangler.js"), ...args], {
     cwd, env: { ...process.env, ...env },
-    stdio: stdout === "pipe" ? ["ignore", "pipe", "ignore"] : "inherit",
+    stdio: stdout === "pipe" ? ["ignore", "pipe", "ignore"] : ["inherit", stdout === "stderr" ? 2 : "inherit", "inherit"],
   });
 }
 
@@ -65,47 +67,45 @@ export function parseAuthToken(output: string): string | undefined {
   } catch { return; }
 }
 
-/** Changes when the scenario, the project config or the edgeload version does. */
+/** Changes when the scenario, the project config, a secret or the edgeload version does. */
 export async function fingerprint(config: string, scenario: string) {
+  const project = parseConfig(config);
   const { outputFiles } = await build({
     entryPoints: [scenario], write: false, bundle: true, format: "esm", target: "es2022",
     conditions: ["workerd", "worker", "browser"], external: ["cloudflare:workers"],
     // Leaves out the comments with file paths, which differ between checkouts.
     minify: true, legalComments: "none",
   });
-  const hash = createHash("sha256").update(JSON.stringify([version, parseConfig(config)]));
+  const hash = createHash("sha256").update(JSON.stringify([version, project, readSecrets(project)]));
   for (const file of outputFiles) hash.update(file.contents);
   return hash.digest("hex");
 }
 
-export async function checkDeployed(dir: string, config: string, scenario: string) {
-  const { deployed } = await readCredentials(dir);
-  if (!deployed) throw new Error("Nothing is deployed yet. Run edgeload deploy first");
-  if (deployed !== await fingerprint(config, scenario)) {
-    throw new Error("The scenario, edgeload.json or the edgeload version changed since the last deploy. Run edgeload deploy first");
-  }
+export async function isDeployed(dir: string, config: string, scenario: string) {
+  return (await readCredentials(dir)).deployed === await fingerprint(config, scenario);
 }
 
-/** A new workers.dev address or secret takes a few seconds to reach every location. */
-export async function waitUntilReady(url: string, token: string, { attempts = 30, intervalMs = 2000 } = {}) {
+/** A new workers.dev address or version takes a few seconds to arrive. Until then, the previous deploy may answer. */
+export async function waitUntilReady(url: string, token: string, deployed: string, { attempts = 30, intervalMs = 2000 } = {}) {
   for (let i = 0; i < attempts; i++) {
     if (i) await delay(intervalMs);
     try {
       const response = await fetch(new URL("/health", url), {
         redirect: "error", signal: AbortSignal.timeout(10_000), headers: { Authorization: `Bearer ${token}` },
       });
-      await response.body?.cancel();
-      if (response.status === 204) return;
+      if (response.ok && await response.text() === deployed) return;
     } catch { /* The address does not resolve yet. */ }
   }
   throw new Error(`${url} did not become ready. Run edgeload deploy again`);
 }
 
-export async function deploy(dir: string, input: string, scenario: string) {
-  const { name, hosts } = parseConfig(input);
+export async function deploy(dir: string, input: string, scenario: string, stdout: "inherit" | "stderr" = "inherit") {
+  const config = parseConfig(input);
+  const { name, hosts } = config;
+  const scenarioSecrets = readSecrets(config);
   const verifyToken = await ensureVerificationToken(dir);
   const { allowed, rejected } = await verifyTargets(hosts, {
-    verifyToken, accountId: process.env.CLOUDFLARE_ACCOUNT_ID,
+    verifyToken, accountId: config.accountId ?? process.env.CLOUDFLARE_ACCOUNT_ID,
     // Without a valid hostname there is nothing to look up.
     apiToken: hosts.some((host) => validateHost(host).ok) ? await apiToken(dir) : undefined,
   });
@@ -118,23 +118,28 @@ export async function deploy(dir: string, input: string, scenario: string) {
   const token = (await readCredentials(dir)).token ?? randomBytes(32).toString("hex");
   const deployed = await fingerprint(input, scenario);
   await build(bundleOptions(entry, scenario, join(out, "worker.js")));
-  await writeFile(join(dir, cfg), JSON.stringify(wranglerConfig(name, allowed), null, 2) + "\n");
+  await writeFile(join(dir, cfg), JSON.stringify(wranglerConfig(config, allowed, deployed), null, 2) + "\n");
 
   const scratch = await mkdtemp(join(out, "deploy-"));
   const output = join(scratch, "output.jsonl");
   const secrets = join(scratch, "secrets.json");
   try {
-    await writeFile(secrets, JSON.stringify({ EDGELOAD_TOKEN: token }), { mode: 0o600 });
-    const child = wranglerProcess(["deploy", "-c", cfg, "--secrets-file", secrets], dir, "inherit", { WRANGLER_OUTPUT_FILE_PATH: output });
+    await writeFile(secrets, JSON.stringify({ ...scenarioSecrets, EDGELOAD_TOKEN: token }), { mode: 0o600 });
+    const child = wranglerProcess(["deploy", "-c", cfg, "--secrets-file", secrets], dir, stdout, { WRANGLER_OUTPUT_FILE_PATH: output });
     const [code] = await once(child, "close");
     if (code !== 0) throw new Error("wrangler deploy failed");
     const url = captureDeployUrl((await readOptional(output)) ?? "", name);
     if (!url) throw new Error("Wrangler did not report a workers.dev URL");
-    const pending = join(scratch, "credentials.json");
-    await writeFile(pending, JSON.stringify({ url, token, deployed }) + "\n", { mode: 0o600 });
-    await rename(pending, join(out, "credentials.json"));
-    console.log("Waiting for the Worker to become ready");
-    await waitUntilReady(url, token);
+    const save = async (credentials: Credentials) => {
+      const pending = join(scratch, "credentials.json");
+      await writeFile(pending, JSON.stringify(credentials) + "\n", { mode: 0o600 });
+      await rename(pending, join(out, "credentials.json"));
+    };
+    await save({ url, token });
+    console.error("Waiting for the Worker to become ready");
+    await waitUntilReady(url, token, deployed);
+    // Saved last, so that a run after a timeout deploys again instead of reaching the previous version.
+    await save({ url, token, deployed });
   } finally {
     await rm(scratch, { recursive: true, force: true });
   }

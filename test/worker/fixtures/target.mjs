@@ -7,6 +7,9 @@ export default {
       return new Response(null, { status: 204 });
     }
     if (url.hostname !== "target.test") return new Response(null, { status: 500 });
+    if (mode === "key" && (request.headers.get("x-key") !== "secret-value" || request.headers.get("x-env") !== "API_KEY")) {
+      return new Response(null, { status: 401 });
+    }
     if (mode === "slow") await scheduler.wait(300);
     if (mode === "redirect") return Response.redirect("https://blocked.test/");
     return new Response("local target", {

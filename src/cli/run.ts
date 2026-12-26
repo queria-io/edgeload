@@ -1,5 +1,5 @@
 import { setTimeout as delay } from "node:timers/promises";
-import type { RunStatus, StartRunRequest, Totals } from "../protocol";
+import { MAX_IN_FLIGHT, type RunStatus, type StartRunRequest, type Totals } from "../protocol";
 import { readCredentials } from "./project";
 
 const progress = ({ elapsedMs, total }: RunStatus) => {
@@ -19,11 +19,38 @@ function summaryLine(label: string, total: Totals) {
 }
 
 export function formatSummary(status: RunStatus) {
+  const advice = droppedAdvice(status);
   return [
     ...status.regions.map((region) => summaryLine(region.region, region)),
     summaryLine("total", status.total),
+    ...(advice ? [advice] : []),
     `Run ${status.state}${status.reason ? `: ${status.reason}` : ""}`,
   ].join("\n");
+}
+
+const twoDigits = (value: number) => Number(value.toPrecision(2));
+
+/** What to change when runners were too busy to start some iterations. */
+export function droppedAdvice({ options, regions, total }: RunStatus) {
+  if (!total.droppedIterations) return;
+  const start = `${total.droppedIterations} iterations were skipped because the runners were busy.`;
+  const runners = regions.reduce((sum, region) => sum + region.runners, 0);
+  const current = options.rate / runners;
+  // An iteration holds one of the runner's slots while its requests wait, one after another.
+  const iterationSeconds = total.latencyMs && total.iterations
+    ? (total.latencyMs.p95 / 1000) * Math.max(1, total.requests / total.iterations) : 0;
+  const suggested = iterationSeconds ? twoDigits(0.8 * MAX_IN_FLIGHT / iterationSeconds) : Infinity;
+  return suggested < current
+    ? `${start} Try --rate-per-runner ${suggested} (now ${twoDigits(current)}), so that more runners share the rate.`
+    : `${start} Try a lower --rate or more regions.`;
+}
+
+/** Why a run that reached its end still counts as failed. */
+export function failure({ state, total }: RunStatus) {
+  if (state !== "done") return;
+  if (!total.requests) return "No request completed";
+  const errors = Object.values(total.errors).reduce((sum, count) => sum + count, 0);
+  if (errors >= total.requests) return "Every request failed";
 }
 
 const isFinal = ({ state }: RunStatus) => state === "done" || state === "aborted" || state === "stopped";
@@ -34,6 +61,7 @@ class HttpError extends Error {
 
 async function errorDetail(response: Response) {
   try {
+    if (response.status === 401) return ". The Worker has a different token, for example from a deploy on another computer. Run edgeload deploy";
     const { error } = await response.json();
     return typeof error === "string" ? `: ${error}` : "";
   } catch { return ""; }
@@ -87,5 +115,7 @@ export async function run(dir: string, request: StartRunRequest, json: boolean) 
     process.off("SIGINT", onInterrupt);
   }
   console.log(json ? JSON.stringify(status) : formatSummary(status));
-  return status.state === "done" ? 0 : 1;
+  const failed = failure(status);
+  if (failed) console.error(failed);
+  return status.state === "done" && !failed ? 0 : 1;
 }

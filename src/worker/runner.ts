@@ -1,12 +1,11 @@
 import { DurableObject } from "cloudflare:workers";
 import * as scenario from "edgeload-scenario";
-import type { WorkerVars } from "../protocol";
+import { MAX_IN_FLIGHT, type WorkerVars } from "../protocol";
 import { client } from "./http";
 import { error, stats, type Stats } from "./stats";
 
 const TICK_MS = 100;
 const SLICE_MS = 10_000;
-const MAX_IN_FLIGHT = 6;
 
 export interface RunnerConfig {
   rate: number;
@@ -18,6 +17,13 @@ export interface RunnerConfig {
 
 /** Iterations a runner is due to start before a tick. */
 export const iterationsBefore = (tick: number, rate: number, phase: number) => Math.ceil(tick * rate / (1000 / TICK_MS) - phase);
+
+/** The values the scenario asked for by name, without the Worker's own bindings. */
+export function scenarioSecrets(env: WorkerVars): Record<string, string> {
+  const values = new Map<string, unknown>(Object.entries(env));
+  return Object.fromEntries((env.SCENARIO_SECRETS ?? "").split(",").filter(Boolean)
+    .map(name => [name, String(values.get(name) ?? "")]));
+}
 
 interface Progress {
   config: RunnerConfig;
@@ -32,6 +38,8 @@ export class Runner extends DurableObject<WorkerVars> {
   #stop = new AbortController();
   #inFlight = 0;
   #allowed = new Set(this.env.ALLOWED_HOSTS?.split(",").map(host => host.trim().toLowerCase()).filter(Boolean));
+
+  #secrets = scenarioSecrets(this.env);
 
   constructor(ctx: DurableObjectState, env: WorkerVars) {
     super(ctx, env);
@@ -102,7 +110,7 @@ export class Runner extends DurableObject<WorkerVars> {
           abort = resolve;
           signal.addEventListener("abort", abort, { once: true });
         }),
-        scenario.default(http),
+        scenario.default(http, this.#secrets),
       ]);
     } catch {
       if (!signal.aborted) {

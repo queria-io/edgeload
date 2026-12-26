@@ -46,9 +46,9 @@ it("requires the configured bearer token", async () => {
   expect((await worker.fetch(new Request(url, { headers }), { ...env, EDGELOAD_TOKEN: "" })).status).toBe(401);
 });
 
-it("answers the readiness check only with the token", async () => {
+it("says which deploy it is, only with the token", async () => {
   expect((await SELF.fetch("https://worker.test/health")).status).toBe(401);
-  expect((await SELF.fetch("https://worker.test/health", { headers })).status).toBe(204);
+  expect(await (await SELF.fetch("https://worker.test/health", { headers })).text()).toBe("this-deploy");
 });
 
 it("rejects invalid overrides before creating a run", async () => {
@@ -114,6 +114,13 @@ it("keeps the total rate when each runner starts less than one iteration", async
   // Runners that start late have less of the 2 seconds left, so only the upper bound is exact.
   expect(done.total.iterations + done.total.droppedIterations).toBeLessThanOrEqual(20);
   for (const region of done.regions) expect(region.iterations).toBeGreaterThan(0);
+}, 8_000);
+
+it("passes only the listed secrets to the scenario", async () => {
+  const run = await start({ duration: "500ms" }, "key");
+  const done = await finished(run.id, "done");
+  expect(done.total.requests).toBeGreaterThan(0);
+  expect(done.total.errors).toEqual({});
 }, 8_000);
 
 it("stops all runners via DELETE", async () => {

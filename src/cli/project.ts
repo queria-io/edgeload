@@ -1,6 +1,8 @@
 import { randomBytes } from "node:crypto";
 import { appendFile, link, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
+import { BINDINGS } from "../protocol";
+import { validateHost } from "./guard";
 
 const CONFIG = "edgeload.json";
 
@@ -24,14 +26,41 @@ export async function findProject(scenario?: string) {
   }
 }
 
-export function parseConfig(input: string): { name: string; hosts: string[] } {
-  const { name, hosts } = JSON.parse(input) ?? {};
+export interface Config {
+  name: string;
+  hosts: string[];
+  /** Cloudflare account to deploy to. Default: CLOUDFLARE_ACCOUNT_ID, or the account Wrangler picks. */
+  accountId?: string;
+  /** Environment variables to pass to the scenario, uploaded as Worker secrets. */
+  secrets: string[];
+}
+
+const RESERVED: readonly string[] = [
+  ...Object.values(BINDINGS).map(({ binding }) => binding),
+  "EDGELOAD_TOKEN", "ALLOWED_HOSTS", "SCENARIO_SECRETS", "DEPLOYED",
+];
+
+export function parseConfig(input: string): Config {
+  const { name, hosts, accountId, secrets = [] } = JSON.parse(input) ?? {};
   if (typeof name !== "string" || !/^[a-z0-9][a-z0-9-]*$/.test(name) ||
       !Array.isArray(hosts) || !hosts.length ||
       !hosts.every((host: unknown) => typeof host === "string" && /^[a-z0-9.-]+$/i.test(host))) {
     throw new Error(`Expected a Worker name and a nonempty list of hostnames in ${CONFIG}`);
   }
-  return { name, hosts };
+  if (accountId !== undefined && !(typeof accountId === "string" && /^[0-9a-f]{32}$/i.test(accountId))) {
+    throw new Error(`Expected accountId in ${CONFIG} to be a Cloudflare account ID (32 hexadecimal characters)`);
+  }
+  if (!Array.isArray(secrets) || !secrets.every((secret: unknown) =>
+    typeof secret === "string" && /^[A-Za-z_]\w*$/.test(secret) && !RESERVED.includes(secret))) {
+    throw new Error(`Expected secrets in ${CONFIG} to be names of environment variables, other than ${RESERVED.join(", ")}`);
+  }
+  return { name, hosts, accountId, secrets };
+}
+
+export function readSecrets({ secrets }: Config, env: NodeJS.ProcessEnv = process.env): Record<string, string> {
+  const missing = secrets.filter((name) => !env[name]);
+  if (missing.length) throw new Error(`Set ${missing.join(", ")} in your environment (listed in secrets in ${CONFIG})`);
+  return Object.fromEntries(secrets.map((name) => [name, env[name] ?? ""]));
 }
 
 export async function ensureVerificationToken(dir: string) {
@@ -79,7 +108,10 @@ export async function readCredentials(dir: string) {
   return JSON.parse(input ?? "{}") as Credentials;
 }
 
-export async function init(dir: string) {
+export async function init(dir: string, url = "https://api.example.com/") {
+  const target = new URL(url);
+  const host = validateHost(target.hostname);
+  if (!host.ok) throw new Error(`${target.hostname}: ${host.reason}`);
   await mkdir(dir, { recursive: true });
   const configPath = join(dir, CONFIG);
   const scenarioPath = join(dir, "scenario.js");
@@ -87,12 +119,12 @@ export async function init(dir: string) {
     if (await readOptional(path) !== undefined) throw new Error(`${basename(path)} already exists`);
   }
   await ensureVerificationToken(dir);
-  const config = { name: "edgeload", hosts: ["api.example.com"] };
+  const config = { name: "edgeload", hosts: [host.host] };
   await writeFile(configPath, JSON.stringify(config, null, 2) + "\n", { flag: "wx" });
   await writeFile(scenarioPath, `export const options = { rate: 1, duration: "30s" };
 
 export default async (http) => {
-  await http.get("https://api.example.com/");
+  await http.get(${JSON.stringify(target.href)});
 };
 `, { flag: "wx" });
 }
