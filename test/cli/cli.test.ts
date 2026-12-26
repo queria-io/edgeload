@@ -33,8 +33,8 @@ describe("run flags", () => {
 
 describe("deployment", () => {
   it("sets the migration, bindings, compatibility date, and allowed hosts", () => {
-    expect(wranglerConfig("load-test", ["api.example.com", "static.example.com"], new Date("2026-12-13T15:00:00Z"))).toEqual({
-      name: "load-test", main: "worker.js", compatibility_date: "2026-12-13",
+    expect(wranglerConfig("load-test", ["api.example.com", "static.example.com"])).toEqual({
+      name: "load-test", main: "worker.js", compatibility_date: "2026-12-01",
       durable_objects: { bindings: [{ name: "COORDINATOR", class_name: "Coordinator" }, { name: "RUNNER", class_name: "Runner" }] },
       migrations: [{ tag: "v1", new_sqlite_classes: ["Coordinator", "Runner"] }],
       vars: { ALLOWED_HOSTS: "api.example.com,static.example.com" },

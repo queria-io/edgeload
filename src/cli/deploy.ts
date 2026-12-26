@@ -12,10 +12,13 @@ import { BINDINGS, SCENARIO_MODULE } from "../protocol";
 import { validateHost, verifyTargets } from "./guard";
 import { ensureVerificationToken, parseConfig, readCredentials, readOptional } from "./project";
 
-export function wranglerConfig(name: string, allowed: string[], date = new Date()) {
+/** Fixed, so that a release behaves the same whenever it is deployed. */
+const COMPATIBILITY_DATE = "2026-12-01";
+
+export function wranglerConfig(name: string, allowed: string[]) {
   const bindings = Object.values(BINDINGS);
   return {
-    name, main: "worker.js", compatibility_date: date.toISOString().slice(0, 10),
+    name, main: "worker.js", compatibility_date: COMPATIBILITY_DATE,
     durable_objects: { bindings: bindings.map(({ binding, className }) => ({ name: binding, class_name: className })) },
     migrations: [{ tag: "v1", new_sqlite_classes: bindings.map(({ className }) => className) }],
     vars: { ALLOWED_HOSTS: allowed.join(",") },
