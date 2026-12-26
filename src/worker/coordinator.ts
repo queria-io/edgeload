@@ -37,8 +37,9 @@ export class Coordinator extends DurableObject<Env> {
       const run: Run = { id, options, regions, startedAt, stopAt: startedAt + durationMs, timeoutMs, runners };
       await Promise.all([this.ctx.storage.put("run", run), this.ctx.storage.setAlarm(Math.min(run.stopAt, startedAt + WATCH_MS))]);
       try {
-        await this.#fanOut(run, runner => runner.start({
+        await this.#fanOut(run, (runner, region, i) => runner.start({
           rate: options.rate / regions.length / runners, stopAt: run.stopAt, timeoutMs,
+          phase: (i * regions.length + region) / (regions.length * runners),
         }));
       } catch (err) {
         await this.#finish(run, "aborted", "Could not start all runners");
@@ -91,16 +92,18 @@ export class Coordinator extends DurableObject<Env> {
     return run.final;
   }
 
-  async #fanOut<T>(run: Run, call: (runner: DurableObjectStub<Runner>) => Promise<T>) {
+  async #fanOut<T>(run: Run, call: (runner: DurableObjectStub<Runner>, region: number, i: number) => Promise<T>) {
     const result: T[] = [];
     const failures: unknown[] = [];
     const count = run.regions.length * run.runners;
     for (let i = 0; i < count; i += BATCH_SIZE) {
       const batch = Array.from({ length: Math.min(BATCH_SIZE, count - i) }, async (_, j) => {
         const index = i + j;
-        const region = run.regions[Math.floor(index / run.runners)];
-        const id = this.env.RUNNER.idFromName(`${run.id}:${region}:${index % run.runners}`);
-        return call(this.env.RUNNER.get(id, { locationHint: region }));
+        const regionIndex = Math.floor(index / run.runners);
+        const runnerIndex = index % run.runners;
+        const region = run.regions[regionIndex];
+        const id = this.env.RUNNER.idFromName(`${run.id}:${region}:${runnerIndex}`);
+        return call(this.env.RUNNER.get(id, { locationHint: region }), regionIndex, runnerIndex);
       });
       const settled = await Promise.allSettled(batch);
       for (const item of settled) {

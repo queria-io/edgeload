@@ -75,7 +75,7 @@ it("paces a short run and freezes its final totals", async () => {
 it("starts a late runner without counting startup time as dropped iterations", async () => {
   const runner = env.RUNNER.get(env.RUNNER.newUniqueId());
   const now = Date.now();
-  const config = { rate: 10, startAt: now - 1_000, stopAt: now + 2_000, timeoutMs: 100 };
+  const config = { rate: 10, phase: 0, startAt: now - 1_000, stopAt: now + 2_000, timeoutMs: 100 };
   await runner.start(config);
   try {
     await expect.poll(async () => (await runner.snapshot()).iterations).toBeGreaterThan(0);
@@ -98,6 +98,15 @@ it("divides the rate among more runners when ratePerRunner is lower", async () =
   const run = await start({ rate: 20, duration: "700ms", ratePerRunner: 5 });
   const done = await finished(run.id, "done");
   expect(done.regions[0]?.runners).toBe(4);
+}, 8_000);
+
+it("keeps the total rate when each runner starts less than one iteration", async () => {
+  const run = await start({ rate: 10, duration: "2s", ratePerRunner: 0.5, regions: ["wnam", "weur", "apac"] });
+  const done = await finished(run.id, "done");
+  expect(done.regions[0]?.runners).toBe(7);
+  expect(done.total.iterations + done.total.droppedIterations).toBeGreaterThanOrEqual(17);
+  expect(done.total.iterations + done.total.droppedIterations).toBeLessThanOrEqual(20);
+  for (const region of done.regions) expect(region.iterations).toBeGreaterThan(0);
 }, 8_000);
 
 it("stops all runners via DELETE", async () => {
