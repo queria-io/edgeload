@@ -11,7 +11,6 @@ export interface Env extends WorkerVars {
 
 const WATCH_MS = 2_000;
 const MIN_REQUESTS = 100;
-const MAX_RATE_PER_RUNNER = 50;
 const BATCH_SIZE = 6;
 
 interface Run {
@@ -32,9 +31,9 @@ export class Coordinator extends DurableObject<Env> {
 
   async start(id: string, options: Options) {
     return this.#serial(async () => {
-      const { regions, durationMs, timeoutMs } = validate(options);
+      const { regions, durationMs, timeoutMs, ratePerRunner } = validate(options);
       const startedAt = Date.now();
-      const runners = Math.max(1, Math.ceil(options.rate / regions.length / MAX_RATE_PER_RUNNER));
+      const runners = Math.max(1, Math.ceil(options.rate / regions.length / ratePerRunner));
       const run: Run = { id, options, regions, startedAt, stopAt: startedAt + durationMs, timeoutMs, runners };
       await Promise.all([this.ctx.storage.put("run", run), this.ctx.storage.setAlarm(Math.min(run.stopAt, startedAt + WATCH_MS))]);
       try {
