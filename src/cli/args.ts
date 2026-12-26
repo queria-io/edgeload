@@ -4,7 +4,7 @@ import type { Options, Region } from "../protocol";
 export const help = `Usage:
   edgeload init [dir]
   edgeload deploy [scenario.js]
-  edgeload run [scenario.js] [--rate n] [--duration 2m] [--region weur --region apac] [--json]
+  edgeload run [scenario.js] [--rate n] [--duration 2m] [--region weur --region apac] [--rate-per-runner n] [--json]
   edgeload --version
 
 eload is a shorter name for the same command.`;
@@ -15,6 +15,14 @@ type Command = { command: "help" } | { command: "version" } | {
   command: "init" | "deploy" | "run"; path?: string; overrides: Partial<Options>; json: boolean;
 };
 
+function positive(flag: string, value: string) {
+  const number = Number(value);
+  if (!/^\d+(?:\.\d+)?$/.test(value) || !Number.isFinite(number) || number <= 0) {
+    throw new Error(`${flag} must be a positive number`);
+  }
+  return number;
+}
+
 export function parseCommand(args: string[]): Command {
   const { values, positionals: [command, path, ...extra] } = parseArgs({
     args, allowPositionals: true,
@@ -22,6 +30,7 @@ export function parseCommand(args: string[]): Command {
       help: { type: "boolean", short: "h" },
       version: { type: "boolean", short: "v" },
       rate: { type: "string" },
+      "rate-per-runner": { type: "string" },
       duration: { type: "string" },
       region: { type: "string", multiple: true },
       json: { type: "boolean" },
@@ -32,12 +41,9 @@ export function parseCommand(args: string[]): Command {
   if (extra.length || (command !== "init" && command !== "deploy" && command !== "run")) throw new Error(help);
   if (command !== "run" && Object.keys(values).length) throw new Error("Run flags are only available with edgeload run");
   const overrides: Partial<Options> = {};
-  if (values.rate !== undefined) {
-    const rate = Number(values.rate);
-    if (!/^\d+(?:\.\d+)?$/.test(values.rate) || !Number.isFinite(rate) || rate <= 0) {
-      throw new Error("--rate must be a positive number");
-    }
-    overrides.rate = rate;
+  if (values.rate !== undefined) overrides.rate = positive("--rate", values.rate);
+  if (values["rate-per-runner"] !== undefined) {
+    overrides.ratePerRunner = positive("--rate-per-runner", values["rate-per-runner"]);
   }
   if (values.duration !== undefined) {
     if (!/^0*[1-9]\d*[smh]$/.test(values.duration) || !Number.isSafeInteger(Number(values.duration.slice(0, -1)))) {

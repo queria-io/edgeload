@@ -25,6 +25,11 @@ export interface Options {
   regions?: Region[];
   /** Per-request timeout, e.g. "10s". Default "30s". */
   timeout?: string;
+  /**
+   * Iterations one runner starts per second at most (up to 50, the default). A runner has 6 requests
+   * in flight at most, so lower this for a target slower than about 120 ms: more runners share the rate.
+   */
+  ratePerRunner?: number;
 }
 
 /** Minimal HTTP client passed to the scenario's default export. */

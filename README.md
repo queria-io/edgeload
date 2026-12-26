@@ -83,6 +83,7 @@ export default async (http) => {
 | `abortOnErrorRate` | `number` | No | — | Stop all Runners when `errors / requests` exceeds this ratio (`0`..`1`, checked once at least 100 requests complete). |
 | `regions` | `Region[]` | No | `["wnam", "weur", "apac"]` | Durable Object `locationHint` regions: `wnam`, `enam`, `sam`, `weur`, `eeur`, `apac`, `oc`, `afr`, `me`. |
 | `timeout` | `string` | No | `"30s"` | Per-request timeout (e.g. `"10s"`). |
+| `ratePerRunner` | `number` | No | `50` | Most iterations one Runner starts per second (up to 50). Lower it for slow targets, so that more Runners share the rate. |
 
 ### `http` API
 
@@ -102,7 +103,7 @@ Each run (`POST /runs`) gets its own Coordinator Durable Object. It splits `opti
 
 ### Runners
 
-Each region runs `N = max(1, ceil(regionRate / 50))` Runners, so a Runner starts at most 50 iterations per second. Every run creates new Runners with new IDs (`${runId}:${region}:${i}`), because Cloudflare only looks at `locationHint` when a Durable Object is first created.
+Each region runs `N = max(1, ceil(regionRate / ratePerRunner))` Runners, so a Runner starts at most `ratePerRunner` (50 by default) iterations per second. Every run creates new Runners with new IDs (`${runId}:${region}:${i}`), because Cloudflare only looks at `locationHint` when a Durable Object is first created.
 
 A Runner works in 10-second slices, each started by an `alarm()`, so that long runs stay within Cloudflare's subrequest and CPU limits. Within a slice, it starts iterations every 100 ms. It runs at most 6 at a time, because Cloudflare allows 6 simultaneous outbound connections. When all 6 are busy, further iterations are not queued. They are skipped and counted as `droppedIterations`.
 
@@ -163,7 +164,7 @@ Cloudflare may change these prices. Check the current ones on the [Cloudflare Wo
 
 - Latency looks better than it is for targets on Cloudflare. If the target is hosted on Cloudflare or behind its proxy, the traffic never leaves Cloudflare's network, so the numbers are lower than what your users see.
 - Cloudflare may not run a test in the region you ask for. `locationHint` is only a hint, and `sam`, `afr` and `me` currently fall back to nearby data centers.
-- Each Runner is limited to 50 iterations per second and 6 at a time. If the target takes longer than about 100–120 ms to respond, Runners can fall behind, and the iterations they skip are counted as `droppedIterations`. If you see any, lower `rate` or add regions.
+- Each Runner is limited to 50 iterations per second and 6 at a time. If the target takes longer than about 100–120 ms to respond, Runners can fall behind, and the iterations they skip are counted as `droppedIterations`. If you see any, lower `ratePerRunner` (`--rate-per-runner`): a Runner keeps up with about 6 ÷ the response time in seconds, so 5 per second suits a target that takes 1 second. More Runners use more Durable Object time.
 - Target verification is there to catch mistakes, such as a mistyped hostname. It is not a security control: the Worker runs in your account, so you could change its code or environment variables to get around it.
 
 ## Responsible Use
