@@ -45,6 +45,11 @@ it("requires the configured bearer token", async () => {
   expect((await worker.fetch(new Request(url, { headers }), { ...env, EDGELOAD_TOKEN: "" })).status).toBe(401);
 });
 
+it("answers the readiness check only with the token", async () => {
+  expect((await SELF.fetch("https://worker.test/health")).status).toBe(401);
+  expect((await SELF.fetch("https://worker.test/health", { headers })).status).toBe(204);
+});
+
 it("rejects invalid overrides before creating a run", async () => {
   for (const overrides of [{ rate: 0 }, { duration: "soon" }, { regions: ["unknown"] }, { abortOnErrorRate: 2 }, { ratePerRunner: 0 }, { ratePerRunner: 51 }]) {
     const response = await SELF.fetch("https://worker.test/runs", {

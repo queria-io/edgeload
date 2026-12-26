@@ -1,24 +1,30 @@
 {
   "name": "edgeload",
-  "version": "0.0.0",
+  "version": "0.0.0-semantic-release",
   "description": "Distributed load testing from Cloudflare Workers and Durable Objects, deployed to your own account",
   "license": "MIT",
   "type": "module",
-  "repository": "github:queria-io/edgeload",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/queria-io/edgeload.git"
+  },
   "bin": {
+    "edgeload": "dist/cli.js",
     "eload": "dist/cli.js"
   },
   "files": [
     "dist",
-    "src"
+    "src/worker/*.ts",
+    "src/protocol.ts"
   ],
   "engines": {
-    "node": ">=20"
+    "node": ">=22.19"
   },
   "scripts": {
     "build": "esbuild src/cli/index.ts --bundle --platform=node --format=esm --packages=external --outfile=dist/cli.js",
     "typecheck": "tsc --noEmit && tsc --noEmit -p src/worker",
-    "test": "vitest run && vitest run -c vitest.config.cli.ts"
+    "test": "vitest run && vitest run -c vitest.config.cli.ts",
+    "prepack": "npm run build"
   },
   "dependencies": {
     "esbuild": "^0.28.2",
@@ -36,5 +42,57 @@
       "esbuild",
       "workerd"
     ]
-  }
+  },
+  "keywords": [
+    "cloudflare-workers",
+    "durable-objects",
+    "load-testing",
+    "performance",
+    "benchmark",
+    "cli"
+  ],
+  "homepage": "https://github.com/queria-io/edgeload#readme",
+  "publishConfig": {
+    "access": "public"
+  },
+  "release": {
+    "branches": [
+      "main"
+    ],
+    "plugins": [
+      [
+        "@semantic-release/commit-analyzer",
+        {
+          "preset": "conventionalcommits",
+          "releaseRules": [
+            {
+              "breaking": true,
+              "release": "minor"
+            }
+          ]
+        }
+      ],
+      [
+        "@semantic-release/release-notes-generator",
+        {
+          "preset": "conventionalcommits"
+        }
+      ],
+      [
+        "@semantic-release/npm",
+        {
+          "npmPublish": false
+        }
+      ],
+      [
+        "@semantic-release/github",
+        {
+          "successComment": false,
+          "failComment": false,
+          "releasedLabels": false
+        }
+      ]
+    ]
+  },
+  "packageManager": "pnpm@10.28.0"
 }
