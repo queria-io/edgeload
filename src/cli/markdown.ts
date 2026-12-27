@@ -3,7 +3,7 @@ import type { LatencySummary } from "../protocol";
 import { endpointsOf, lastBatches, previousRun, type RunRecord } from "./record";
 
 /** Text from the user stays on one line and in its cell. */
-const plain = (value: string) => value.replace(/\s+/g, " ").replace(/[\\|<>\[\]*_`#]/g, "\\$&");
+export const plain = (value: string) => value.replace(/\s+/g, " ").replace(/[\\|<>\[\]*_`#]/g, "\\$&");
 const row = (cells: string[]) => `| ${cells.join(" | ")} |`;
 const table = (head: string[], rows: string[][]) => [row(head), row(head.map(() => "---")), ...rows.map(row)].join("\n");
 

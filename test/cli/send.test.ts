@@ -70,6 +70,25 @@ it("comments on the pull request once and updates the comment", async () => {
   expect(calls.at(-1)?.body.body).toMatch(/too long for a comment\.$/);
 });
 
+it("says which scenarios have no result", async () => {
+  const calls = server((_, { method }) => Response.json(method === "GET" ? [] : {}));
+  const send = await sendTo(["slack", "github"], undefined, { ...actions, SLACK_WEBHOOK_URL: "https://hooks.test/secret" });
+  expect(await send([after], [after], ["cart: error", "a_b: not run"])).toEqual([]);
+  expect(calls[0]?.body.text).toMatch(/\n:x: cart: error\n:x: a_b: not run$/);
+  expect(calls.at(-1)?.body.body).toMatch(/^<!-- edgeload search-api -->\n\*\*Without a result:\*\* cart: error, a\\_b: not run\n\n# Load test/);
+});
+
+it("writes one comment when two destinations are the same pull request", async () => {
+  const comments: { id: number; body: string }[] = [];
+  const calls = server((_, { method, body }) => {
+    if (method === "GET") return Response.json([...comments]);
+    if (method === "POST") comments.push({ id: 500, body: JSON.parse(String(body)).body });
+    return Response.json({});
+  });
+  expect(await (await sendTo(["", "github:7"], { github: {} }, actions))([after], [after])).toEqual([]);
+  expect(calls.map(({ method }) => method)).toEqual(["GET", "POST", "GET", "PATCH"]);
+});
+
 it("sends metrics to Datadog, unless they are too old for it", async () => {
   vi.useFakeTimers({ now: new Date("2026-01-02T00:05:00.000Z"), toFake: ["Date"] });
   const calls = server(() => Response.json({ errors: [] }, { status: 202 }));
@@ -86,6 +105,9 @@ it("sends metrics to Datadog, unless they are too old for it", async () => {
   ]));
   expect(await send([before], [])).toEqual(["Could not send the results to datadog: Datadog only takes results of the last hour"]);
   expect(calls).toHaveLength(1);
+  // The other scenarios of a long test still arrive.
+  expect(await send([before, after], [])).toEqual(["Could not send the results to datadog: Datadog only takes results of the last hour, so 1 of 2 were left out"]);
+  expect(calls).toHaveLength(2);
 });
 
 it("says what failed without the keys, and still sends to the others", async () => {
@@ -133,6 +155,18 @@ it("finds the pull request of the branch with the GitHub CLI", async () => {
   }
 });
 
+it("needs the repository of a given number before the test", async () => {
+  const path = process.env.PATH;
+  try {
+    // Without the GitHub CLI.
+    process.env.PATH = "";
+    await expect(sendTo(["github:12"], undefined, { GITHUB_TOKEN: "secret" })).rejects.toThrow("Could not find pull request 12. Set GITHUB_REPOSITORY");
+    await expect(sendTo(["github:12"], undefined, { GITHUB_TOKEN: "secret", GITHUB_REPOSITORY: "acme/api" })).resolves.toBeTypeOf("function");
+  } finally {
+    process.env.PATH = path;
+  }
+});
+
 it("sends to the destinations of the config", async () => {
   const calls = server(() => Response.json({}));
   const config = { slack: { webhook: "SLACK_URL_PERF" }, datadog: { site: "datadoghq.eu" } };
@@ -143,6 +177,8 @@ it("sends to the destinations of the config", async () => {
   await expect(sendTo([""], undefined, env)).rejects.toThrow("Name a destination");
   await expect(sendTo(["slack"], config, {})).rejects.toThrow("Set SLACK_URL_PERF");
   expect(() => checkSend({ slack: { webhook: "https://hooks.test/perf" } })).toThrow(/^Expected send\.slack\.webhook to be the name of an environment variable, not the URL$/);
+  expect(() => checkSend({ slack: "SLACK_URL_PERF" } as never)).toThrow("Expected send.slack to be an object");
+  expect(() => checkSend({ slack: { webhok: "SLACK_URL_PERF" } } as never)).toThrow("Unknown send.slack.webhok");
   expect(() => checkSend({ mail: {} } as never)).toThrow("Unknown send.mail");
   expect(() => checkSend({ datadog: { site: "https://x" } })).toThrow("send.datadog.site");
 });

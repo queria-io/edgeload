@@ -119,9 +119,12 @@ export async function runAll(send: Sender, { dir, name, setup }: Pick<Project, "
       if (failFast || !(error instanceof Rejected)) break;
     }
   }
+  /** The scenarios without a record, so that what is sent does not look complete. */
+  const missing: string[] = [];
   if (several) {
     const skipped = planned.slice(ended.length).map(({ title, scenario }) => ({ title: title ?? scenario, result: "not run" }));
     if (skipped.length) code = Math.max(code, 1);
+    missing.push(...[...ended.filter(({ status }) => !status), ...skipped].map(({ title, result }) => `${title}: ${result}`));
     print(["", ...comparison([...ended, ...skipped]), "(response times in ms)"].join("\n"));
   }
   if (!records.length) return code;
@@ -130,7 +133,7 @@ export async function runAll(send: Sender, { dir, name, setup }: Pick<Project, "
   if (type === "md" || type === "csv") console.log(format(type, records, saved ?? records));
   const path = saved && await writeReport(dir, name, saved).catch(unsaved);
   if (path) print(`\nReport: ${shown(path)} (data: runs.jsonl)`);
-  for (const failed of await share?.(records, saved ?? records) ?? []) console.error(failed);
+  for (const failed of await share?.(records, saved ?? records, missing) ?? []) console.error(failed);
   return code;
 }
 

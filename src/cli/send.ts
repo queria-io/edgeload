@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import type { Config } from "../config";
-import { headline, integer, markdown, ms, percent } from "./markdown";
+import { headline, integer, markdown, ms, percent, plain } from "./markdown";
 import { endpointsOf, previousRun, type RunRecord } from "./record";
 
 export const DESTINATIONS = ["slack", "github", "datadog"] as const;
@@ -19,6 +19,15 @@ export function checkSend(send: Config["send"]) {
   if (send === undefined) return;
   const wrong = Object.keys(send).find((name) => !DESTINATIONS.some((known) => known === name));
   if (wrong !== undefined) throw new Error(`Unknown send.${wrong}. Expected ${DESTINATIONS.join(", ")}`);
+  const keys: Record<Name, string[]> = { slack: ["webhook"], github: [], datadog: ["site"] };
+  // A mistake here would send the results to the default destination.
+  for (const name of DESTINATIONS) {
+    const value: unknown = send[name];
+    if (value === undefined) continue;
+    if (typeof value !== "object" || value === null) throw new Error(`Expected send.${name} to be an object, such as {}`);
+    const unknown = Object.keys(value).find((key) => !keys[name].includes(key));
+    if (unknown !== undefined) throw new Error(`Unknown send.${name}.${unknown}`);
+  }
   const { slack: { webhook } = {}, datadog: { site } = {} } = send;
   // The message leaves the value out: it may be the URL itself, which works like a password.
   if (webhook !== undefined && !(typeof webhook === "string" && /^[A-Za-z_]\w*$/.test(webhook))) {
@@ -40,8 +49,8 @@ export function parseDestination(value: string): Choice {
   throw new Error(`Unknown --send ${value}. Expected ${DESTINATIONS.join(", ")} or github:<pull request>`);
 }
 
-/** Sends the runs `shown`. `runs` are all runs of the test, to compare with earlier ones. */
-type Post = (shown: RunRecord[], runs: RunRecord[]) => Promise<void>;
+/** Sends the runs `shown`. `runs` are all runs of the test, to compare with earlier ones. `missing` are the scenarios without a result, such as "cart: not run". */
+type Post = (shown: RunRecord[], runs: RunRecord[], missing: string[]) => Promise<void>;
 
 type Env = Record<string, string | undefined>;
 
@@ -69,7 +78,7 @@ const mrkdwn = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&l
 
 const SLOWEST = 5;
 
-export function slackText(shown: RunRecord[], runs: RunRecord[]) {
+export function slackText(shown: RunRecord[], runs: RunRecord[], missing: string[] = []) {
   const [first] = shown;
   return [
     `*Load test of ${mrkdwn(first?.name ?? "")}*${first?.note ? ` (${mrkdwn(first.note)})` : ""}`,
@@ -82,13 +91,14 @@ export function slackText(shown: RunRecord[], runs: RunRecord[]) {
         ...(endpoints.length > SLOWEST ? [`      and ${endpoints.length - SLOWEST} faster endpoints`] : []),
       ];
     }),
+    ...missing.map((text) => `:x: ${mrkdwn(text)}`),
   ].join("\n");
 }
 
 function slack(env: Env, { webhook = "SLACK_WEBHOOK_URL" } = {}): Post {
   const url = required(env, webhook, "slack");
   if (!URL.canParse(url) || !url.startsWith("https://")) throw new Error(`${webhook} is not an https URL`);
-  return async (shown, runs) => { await request(url, { body: { text: slackText(shown, runs) } }); };
+  return async (shown, runs, missing) => { await request(url, { body: { text: slackText(shown, runs, missing) } }); };
 }
 
 /** GitHub takes 65,536 characters. */
@@ -115,6 +125,7 @@ async function github(env: Env, given?: string): Promise<Post> {
   const token = env.GITHUB_TOKEN || (env.GITHUB_ACTIONS ? "" : await gh(["auth", "token"]));
   if (!token) throw new Error("Set GITHUB_TOKEN in your environment for --send github, or sign in with gh auth login");
   const pull = await pullRequest(env, given);
+  if (!pull && given) throw new Error(`Could not find pull request ${given}. Set GITHUB_REPOSITORY to its owner/repository, or sign in with gh auth login`);
   // The same command can then also run for a branch without a pull request.
   if (!pull) return async () => { throw new Error("there is no pull request for this run. Set its number with --send github:123"); };
   const issues = `${env.GITHUB_API_URL || "https://api.github.com"}/repos/${pull.repository}/issues`;
@@ -127,9 +138,9 @@ async function github(env: Env, given?: string): Promise<Post> {
     return found.find(({ body }) => body?.startsWith(marker))?.id ?? (found.length === 100 ? earlier(marker, page + 1) : undefined);
   }
 
-  return async (shown, runs) => {
+  return async (shown, runs, missing) => {
     const marker = `<!-- edgeload ${encodeURIComponent(shown[0]?.name ?? "")} -->`;
-    const body = shorten(`${marker}\n${markdown(shown, runs)}`);
+    const body = shorten([marker, ...(missing.length ? [`**Without a result:** ${plain(missing.join(", "))}\n`] : []), markdown(shown, runs)].join("\n"));
     const id = await earlier(marker);
     await (id === undefined ? request(comments, { headers, body: { body } }) : request(`${issues}/comments/${id}`, { method: "PATCH", headers, body: { body } }));
   };
@@ -160,10 +171,11 @@ function datadog(env: Env, { site = env.DD_SITE || "datadoghq.com" } = {}): Post
   const key = required(env, "DD_API_KEY", "datadog");
   if (!SITE.test(site)) throw new Error("DD_SITE must be a host such as datadoghq.eu");
   return async (shown) => {
-    // Datadog drops older points without an error.
-    if (shown.some(({ endedAt }) => Date.now() - Date.parse(endedAt) > HOUR)) throw new Error("Datadog only takes results of the last hour");
+    // Datadog drops older points without an error. The first scenarios of a long test can be too old when the last one ends.
+    const recent = shown.filter(({ endedAt }) => Date.now() - Date.parse(endedAt) <= HOUR);
     // One request for each run stays below the size limit.
-    for (const run of shown) await request(`https://api.${site}/api/v2/series`, { headers: { "DD-API-KEY": key }, body: { series: datadogSeries(run) } });
+    for (const run of recent) await request(`https://api.${site}/api/v2/series`, { headers: { "DD-API-KEY": key }, body: { series: datadogSeries(run) } });
+    if (recent.length < shown.length) throw new Error(`Datadog only takes results of the last hour${recent.length ? `, so ${shown.length - recent.length} of ${shown.length} were left out` : ""}`);
   };
 }
 
@@ -174,7 +186,7 @@ const connect = (destination: Destination, env: Env, config: Config["send"]) => 
 };
 
 /** Sends the runs to each destination and returns what failed. */
-export type Send = (shown: RunRecord[], runs: RunRecord[]) => Promise<string[]>;
+export type Send = (shown: RunRecord[], runs: RunRecord[], missing?: string[]) => Promise<string[]>;
 
 /** Throws when a setting is missing, so that this shows before a test and not after it. */
 export async function sendTo(choices: Choice[], config?: Config["send"], env: Env = process.env): Promise<Send> {
@@ -182,6 +194,12 @@ export async function sendTo(choices: Choice[], config?: Config["send"], env: En
   if (choices.includes(CONFIGURED) && !configured.length) throw new Error("Name a destination, such as --send slack, or set send in your config");
   const names = [...new Set(choices.flatMap((choice) => choice === CONFIGURED ? configured : [choice]))];
   const posts = await Promise.all(names.map(async (name) => ({ name, post: await connect(name, env, config) })));
-  return async (shown, runs) => (await Promise.all(posts.map(({ name, post }) =>
-    post(shown, runs).then(() => [], (error) => [`Could not send the results to ${name}: ${error instanceof Error ? error.message : error}`])))).flat();
+  return async (shown, runs, missing = []) => {
+    const failed: string[] = [];
+    // One after another, so that github and github:123 for the same pull request update one comment.
+    for (const { name, post } of posts) {
+      await post(shown, runs, missing).catch((error) => { failed.push(`Could not send the results to ${name}: ${error instanceof Error ? error.message : error}`); });
+    }
+    return failed;
+  };
 }

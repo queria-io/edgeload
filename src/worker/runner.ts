@@ -59,6 +59,8 @@ export class Runner extends DurableObject<WorkerVars> {
     super(ctx, env);
     ctx.blockConcurrencyWhile(async () => {
       const p = this.#progress = await ctx.storage.get<Progress>("progress");
+      // A deploy during the run can replace a version that did not measure endpoints.
+      if (p) p.stats.endpoints ??= {};
       if (p?.firstTickAt !== undefined && !p.closed) {
         p.stats.restarts++;
         await ctx.storage.put("progress", p);
