@@ -25,7 +25,7 @@ const projectWith = (dir: string, hosts: string[]): project.Project =>
 const sample: RunStatus = {
   id: "sample", state: "aborted", reason: "error rate threshold exceeded",
   options: { rate: 24, duration: "2m" }, startedAt: 100, elapsedMs: 2000,
-  total: totals, distribution: [{ upToMs: 3, count: 36 }, { upToMs: 9, count: 4 }], regions: [{ region: "weur", runners: 1, ...totals }],
+  total: totals, distribution: [{ upToMs: 3, count: 36 }, { upToMs: 9, count: 4 }], regions: [{ region: "weur", runners: 1, ...totals }], endpoints: [],
 };
 
 const plain = { labels: {}, failFast: false, yes: false };
@@ -36,6 +36,7 @@ describe("edgeload <url>", () => {
     expect(parseCommand([url])).toEqual({ command: "url", url, headers: {}, overrides: {}, ...plain });
     expect(parseCommand([url, "--on", "cloudflare", "--region", "weur", "--json"])).toEqual({ command: "url", url, headers: {}, overrides: { regions: ["weur"] }, ...plain, on: "cloudflare", format: "json" });
     expect(parseCommand([url, "-q", "20", "-z", "30s"])).toMatchObject({ overrides: { rate: 20, duration: "30s" } });
+    expect(parseCommand([url, "--ramp-to", "50"])).toMatchObject({ overrides: { rampTo: 50 } });
     expect(parseCommand([url, "-H", "Authorization: Bearer a:b", "-H", "X-A:1"])).toMatchObject({ headers: { Authorization: "Bearer a:b", "X-A": "1" } });
     expect(() => parseCommand([url, "-H", "secret"])).toThrow(/^Expected -H "Name: value"$/);
     expect(() => parseCommand(["run", "-H", "A: b"])).toThrow("only available with a URL");
@@ -193,6 +194,9 @@ describe("deployment", () => {
     expect(read({ rate, duration })).toThrow("Scenario a: Expected either url or run");
     expect(read({ ...get, duration: "soon" })).toThrow("Scenario a: Expected a positive duration");
     expect(read({ ...get, stages: [get] })).toThrow("Expected either stages");
+    expect(read({ ...get, rampTo: -1 })).toThrow("Invalid rampTo");
+    expect(read({ ...get, check: "ok" })).toThrow("Expected check to be a function");
+    expect(read({ run: () => undefined, check: () => true, rate: 1, duration: "1s" })).toThrow("Set the check of each request in run");
     expect(read({ url: get.url, stages: [] })).toThrow("Invalid stages");
     expect(read({ ...get, pass: { p59: "1s" } })).toThrow("Unknown pass.p59");
     expect(read({ ...get, pass: { p95: 500 } })).toThrow("Expected a positive duration");

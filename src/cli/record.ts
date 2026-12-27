@@ -15,24 +15,24 @@ export interface About {
 }
 
 /** A finished run: one line of runs.jsonl. Other tools read it, so fields are only added, never renamed. */
-export interface RunRecord extends About, Totals, Pick<RunStatus, "id" | "options" | "elapsedMs" | "distribution" | "regions">, Pick<Finished, "series"> {
+export interface RunRecord extends About, Totals, Pick<RunStatus, "id" | "options" | "elapsedMs" | "distribution" | "regions" | "endpoints">, Pick<Finished, "series"> {
   startedAt: string;
   endedAt: string;
   result: string;
   /** Why it did not end well. */
   reason?: string;
-  /** Such as "10/s for 30s, then 200/s for 2m". */
+  /** Such as "10/s to 200/s over 30s, then 200/s for 2m". */
   load: string;
   /** Failed requests / requests (0..1). */
   errorRate: number;
 }
 
 export function toRecord(about: About, { status, series }: Finished): RunRecord {
-  const { id, startedAt, elapsedMs, options, total, distribution, regions } = status;
+  const { id, startedAt, elapsedMs, options, total, distribution, regions, endpoints } = status;
   return {
     ...about, id, startedAt: new Date(startedAt).toISOString(), endedAt: new Date(startedAt + elapsedMs).toISOString(),
     result: outcome(status), reason: failure(status) ?? status.reason, load: loadText(options), options,
-    elapsedMs, errorRate: errorRate(total), ...total, distribution, regions, series,
+    elapsedMs, errorRate: errorRate(total), ...total, distribution, regions, endpoints, series,
   };
 }
 

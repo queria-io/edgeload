@@ -36,7 +36,8 @@ export default defineConfig({
     list: {
       url: "https://api.example.com/items",
       headers: ({ API_KEY }) => ({ Authorization: `Bearer ${API_KEY}` }),
-      stages: [{ rate: 10, duration: "30s" }, { rate: 100, duration: "1m" }],
+      check: async (res) => (await res.json()).items.length > 0,
+      stages: [{ rate: 10, rampTo: 100, duration: "30s" }, { rate: 100, duration: "1m" }],
       pass: { p95: "500ms", errorRate: 0.01 },
     },
     browse: {
@@ -60,12 +61,15 @@ npx edgeload report --last 2  # the report of the last 2 tests, without sending 
 
 - `rate` is iterations started per second over all regions, not a number of users.
 - With `--on`, `run` runs in a Worker or a Lambda function: use no Node.js modules and no `process.env` in it. Use `secrets` for keys, and `setup` for a login. `setup` runs on the user's computer before each scenario, and `run` and `headers` get what it returns.
+- `rampTo` raises the load evenly from `rate` over `duration`. Use it to find the load at which the response times start to rise.
+- `check` returns `false` for a wrong response, which counts as the error `check_failed`. In `run`, pass it with the request: `http.get(url, { check })`.
+- Response times are also shown for each endpoint. IDs in the path become `{id}`. Set `{ name: "GET /users/{user}" }` on a request to group other paths.
 - Never write a key or token in the config, in `--note` or in `--label`.
 
 ## Read the result
 
 - Exit code: `0` passed, `1` a run failed its `pass` criteria, ended early, or had no successful request, `2` the command itself failed.
-- Read `npx edgeload report --last 1`: the numbers, the difference from the run before with the same settings, each region and the course of the test. `--csv` and `--json` print the data.
+- Read `npx edgeload report --last 1`: the numbers, the difference from the run before with the same settings, each region and endpoint, and the course of the test. `--csv` and `--json` print the data.
 - The files are `report.md` and `runs.jsonl` in `results/<name>/` next to the config. For a URL, use `npx edgeload report <url>`. Nothing is uploaded.
 
 Check these before you draw a conclusion:

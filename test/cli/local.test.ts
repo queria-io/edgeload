@@ -116,3 +116,35 @@ it("stops on Ctrl+C", async () => {
   expect(first.result).toBe("stopped");
   expect(first.elapsedMs).toBeLessThan(5_000);
 });
+
+it("measures each endpoint and checks the responses", async () => {
+  respond = (request, response) => { response.end(JSON.stringify({ items: request.url === "/empty" ? [] : [1] })); };
+  const seen: unknown[] = [];
+  const { code, first } = await run({
+    a: {
+      rate: 4, duration: "500ms", pass: { errorRate: 0.1 },
+      run: async (http) => {
+        const check = async (response: Response) => (await response.json()).items.length > 0;
+        const response = await http.get(`${origin}/items/${seen.length}?page=2`, { check });
+        seen.push(await response.json());
+        await http.post(`${origin}/empty`, "{}", { check, name: "Empty | list" });
+      },
+    },
+  });
+  expect(code).toBe(1);
+  expect(seen).toEqual([{ items: [1] }, { items: [1] }]);
+  expect(first).toMatchObject({ requests: 4, errors: { check_failed: 2 }, reason: expect.stringContaining("50% of the requests failed") });
+  expect(first.endpoints).toMatchObject([
+    { name: "GET /items/{id}", requests: 2, errors: {}, latencyMs: { p95: expect.any(Number) } },
+    { name: "Empty | list", requests: 2, errors: { check_failed: 2 } },
+  ]);
+  const report = await readFile(join(dir, "results/api/report.md"), "utf8");
+  expect(report).toMatch(/\| Endpoint \| Requests .*\n.*\n\| GET \/items\/\{id\} \| 2 \|.*\| 0 \|\n\| Empty \\\| list \| 2 \|.*\| 2 \|/);
+  // Runs of earlier versions have no endpoints.
+  expect(markdown([{ ...first, endpoints: undefined as never }], [])).not.toContain("Endpoint");
+});
+
+it("raises the load evenly", async () => {
+  const { first } = await run({ a: { url: origin, rate: 10, rampTo: 90, duration: "2s" } }, { overrides: { duration: "1s" } });
+  expect(first).toMatchObject({ load: "10/s to 90/s over 1s", iterations: 50, droppedIterations: 0 });
+});

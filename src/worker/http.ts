@@ -1,8 +1,8 @@
-import type { Http } from "../protocol";
+import type { Http, HttpInit } from "../protocol";
 import { version } from "../../package.json";
 import { record } from "./histogram";
 import type { Slots } from "./slots";
-import { error, type Stats } from "./stats";
+import { endpointOf, error, type Stats } from "./stats";
 
 export interface Client {
   slots: Slots;
@@ -15,11 +15,17 @@ export interface Client {
   drain?: boolean;
 }
 
+/** Numbers, UUIDs and long hexadecimal IDs in a path, which would make an endpoint of every item. */
+const ID = /^(\d+|[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}|(?=.*\d)[0-9a-f]{16,})$/i;
+
+const endpointName = (method: string, { host, pathname }: URL, several: boolean) =>
+  `${method.toUpperCase()} ${several ? host : ""}${pathname.split("/").map((part) => ID.test(part) ? "{id}" : part).join("/")}`;
+
 export function client(s: Stats, { slots, allowed, timeoutMs, run, drain = false }: Client) {
   const bodies = new Set<ReadableStream>();
   const iteration = new AbortController();
   const active = AbortSignal.any([run, iteration.signal]);
-  const request: Http["request"] = async (method, input, init) => {
+  const request: Http["request"] = async (method, input, { name, check, ...init }: HttpInit = {}) => {
     active.throwIfAborted();
     let url: URL | undefined;
     try { url = new URL(input); } catch { /* Invalid URLs also fail the target check. */ }
@@ -29,12 +35,15 @@ export function client(s: Stats, { slots, allowed, timeoutMs, run, drain = false
       return Response.error();
     }
 
-    const headers = new Headers(init?.headers);
+    const headers = new Headers(init.headers);
     const slot = slots.take();
     if (slot) await slot;
     headers.set("User-Agent", `edgeload/${version}`);
+    const endpoint = endpointOf(s, name ?? endpointName(method, url, allowed.size > 1));
+    const both = [s, endpoint];
+    const fail = (kind: string) => { for (const one of both) error(one, kind); };
     const timeout = AbortSignal.timeout(timeoutMs);
-    const signal = AbortSignal.any(init?.signal ? [active, timeout, init.signal] : [active, timeout]);
+    const signal = AbortSignal.any(init.signal ? [active, timeout, init.signal] : [active, timeout]);
     const start = performance.now();
     try {
       const res = await fetch(url, { ...init, method, headers, signal, redirect: "manual" });
@@ -42,16 +51,25 @@ export function client(s: Stats, { slots, allowed, timeoutMs, run, drain = false
         if (res.body) cancel(res.body);
         return Response.error();
       }
-      s.requests++;
-      record(s.latency, performance.now() - start);
-      if (res.status >= 500) error(s, "status_5xx");
-      else if (res.status >= 400) error(s, "status_4xx");
+      const ms = performance.now() - start;
+      for (const one of both) {
+        one.requests++;
+        record(one.latency, ms);
+      }
+      if (res.status >= 500) fail("status_5xx");
+      else if (res.status >= 400) fail("status_4xx");
+      else if (check) {
+        const copy = res.clone();
+        const right = await Promise.resolve(copy).then(check).catch(() => false);
+        if (copy.body) bodies.add(copy.body);
+        if (!right && !active.aborted) fail(timeout.aborted ? "timeout" : "check_failed");
+      }
       if (res.body) bodies.add(res.body);
       return res;
     } catch {
       if (!active.aborted) {
-        s.requests++;
-        error(s, timeout.aborted ? "timeout" : "network");
+        for (const one of both) one.requests++;
+        fail(timeout.aborted ? "timeout" : "network");
       }
       return Response.error();
     } finally {

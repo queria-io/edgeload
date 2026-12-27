@@ -1,4 +1,6 @@
 import { expect, it } from "vitest";
+import { iterationsWithin, share } from "../../src/worker/iteration";
+import { add, endpointOf, stats } from "../../src/worker/stats";
 import { byTime, distribution, histogram, merge, quantile, record, since, summarize } from "../../src/worker/histogram";
 
 it("merges bucket counts and exact scalar aggregates", () => {
@@ -54,4 +56,23 @@ it("separates what was recorded after an earlier copy", () => {
   record(h, 100);
   expect(since(h, earlier).count).toBe(1);
   expect(quantile(since(h, earlier), 0.5)).toBeGreaterThan(90);
+});
+
+it("splits a ramp between runners without losing an iteration", () => {
+  const stages = [{ rate: 0, rampTo: 100, durationMs: 10_000 }, { rate: 100, durationMs: 1_000 }, { rate: 100, rampTo: 20, durationMs: 10_000 }];
+  expect([5_000, 10_000, 11_000, 21_000, 30_000].map((ms) => iterationsWithin(ms, stages))).toEqual([125, 500, 600, 1200, 1200]);
+  for (let ms = 70; ms <= 21_000; ms += 70) {
+    const parts = [0, 1, 2].map((i) => iterationsWithin(ms, share(stages, 3), i / 3));
+    expect(parts.reduce((sum, n) => sum + n, 0)).toBe(iterationsWithin(ms, stages));
+  }
+});
+
+it("counts the endpoints beyond the limit together", () => {
+  const s = stats();
+  for (let i = 0; i < 60; i++) endpointOf(s, `GET /${i}`).requests++;
+  const both = stats();
+  add(both, s);
+  add(both, s);
+  expect(Object.keys(both.endpoints)).toHaveLength(51);
+  expect(both.endpoints["other endpoints"]?.requests).toBe(20);
 });

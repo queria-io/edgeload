@@ -15,16 +15,18 @@ export function milliseconds(value: string) {
   return ms;
 }
 
-const stagesOf = (options: Options): Stage[] => options.stages ?? [{ rate: options.rate, duration: options.duration }];
+const stagesOf = (options: Options): Stage[] => options.stages ?? [{ rate: options.rate, rampTo: options.rampTo, duration: options.duration }];
 
-/** Such as "10/s for 30s, then 200/s for 2m". */
-export const loadText = (options: Options) => stagesOf(options).map(({ rate, duration }) => `${rate}/s for ${duration}`).join(", then ");
+/** Such as "10/s to 200/s over 30s, then 200/s for 2m". */
+export const loadText = (options: Options) => stagesOf(options).map(({ rate, rampTo, duration }) =>
+  rampTo === undefined ? `${rate}/s for ${duration}` : `${rate}/s to ${rampTo}/s over ${duration}`).join(", then ");
 
-function override(options: Options, { rate, duration, ...others }: Overrides): Options {
-  if (rate === undefined && duration === undefined) return { ...options, ...others };
-  const { stages, rate: oldRate, duration: oldDuration, ...rest } = options;
+function override(options: Options, { rate, rampTo, duration, ...others }: Overrides): Options {
+  if (rate === undefined && rampTo === undefined && duration === undefined) return { ...options, ...others };
+  const { stages, rate: oldRate, rampTo: oldRamp, duration: oldDuration, ...rest } = options;
   if (stages && (rate === undefined || duration === undefined)) throw new Error("Give both --rate and --duration to replace the stages");
-  return { ...rest, ...others, rate: rate ?? oldRate ?? NaN, duration: duration ?? oldDuration ?? "" };
+  const ramp = rampTo ?? (rate === undefined ? oldRamp : undefined);
+  return { ...rest, ...others, ...(ramp !== undefined && { rampTo: ramp }), rate: rate ?? oldRate ?? NaN, duration: duration ?? oldDuration ?? "" };
 }
 
 function validatePass({ errorRate, ...latencies }: NonNullable<Options["pass"]>) {
@@ -38,12 +40,14 @@ function validatePass({ errorRate, ...latencies }: NonNullable<Options["pass"]>)
 export function validate(options: Options) {
   const { pass, abortOnErrorRate, regions = DEFAULT_REGIONS, ratePerRunner = MAX_RATE_PER_RUNNER } = options;
   if (options.stages !== undefined && (!Array.isArray(options.stages) || !options.stages.length)) throw new Error("Invalid stages");
-  if (options.stages && (options.rate !== undefined || options.duration !== undefined)) {
+  if (options.stages && (options.rate !== undefined || options.rampTo !== undefined || options.duration !== undefined)) {
     throw new Error("Expected either stages, or rate and duration");
   }
-  const stages = stagesOf(options).map(({ rate, duration }) => {
-    if (!Number.isFinite(rate) || rate <= 0 || rate > Number.MAX_SAFE_INTEGER) throw new Error("Invalid rate");
-    return { rate, durationMs: milliseconds(duration) };
+  const stages = stagesOf(options).map(({ rate, rampTo, duration }) => {
+    const highest = Math.max(rate, rampTo ?? 0);
+    if (!Number.isFinite(rate) || rate < 0 || !(highest > 0 && highest <= Number.MAX_SAFE_INTEGER)) throw new Error("Invalid rate");
+    if (rampTo !== undefined && !(Number.isFinite(rampTo) && rampTo >= 0)) throw new Error("Invalid rampTo");
+    return { rate, ...(rampTo !== undefined && { rampTo }), durationMs: milliseconds(duration) };
   });
   if (pass) validatePass(pass);
   if (!Number.isFinite(ratePerRunner) || ratePerRunner <= 0 || ratePerRunner > MAX_RATE_PER_RUNNER) {
@@ -58,11 +62,11 @@ export function validate(options: Options) {
   const durationMs = stages.reduce((sum, stage) => sum + stage.durationMs, 0);
   const timeoutMs = milliseconds(options.timeout === undefined ? "30s" : options.timeout);
   if (!Number.isSafeInteger(Date.now() + durationMs) || timeoutMs > 2_147_483_647) throw new Error("Duration or timeout is too large");
-  return { stages, maxRate: Math.max(...stages.map(({ rate }) => rate)), regions, durationMs, timeoutMs, ratePerRunner };
+  return { stages, maxRate: Math.max(...stages.map(({ rate, rampTo = 0 }) => Math.max(rate, rampTo))), regions, durationMs, timeoutMs, ratePerRunner };
 }
 
 /** What a run uses: the options of the scenario with the flags of the CLI. */
-export function runOptions({ url: _url, headers: _headers, run: _run, ...defaults }: Scenario, overrides: Overrides = {}): Options {
+export function runOptions({ url: _url, headers: _headers, check: _check, run: _run, ...defaults }: Scenario, overrides: Overrides = {}): Options {
   const options = override(defaults, overrides);
   validate(options);
   return options;

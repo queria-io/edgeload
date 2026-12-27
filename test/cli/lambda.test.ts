@@ -144,6 +144,7 @@ it("creates the functions, sends every request once and deletes everything", asy
     result: "ok", elapsedMs: 7_000, iterations: 147, requests: 147, droppedIterations: 0, errors: {},
     regions: [{ region: "us-west-2", runners: 1 }, { region: "ap-northeast-1", runners: 1 }],
   });
+  expect(record.endpoints).toMatchObject([{ name: "GET /", requests: 147, errors: {}, latencyMs: { p95: expect.any(Number) } }]);
   expect(record.regions.map(({ requests }) => requests).sort()).toEqual([73, 74]);
   expect(record.series.map(({ elapsedMs }) => elapsedMs)).toEqual([5_000, 7_000]);
   expect(new Set(seen)).toEqual(new Set(["s3cret"]));

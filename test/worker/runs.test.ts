@@ -238,6 +238,16 @@ it("runs the stages one after another and checks what must pass", async () => {
   expect(done.options).toMatchObject({ pass: { p95: "100ms" } });
 }, 8_000);
 
+it("raises the load and checks the responses", async () => {
+  await env.TARGET.fetch("https://target.test/mode", { method: "POST", body: "ok" });
+  const response = await SELF.fetch("https://worker.test/deploys/this-deploy/runs", { method: "POST", headers, body: JSON.stringify({ scenario: "checked" }) });
+  const done = await finished((await response.json<RunStatus>()).id, "done");
+  const { requests, iterations, droppedIterations } = done.total;
+  expect(iterations + droppedIterations).toBe(10);
+  expect(done.total.errors).toEqual({ check_failed: requests });
+  expect(done.endpoints).toMatchObject([{ name: "GET /", requests, errors: { check_failed: requests } }]);
+}, 8_000);
+
 it("does not count the pauses of a scenario against the requests a runner can have in flight", async () => {
   await env.TARGET.fetch("https://target.test/mode", { method: "POST", body: "ok" });
   const response = await SELF.fetch("https://worker.test/deploys/this-deploy/runs", { method: "POST", headers, body: JSON.stringify({ scenario: "pauses" }) });

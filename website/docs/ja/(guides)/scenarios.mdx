@@ -78,7 +78,58 @@ items: {
 },
 ```
 
-レスポンスタイムの推移は、[レポート](/ja/results)で確認できます。
+一定の割合で負荷を上げる場合は、`rampTo` を指定します。次の例では、5 分かけて 10 回/秒から 500 回/秒まで上げます。
+
+```ts
+items: { url: "https://api.example.com/items", rate: 10, rampTo: 500, duration: "5m" },
+```
+
+`rampTo` は `stages` の各要素にも指定できます。URL を直接指定する場合は `--ramp-to` を使用します。
+
+```bash
+npx edgeload https://api.example.com/items -q 10 --ramp-to 500 -z 5m
+```
+
+レスポンスタイムの推移は[レポート](/ja/results)に出力されます。レスポンスタイムが増加し始める負荷を確認できます。
+
+## レスポンスの検証
+
+ステータスコードが 4xx または 5xx のレスポンスは、エラーとして集計されます。レスポンスの内容も検証する場合は `check` を指定します。`check` が `false` を返すか例外を投げると、そのリクエストは `check_failed` エラーになります。
+
+```ts
+items: {
+  url: "https://api.example.com/items",
+  check: async (res) => (await res.json()).items.length > 0,
+  rate: 100,
+  duration: "1m",
+},
+```
+
+`run` では、リクエストごとに指定します。
+
+```ts
+await http.get("https://api.example.com/cart", { check: async (res) => (await res.text()).includes("total") });
+```
+
+`check` にはレスポンスのコピーが渡されるため、検証後も本文を読み取れます。検証にかかった時間は、レスポンスタイムに含まれません。
+
+## エンドポイント別のレスポンスタイム
+
+シナリオが複数のエンドポイントにリクエストを送信する場合は、エンドポイント別のレスポンスタイムも表示されます。
+
+```text
+endpoint          requests  mean  p50  p75  p90  p95  p99  max  errors
+GET /cart             2400    18   17   20   24   28   41   66       0
+POST /orders          2400    62   58   71   88  104  151  203       3
+```
+
+パスに含まれる数値、UUID、長い 16 進数の ID は `{id}` に置き換えられ、クエリは除外されます。たとえば `/items/1?page=2` と `/items/2` は、どちらも `GET /items/{id}` として集計されます。それ以外のパスをまとめる場合は、`name` で名前を指定します。
+
+```ts
+await http.get(`https://api.example.com/users/${user}`, { name: "GET /users/{user}" });
+```
+
+エンドポイントが 50 を超えた分は、`other endpoints` としてまとめて集計されます。
 
 ## 待機時間
 

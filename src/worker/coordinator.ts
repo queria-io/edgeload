@@ -4,7 +4,8 @@ import type { Runner } from "./runner";
 import { isHint, validate } from "./options";
 import { distribution } from "./histogram";
 import { point, seriesInterval, type Measured } from "./series";
-import { add, stats, totals, type Stats } from "./stats";
+import { share } from "./iteration";
+import { add, endpoints, stats, totals, type Stats } from "./stats";
 
 export interface Env extends WorkerVars {
   COORDINATOR: DurableObjectNamespace<Coordinator>;
@@ -84,7 +85,7 @@ export class Coordinator extends DurableObject<Env> {
       try {
         await this.#fanOut(run, (runner, region, i) => runner.start({
           scenario, values,
-          stages: stages.map((stage) => ({ ...stage, rate: stage.rate / regions.length / runners })), startAt: startedAt, stopAt: run.stopAt, timeoutMs,
+          stages: share(stages, regions.length * runners), startAt: startedAt, stopAt: run.stopAt, timeoutMs,
           phase: (i * regions.length + region) / (regions.length * runners),
         }));
       } catch (err) {
@@ -211,7 +212,7 @@ export class Coordinator extends DurableObject<Env> {
     });
     return {
       id: run.id, state: run.ending?.state ?? "running", reason: run.ending?.reason,
-      options: run.options, startedAt: run.startedAt, elapsedMs, total: totals(all, elapsedMs), distribution: distribution(all.latency), regions,
+      options: run.options, startedAt: run.startedAt, elapsedMs, total: totals(all, elapsedMs), distribution: distribution(all.latency), regions, endpoints: endpoints(all),
     };
   }
 }

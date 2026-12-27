@@ -23,6 +23,7 @@ export default defineConfig({
         await wait(1_500);
       },
     },
+    checked: { url: "https://target.test/", check: async (response) => (await response.text()) === "other", rate: 5, rampTo: 15, duration: "1s", regions: ["wnam"] },
     broken: { rate: 10, duration: "1s", regions: ["wnam"], run: async () => { throw new Error("broken"); } },
   },
 });

@@ -13,6 +13,7 @@ const percent = (value: number) => `${(100 * value).toFixed(2)}%`;
 const time = (at: string) => at.slice(0, 16).replace("T", " ");
 const isLocal = ({ regions }: RunRecord) => regions.every(({ region }) => region === "local");
 const sentFrom = (run: RunRecord) => isLocal(run) ? "one computer" : run.regions.map(({ region }) => region).join(", ");
+const count = ({ errors }: Pick<RunRecord, "errors">) => Object.values(errors).reduce((sum, n) => sum + n, 0);
 const labelsOf = ({ labels }: RunRecord) => Object.entries(labels).map(([key, value]) => `${key}=${value}`).join(", ");
 
 const COLUMNS = ["max", "mean", "p50", "p75", "p90", "p95", "p99"] as const satisfies (keyof LatencySummary)[];
@@ -46,12 +47,17 @@ function details(run: RunRecord) {
   ];
   const regions = table(["Region", "Requests", ...COLUMNS.map((key) => `${key} (ms)`), "Errors"], run.regions.map((region) => [
     region.region, integer(region.requests), ...COLUMNS.map((key) => ms(region.latencyMs?.[key])),
-    integer(Object.values(region.errors).reduce((sum, count) => sum + count, 0)),
+    integer(count(region)),
+  ]));
+  // Runs of earlier versions have no endpoints.
+  const { endpoints = [] } = run as Partial<RunRecord>;
+  const byEndpoint = table(["Endpoint", "Requests", ...COLUMNS.map((key) => `${key} (ms)`), "Errors"], endpoints.map((one) => [
+    plain(one.name), integer(one.requests), ...COLUMNS.map((key) => ms(one.latencyMs?.[key])), integer(count(one)),
   ]));
   const course = table(["Seconds", "p50 (ms)", "p95 (ms)", "Requests per second"], run.series.map((point) => [
     String(Math.round(point.elapsedMs / 1000)), ms(point.p50), ms(point.p95), point.rps.toFixed(1),
   ]));
-  return [`### ${plain(run.scenario)}`, facts.map((fact) => `- ${fact}`).join("\n"), ...(isLocal(run) ? [] : [regions]), ...(run.series.length ? [course] : [])];
+  return [`### ${plain(run.scenario)}`, facts.map((fact) => `- ${fact}`).join("\n"), ...(isLocal(run) ? [] : [regions]), ...(endpoints.length > 1 ? [byEndpoint] : []), ...(run.series.length ? [course] : [])];
 }
 
 /** The report of a test. `shown` are the runs in it; the previous run of each comes from all `runs`. Both are oldest first. */

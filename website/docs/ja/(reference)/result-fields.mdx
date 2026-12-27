@@ -20,7 +20,7 @@ CSV の列と JSON のフィールドは次のとおりです。今後のバー�
 | `skipped_iterations` | `droppedIterations` | スキップされたイテレーションの数 |
 | `result`, `reason` | `result`, `reason` | 結果（`ok`、`failed`、`aborted`、`stopped`）とその理由 |
 
-JSON には、リージョン別の計測値（`regions`）、レスポンスタイムの推移（`series`）、コマンドの開始時刻（`batch`）も含まれます。同じコマンドで実行したシナリオの `batch` は同じ値になります。
+JSON には、リージョン別の計測値（`regions`）、エンドポイント別の計測値（`endpoints`）、レスポンスタイムの推移（`series`）、コマンドの開始時刻（`batch`）も含まれます。同じコマンドで実行したシナリオの `batch` は同じ値になります。
 
 対象の CPU やメモリの使用率は計測されません。監視ツールで、`started_at` から `ended_at` までの値を確認してください。
 
@@ -32,4 +32,5 @@ JSON には、リージョン別の計測値（`regions`）、レスポンスタ
 | `timeout` | `timeout` 以内にレスポンスがなかった |
 | `network` | 接続に失敗した |
 | `host_not_allowed` | ホストが `hosts` に含まれていない |
+| `check_failed` | `check` がレスポンスを不正と判定した |
 | `script_error` | `run` で例外が発生した |

@@ -19,6 +19,7 @@ With scenarios in edgeload.config.ts:
 
 Options:
   -q, --rate n         Iterations started per second (default for a URL: 10)
+  --ramp-to n          Raise the rate evenly to this over the length of the test
   -z, --duration 2m    Length of the test (default for a URL: 10s)
   -H "Name: value"     Header to send, only with a URL; repeat for several
   --note "text"        Shown with the result, to tell runs apart
@@ -124,6 +125,7 @@ export function parseCommand(args: string[]): Command {
       help: { type: "boolean", short: "h" },
       version: { type: "boolean", short: "v" },
       rate: { type: "string", short: "q" },
+      "ramp-to": { type: "string" },
       "rate-per-runner": { type: "string" },
       duration: { type: "string", short: "z" },
       region: { type: "string", multiple: true },
@@ -173,6 +175,7 @@ export function parseCommand(args: string[]): Command {
   if (cloudOnly && !on) throw new Error(`--${cloudOnly} is only available with --on`);
   const overrides: Overrides = {};
   if (values.rate !== undefined) overrides.rate = positive("--rate", values.rate);
+  if (values["ramp-to"] !== undefined) overrides.rampTo = positive("--ramp-to", values["ramp-to"]);
   if (values["rate-per-runner"] !== undefined) {
     overrides.ratePerRunner = positive("--rate-per-runner", values["rate-per-runner"]);
   }

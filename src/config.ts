@@ -1,6 +1,6 @@
-import type { Http, Options } from "./protocol.js";
+import type { Check, Http, Options } from "./protocol.js";
 
-export type { Http, Options, Pass, Region, Stage } from "./protocol.js";
+export type { Check, Http, HttpInit, Options, Pass, Region, Stage } from "./protocol.js";
 
 /** The environment variables named by `secrets` and what `setup` returned. */
 export type Values = Record<string, any>;
@@ -9,11 +9,14 @@ export type Values = Record<string, any>;
 type Steps = {
   url: string;
   headers?: Record<string, string> | ((values: Values) => Record<string, string>);
+  /** Whether a response is right, for example `async (res) => (await res.json()).items.length > 0`. */
+  check?: Check;
   run?: never;
 } | {
   run: (http: Http, values: Values) => Promise<unknown>;
   url?: never;
   headers?: never;
+  check?: never;
 };
 
 export type Scenario = Options & Steps;

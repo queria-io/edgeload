@@ -6,7 +6,7 @@ import { distribution } from "../worker/histogram";
 import { runOptions, validate } from "../worker/options";
 import { point, seriesInterval, type Measured } from "../worker/series";
 import { Slots } from "../worker/slots";
-import { add, stats, totals } from "../worker/stats";
+import { add, endpoints, stats, totals } from "../worker/stats";
 import { errorRate } from "../outcome";
 import { Rejected, type Sender } from "./run";
 
@@ -52,7 +52,7 @@ export const local = ({ config, hosts, secrets }: Target): Sender => async (requ
     const total = totals(recorded, elapsedMs);
     return {
       id, state, reason, options, startedAt, elapsedMs, total,
-      distribution: distribution(recorded.latency), regions: [{ region: "local", runners: 1, ...total }],
+      distribution: distribution(recorded.latency), regions: [{ region: "local", runners: 1, ...total }], endpoints: endpoints(recorded),
     };
   };
 

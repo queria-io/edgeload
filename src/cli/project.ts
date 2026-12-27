@@ -104,11 +104,13 @@ export function readConfig(config: Config): Pick<Project, "name" | "settings" | 
   if (!scenarios || typeof scenarios !== "object" || !Object.keys(scenarios).length) {
     throw new Error("Expected the config to export scenarios as its default export");
   }
-  const urlHosts = Object.entries(scenarios).flatMap(([scenario, { url, headers, run, ...options }]) => {
+  const urlHosts = Object.entries(scenarios).flatMap(([scenario, { url, headers, check, run, ...options }]) => {
     try {
       validate(options);
       if ((url === undefined) === (run === undefined)) throw new Error("Expected either url or run");
       if (run && headers) throw new Error("Set the headers of each request in run");
+      if (run && check) throw new Error("Set the check of each request in run");
+      if (check !== undefined && typeof check !== "function") throw new Error("Expected check to be a function");
       if (run !== undefined && typeof run !== "function") throw new Error("Expected run to be a function");
       return url === undefined ? [] : [new URL(url).hostname];
     } catch (error) {
