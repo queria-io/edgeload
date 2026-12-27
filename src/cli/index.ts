@@ -7,6 +7,8 @@ import { init, openProject, readSecrets, urlProject, type Project } from "./proj
 import { cloud } from "./cloud";
 import { isExample } from "./guard";
 import { local } from "./local";
+import { lastBatches } from "./record";
+import { format, readRuns } from "./report";
 import { runAll } from "./run";
 
 async function main(args: string[]) {
@@ -21,6 +23,12 @@ async function main(args: string[]) {
   if (options.command === "url") {
     const { headers } = options;
     return start({ ...await urlProject(options.url), setup: () => ({ headers }) }, options, [{ scenario: "url", title: options.url }]);
+  }
+  if (options.command === "report") {
+    const { dir, name } = options.url ? await urlProject(options.url) : await openProject(options.config);
+    const runs = await readRuns(dir, name);
+    if (!runs.length) throw new Error(`${name} has no runs yet`);
+    return console.log(format(options.format, options.last ? lastBatches(runs, options.last) : runs, runs));
   }
   const project = await openProject(options.config);
   if (options.command === "deploy") {
@@ -37,15 +45,20 @@ async function main(args: string[]) {
   return start(project, options, names.map((name) => ({ scenario: name, title: name })));
 }
 
-async function start(project: Project, { overrides, note, json, cloud: fromCloud, yes }: RunFlags, runs: { scenario: string; title: string }[]) {
+async function start(project: Project, { overrides, note, labels, format, failFast, cloud: fromCloud, yes }: RunFlags, runs: { scenario: string; title: string }[]) {
   const { dir, config, settings } = project;
   const example = settings.hosts.find(isExample);
   if (example) throw new Error(`${example} is only an example in the documentation. Use the URL of your website or API, or https://edgeload.udus.dev/ to try edgeload`);
-  const planned = runs.map((run) => ({ ...run, overrides, note }));
-  if (!fromCloud) return runAll(local({ config, hosts: settings.hosts, secrets: readSecrets(settings) }), project, planned, json);
+  const planned = runs.map((run) => ({ ...run, overrides, note, labels }));
+  if (!fromCloud) return runAll(local({ config, hosts: settings.hosts, secrets: readSecrets(settings) }), project, planned, { format, failFast });
   if (!await isDeployed(project)) await deploy(project, yes);
-  return runAll(cloud(dir), project, planned, json);
+  return runAll(cloud(dir), project, planned, { format, failFast });
 }
+
+// The command that reads the output may end first, such as head.
+process.stdout.on("error", (error: NodeJS.ErrnoException) => {
+  if (error.code !== "EPIPE") throw error;
+});
 
 main(process.argv.slice(2)).then((code) => {
   process.exitCode = code ?? 0;

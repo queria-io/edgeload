@@ -19,7 +19,10 @@ type Steps = {
 export type Scenario = Options & Steps;
 
 export interface Config {
-  /** Worker name. Default: "edgeload". */
+  /**
+   * Name of the test: lowercase letters, digits, dots and hyphens. Its runs are kept in `results/<name>/`, and
+   * --cloud names its Worker `edgeload-<name>`. Default: the first host.
+   */
   name?: string;
   /** Hostnames that `run` may send requests to. The host of each `url` is added. */
   hosts?: string[];

@@ -1,4 +1,4 @@
-import type { RunStatus, Totals } from "./protocol";
+import type { Options, RunStatus, Totals } from "./protocol";
 import { milliseconds, validate } from "./worker/options";
 
 export function errorRate({ requests, errors }: Totals) {
@@ -6,10 +6,10 @@ export function errorRate({ requests, errors }: Totals) {
 }
 
 const percent = (value: number) => `${Number((100 * value).toFixed(2))}%`;
-const LATENCIES = ["p50", "p90", "p95", "p99", "max"] as const;
+const LATENCIES = ["p50", "p75", "p90", "p95", "p99", "max"] as const;
 
 /** What the run had to meet, such as "p95 up to 500ms". */
-export const criteria = ({ options: { pass = {} } }: RunStatus) => [
+export const criteria = ({ pass = {} }: Options) => [
   ...LATENCIES.flatMap((key) => pass[key] === undefined ? [] : `${key} up to ${pass[key]}`),
   ...(pass.errorRate === undefined ? [] : [`errors up to ${percent(pass.errorRate)}`]),
 ].join(", ");

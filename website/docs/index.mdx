@@ -18,14 +18,14 @@ This sends 10 requests per second for 10 seconds from your computer. This site i
 ## Read the result
 
 ```text
-region  requests  req/s  p50  p90  p95  p99  max  errors
-local        100   10.0   24   31   38   52   61       0
+region  requests  req/s  mean  p50  p75  p90  p95  p99  max  errors
+local        100   10.0    25   24   27   31   38   52   61       0
 (response times in ms)
 ```
 
 These numbers are only an example. `p95` is the response time that 95% of the requests stayed within.
 
-The result is also saved on your computer, as a [report and as data](/results). Nothing is uploaded.
+The result is also saved on your computer, as a [report in plain text and as data](/results). Nothing is uploaded.
 
 ## Change the load
 

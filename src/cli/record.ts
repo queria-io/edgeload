@@ -1,0 +1,49 @@
+import { errorRate, failure, outcome } from "../outcome";
+import type { Finished, RunStatus, Totals } from "../protocol";
+import { loadText } from "../worker/options";
+
+/** What the user says about a run. */
+export interface About {
+  /** The name of the test. Its runs are kept together. */
+  name: string;
+  /** The name of the scenario, or the URL. */
+  scenario: string;
+  note: string;
+  labels: Record<string, string>;
+  /** When the command started, the same for all its scenarios. */
+  batch: string;
+}
+
+/** A finished run: one line of runs.jsonl. Other tools read it, so fields are only added, never renamed. */
+export interface RunRecord extends About, Totals, Pick<RunStatus, "id" | "options" | "elapsedMs" | "distribution" | "regions">, Pick<Finished, "series"> {
+  startedAt: string;
+  endedAt: string;
+  result: string;
+  /** Why it did not end well. */
+  reason?: string;
+  /** Such as "10/s for 30s, then 200/s for 2m". */
+  load: string;
+  /** Failed requests / requests (0..1). */
+  errorRate: number;
+}
+
+export function toRecord(about: About, { status, series }: Finished): RunRecord {
+  const { id, startedAt, elapsedMs, options, total, distribution, regions } = status;
+  return {
+    ...about, id, startedAt: new Date(startedAt).toISOString(), endedAt: new Date(startedAt + elapsedMs).toISOString(),
+    result: outcome(status), reason: failure(status) ?? status.reason, load: loadText(options), options,
+    elapsedMs, errorRate: errorRate(total), ...total, distribution, regions, series,
+  };
+}
+
+const settings = ({ scenario, load, regions }: RunRecord) => JSON.stringify([scenario, load, regions.map(({ region }) => region)]);
+
+/** The latest run before this one with the same scenario, load and regions. `runs` are oldest first. */
+export const previousRun = (run: RunRecord, runs: RunRecord[]) =>
+  runs.filter((other) => other.startedAt < run.startedAt && settings(other) === settings(run)).at(-1);
+
+/** The runs of the last `count` commands. */
+export function lastBatches(runs: RunRecord[], count: number) {
+  const kept = new Set([...new Set(runs.map(({ batch }) => batch))].slice(-count));
+  return runs.filter(({ batch }) => kept.has(batch));
+}

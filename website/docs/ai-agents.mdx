@@ -18,6 +18,6 @@ The agent runs edgeload on your computer, and the load is real. Tell it which ho
 
 ## Results for agents
 
-Next to each report for people, there is a `.md` file with the numbers, the change from the previous run and each region, and a `.json` file with the data. See [Read the results](/results).
+`npx edgeload report` prints the runs so far as Markdown: the numbers, the change from the run before, each region and the course of the latest test. See [Read the results](/results).
 
-`npx edgeload run --json` prints each result as one line of JSON. The [exit code](/ci#exit-codes) tells whether the run passed.
+`npx edgeload run --json` prints each result as one line of JSON with all data. The [exit code](/ci#exit-codes) tells whether the run passed.

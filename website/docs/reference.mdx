@@ -10,6 +10,7 @@ description: Commands, flags and config options
 | `edgeload <url>` | Tests one URL |
 | `edgeload init [dir] [url]` | Creates `edgeload.config.ts` |
 | `edgeload run [name ...]` | Runs the scenarios you name, or all of them |
+| `edgeload report [url]` | Prints the [report](/results) of the runs so far |
 | `edgeload deploy` | Creates or updates the Worker for `--cloud` without running a test |
 | `edgeload delete` | Deletes the Worker from your account |
 
@@ -23,8 +24,11 @@ description: Commands, flags and config options
 | `-z`, `--duration` | Length, such as `30s`, `2m` or `1h`. Default for a URL: `10s` |
 | `-H "Name: value"` | Header to send, only with a URL. Repeat it for several |
 | `--note` | Text shown with the result |
+| `--label key=value` | Label shown with the result, such as a version. Repeat it for several |
+| `--fail-fast` | Does not run the other scenarios after one fails |
 | `--config` | Config to use. Default: the nearest `edgeload.config.ts` in this directory or above |
-| `--json` | Prints each result as one line of JSON |
+| `--md`, `--csv`, `--json` | Prints only the results, as Markdown, CSV or [JSON Lines](/results#pass-the-results-on) |
+| `--last` | Number of the latest tests to print, only with `report` |
 | `--cloud` | Sends the requests from [several regions](/cloud) instead of your computer |
 | `--region` | Region to send from, only with `--cloud`. Repeat it for several |
 | `--rate-per-runner` | Iterations one runner starts per second at most, only with `--cloud` |
@@ -37,7 +41,7 @@ With `edgeload run`, the flags apply to every scenario. `--rate` and `--duration
 | Key | Description |
 | --- | --- |
 | `scenarios` | Required. The scenarios by name. They run in this order |
-| `name` | Name of the Worker for `--cloud`. Default: `edgeload` |
+| `name` | Name of the test: lowercase letters, digits, dots and hyphens. The results are in `results/<name>/`, and the Worker for `--cloud` is `edgeload-<name>`. Default: the first host, with the Worker `edgeload` |
 | `hosts` | Hosts that `run` can send requests to. The host of each `url` is added |
 | `accountId` | Cloudflare account for `--cloud`. Default: `CLOUDFLARE_ACCOUNT_ID`, or the account that has the domain of your hosts |
 | `secrets` | Names of environment variables to pass to `run` and `headers` |
@@ -53,7 +57,7 @@ With `edgeload run`, the flags apply to every scenario. `--rate` and `--duration
 | `rate` | | Iterations started per second, over all regions |
 | `duration` | | Length, such as `30s`, `2m` or `1h` |
 | `stages` | | List of `{ rate, duration }`, in place of the two above |
-| `pass` | | Limits for `p50`, `p90`, `p95`, `p99`, `max` (such as `"500ms"`) and `errorRate` (0 to 1) |
+| `pass` | | Limits for `p50`, `p75`, `p90`, `p95`, `p99`, `max` (such as `"500ms"`) and `errorRate` (0 to 1) |
 | `abortOnErrorRate` | | Stops the test when the share of failed requests is above this (0 to 1) |
 | `regions` | `wnam`, `weur`, `apac` | [Regions](/how-it-works#regions) to send from with `--cloud` |
 | `timeout` | `30s` | Longest time to wait for a response |

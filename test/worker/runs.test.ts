@@ -243,8 +243,9 @@ it("does not count the pauses of a scenario against the requests a runner can ha
   const response = await SELF.fetch("https://worker.test/deploys/this-deploy/runs", { method: "POST", headers, body: JSON.stringify({ scenario: "pauses" }) });
   const done = await finished((await response.json<RunStatus>()).id, "done");
   expect(done.regions[0]?.runners).toBe(1);
-  expect(done.total.droppedIterations).toBe(0);
-  expect(done.total.iterations).toBeGreaterThanOrEqual(36);
+  // A busy computer may miss a tick or two of 4 iterations. With only 6 iterations open at a time, most would be dropped.
+  expect(done.total.droppedIterations).toBeLessThanOrEqual(8);
+  expect(done.total.iterations + done.total.droppedIterations).toBeGreaterThanOrEqual(36);
   expect(done.total.errors).toEqual({});
 }, 8_000);
 

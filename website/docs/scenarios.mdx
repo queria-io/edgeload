@@ -56,7 +56,7 @@ npx edgeload run order    # only this one
 
 If one scenario fails, the others still run. `Ctrl+C` stops the current scenario and skips the rest.
 
-At the end you get one table and one report for all of them. Add `--cloud` to [send from several regions](/cloud).
+At the end you get one table and one report for all of them. A failed scenario does not keep the others from running; add `--fail-fast` to stop there. Add `--cloud` to [send from several regions](/cloud).
 
 ## Raise the load in stages
 
@@ -73,7 +73,7 @@ items: {
 },
 ```
 
-The chart in the report shows the response times over the course of the test.
+The last table of the [report](/results) shows the response times over the course of the test.
 
 ## Pause between requests
 

@@ -18,14 +18,14 @@ npx edgeload https://edgeload.udus.dev/
 ## 結果を読む
 
 ```text
-region  requests  req/s  p50  p90  p95  p99  max  errors
-local        100   10.0   24   31   38   52   61       0
+region  requests  req/s  mean  p50  p75  p90  p95  p99  max  errors
+local        100   10.0    25   24   27   31   38   52   61       0
 (response times in ms)
 ```
 
 この数値は表示の例です。`p95` は、95% のリクエストがその時間以内に応答したことを表します。
 
-結果は、[レポートとデータ](/ja/results)として PC にも保存されます。外部には送信しません。
+結果は、[プレーンテキストのレポートとデータ](/ja/results)として PC にも保存されます。外部には送信しません。
 
 ## 負荷を変える
 

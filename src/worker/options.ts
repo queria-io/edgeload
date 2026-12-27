@@ -27,7 +27,7 @@ function override(options: Options, { rate, duration, ...others }: Overrides): O
 function validatePass({ errorRate, ...latencies }: NonNullable<Options["pass"]>) {
   if (errorRate !== undefined && !(errorRate >= 0 && errorRate <= 1)) throw new Error("Invalid pass.errorRate: expected 0 to 1");
   for (const [name, limit] of Object.entries(latencies)) {
-    if (!["p50", "p90", "p95", "p99", "max"].includes(name)) throw new Error(`Unknown pass.${name}`);
+    if (!["p50", "p75", "p90", "p95", "p99", "max"].includes(name)) throw new Error(`Unknown pass.${name}`);
     milliseconds(limit);
   }
 }

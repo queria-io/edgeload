@@ -19,8 +19,8 @@ The command sends 10 requests per second for 10 seconds from your computer. Whil
 ```
 https://edgeload.udus.dev/
 
-region  requests  req/s  p50  p90  p95  p99  max  errors
-local        100   10.0   24   31   38   52   61       0
+region  requests  req/s  mean  p50  p75  p90  p95  p99  max  errors
+local        100   10.0    25   24   27   31   38   52   61       0
 (response times in ms)
 ```
 
@@ -42,7 +42,7 @@ This needs a Cloudflare account on the **Workers Paid** plan and a host that you
 
 - [Test several requests in order](https://edgeload.udus.dev/scenarios), raise the load in stages and set limits that a run must meet, in `edgeload.config.ts`
 - [Test APIs that need a key or a login](https://edgeload.udus.dev/logins)
-- [Read the results](https://edgeload.udus.dev/results) as a report, or pipe them to your own tools as JSON
+- [Read the results](https://edgeload.udus.dev/results) as a report of all runs in plain text, or pipe them to your own tools as Markdown, CSV or JSON Lines
 - [Fail a build when responses get slower](https://edgeload.udus.dev/ci)
 - [Let an AI agent write and run the tests](https://edgeload.udus.dev/ai-agents): `npx skills add udus122/edgeload`
 

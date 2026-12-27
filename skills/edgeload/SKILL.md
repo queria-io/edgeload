@@ -29,6 +29,7 @@ Write `edgeload.config.ts` (`npx edgeload init <url>` creates one):
 import { defineConfig, wait } from "edgeload";
 
 export default defineConfig({
+  name: "search-api",         // the runs are kept together in results/search-api/
   hosts: ["api.example.com"], // needed for run; the host of each url is added
   secrets: ["API_KEY"],       // environment variables, passed to run and headers
   scenarios: {
@@ -54,17 +55,18 @@ export default defineConfig({
 ```sh
 npx edgeload run              # all scenarios, one after another
 npx edgeload run list --json  # one scenario, the result as JSON
+npx edgeload report --last 2  # the report of the last 2 tests, without sending requests
 ```
 
 - `rate` is iterations started per second over all regions, not a number of users.
 - With `--cloud`, `run` runs in a Worker: use no Node.js modules and no `process.env` in it. Use `secrets` for keys, and `setup` for a login. `setup` runs on the user's computer before each scenario, and `run` and `headers` get what it returns.
-- Never write a key or token in the config or in `--note`.
+- Never write a key or token in the config, in `--note` or in `--label`.
 
 ## Read the result
 
 - Exit code: `0` passed, `1` a run failed its `pass` criteria, ended early, or had no successful request, `2` the command itself failed.
-- The `Report:` line at the end has a path. Read the `.md` file there: the numbers, the difference from the previous run with the same settings, each region and the course of the test. The `.html` file is the same for people, the `.json` file is the data.
-- The files are in `results/` next to the config. For a URL they are in `~/.edgeload/url/results/`. Nothing is uploaded.
+- Read `npx edgeload report --last 1`: the numbers, the difference from the run before with the same settings, each region and the course of the test. `--csv` and `--json` print the data.
+- The files are `report.md` and `runs.jsonl` in `results/<name>/` next to the config. For a URL, use `npx edgeload report <url>`. Nothing is uploaded.
 
 Check these before you draw a conclusion:
 

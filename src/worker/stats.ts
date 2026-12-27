@@ -1,4 +1,4 @@
-import { histogram, merge, summarize } from "./histogram";
+import { byTime, histogram, merge, summarize } from "./histogram";
 
 export function stats() {
   return { requests: 0, iterations: 0, droppedIterations: 0, restarts: 0, errors: {} as Record<string, number>, latency: histogram() };
@@ -20,5 +20,5 @@ export function add(target: Stats, s: Stats) {
 }
 
 export function totals({ latency, ...s }: Stats, elapsedMs: number) {
-  return { ...s, achievedRps: elapsedMs > 0 ? s.requests * 1000 / elapsedMs : 0, latencyMs: summarize(latency) };
+  return { ...s, achievedRps: elapsedMs > 0 ? s.requests * 1000 / elapsedMs : 0, latencyMs: summarize(latency), responses: byTime(latency) };
 }

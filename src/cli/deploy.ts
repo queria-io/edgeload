@@ -93,7 +93,8 @@ export async function deploy(project: Project, yes: boolean) {
   const { outputFiles } = await build(bundleOptions(join(ROOT, "src/worker/index.ts"), file));
   const api = cloudflare(login);
   const account = await findAccount(api, accountId, accounts);
-  if (!existing) {
+  // A test with a new name gets another Worker.
+  if (!existing || !new URL(existing).hostname.startsWith(`${name}.`)) {
     await confirm([
       "This creates a Worker in your Cloudflare account:",
       `  Account:  ${await accountName(api, account)}`,

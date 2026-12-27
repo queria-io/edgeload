@@ -4,7 +4,7 @@ const GROWTH = 1.03;
 const OVERFLOW = 374;
 
 export function histogram() {
-  return { buckets: new Uint32Array(OVERFLOW + 1), count: 0, sum: 0, min: Infinity, max: 0 };
+  return { buckets: new Uint32Array(OVERFLOW + 1), under800: 0, under1200: 0, count: 0, sum: 0, min: Infinity, max: 0 };
 }
 
 export type Histogram = ReturnType<typeof histogram>;
@@ -12,6 +12,8 @@ export type Histogram = ReturnType<typeof histogram>;
 export function record(h: Histogram, ms: number) {
   const i = ms < 1 ? 0 : Math.min(OVERFLOW, Math.floor(Math.log(ms) / Math.log(GROWTH)) + 1);
   h.buckets[i] = (h.buckets[i] ?? 0) + 1;
+  if (ms < 800) h.under800++;
+  if (ms < 1200) h.under1200++;
   h.count++;
   h.sum += ms;
   h.min = Math.min(h.min, ms);
@@ -20,6 +22,8 @@ export function record(h: Histogram, ms: number) {
 
 export function merge(h: Histogram, other: Histogram) {
   for (const [i, count] of other.buckets.entries()) h.buckets[i] = (h.buckets[i] ?? 0) + count;
+  h.under800 += other.under800;
+  h.under1200 += other.under1200;
   h.count += other.count;
   h.sum += other.sum;
   h.min = Math.min(h.min, other.min);
@@ -30,6 +34,7 @@ export function merge(h: Histogram, other: Histogram) {
 export function since(h: Histogram, earlier: Histogram): Histogram {
   return {
     buckets: h.buckets.map((count, i) => Math.max(0, count - (earlier.buckets[i] ?? 0))),
+    under800: h.under800 - earlier.under800, under1200: h.under1200 - earlier.under1200,
     count: Math.max(0, h.count - earlier.count), sum: h.sum - earlier.sum, min: h.min, max: h.max,
   };
 }
@@ -67,7 +72,10 @@ export function summarize(h: Histogram): LatencySummary | null {
   if (!h.count) return null;
   return {
     min: h.min, mean: h.sum / h.count, max: h.max,
-    p50: quantile(h, .5) ?? h.min, p90: quantile(h, .9) ?? h.min,
+    p50: quantile(h, .5) ?? h.min, p75: quantile(h, .75) ?? h.min, p90: quantile(h, .9) ?? h.min,
     p95: quantile(h, .95) ?? h.min, p99: quantile(h, .99) ?? h.min,
   };
 }
+
+export const byTime = ({ under800, under1200, count }: Histogram) =>
+  ({ under800ms: under800, from800To1200ms: under1200 - under800, from1200ms: count - under1200 });

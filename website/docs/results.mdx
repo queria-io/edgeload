@@ -1,33 +1,51 @@
 ---
 title: Read the results
-description: Open the report, compare runs, and use the data in your own tools
+description: Read the report, compare runs, and pass the results to your own tools
 ---
 
-## The files
+## The report
 
-Each run is saved on your computer, in `results/` next to your config. For a single URL, the directory is `~/.edgeload/url/results`. The command prints the path at the end.
+Give the test a `name` in the config:
 
-| File | For |
-| --- | --- |
-| `.html` | People. Open it in a browser |
-| `.md` | AI agents, pull requests and documents |
-| `.json` | Data for your own tools |
-
-A report shows:
-
-- the response times over the course of the test
-- the change from the previous run with the same rate, length and regions
-- the latest 100 runs of the same URL or scenario
-
-After several scenarios, there is also one report for all of them.
-
-Use `--note` to tell the runs apart:
-
-```bash
-npx edgeload run items --note "added an index"
+```ts title="edgeload.config.ts"
+export default defineConfig({
+  name: "search-api",
+  scenarios: {
+    items: { url: "https://api.example.com/items", rate: 50, duration: "1m", pass: { p95: "500ms" } },
+  },
+});
 ```
 
-The files have the URL or the name of the scenario, your note, the settings and the numbers. They have no headers, response bodies or secrets. edgeload does not upload them. To share them, for example, commit `results/` to a repository: everyone who can read the repository can then read the reports.
+Each run is added to the others with the same name, next to your config:
+
+| File | Content |
+| --- | --- |
+| `results/search-api/report.md` | The report of all runs, as Markdown |
+| `results/search-api/runs.jsonl` | The data, one line of JSON for each run and scenario. Older lines are never changed |
+
+Without a `name`, it is the first host. For a single URL, the files are in `~/.edgeload/url/results/<host>/`.
+
+The report starts with the latest test and the change from the run before with the same load and regions. Below is a table of all runs, and then the course of the latest test. It is plain text, so you can paste it into a document or a pull request, or give it to an AI.
+
+To tell the runs apart, add a note and labels:
+
+```bash
+npx edgeload run --note "added an index" --label version=1.4.2
+```
+
+The files have the name of the scenario or the URL, your note and labels, the settings and the numbers. They have no headers, response bodies or secrets. edgeload does not upload them.
+
+## Print the report again
+
+`edgeload report` prints the runs so far, without sending any request:
+
+```bash
+npx edgeload report            # Markdown
+npx edgeload report --last 5   # only the last 5 tests
+npx edgeload report --csv      # for a spreadsheet
+npx edgeload report --json     # JSON Lines
+npx edgeload report https://api.example.com/items   # for tests of a URL
+```
 
 ## Before you trust the numbers
 
@@ -39,16 +57,40 @@ The files have the URL or the name of the scenario, your note, the settings and 
 
 ## Pass the results on
 
-With `--json`, the standard output has only the results, one line of JSON for each run. Everything else goes to the standard error, so you can pipe the output to your own tool:
+With `--md`, `--csv` or `--json`, the standard output has only the results. Everything else goes to the standard error, so you can pipe them to a tool of your team:
 
 ```bash
-npx edgeload run --json | your-tool
+set -o pipefail
+npx edgeload run --md | your-tool
 ```
 
-This query for [DuckDB](https://duckdb.org/) lists the saved runs in order:
+`run` prints the results of this test, and `report` those of all tests. `set -o pipefail` keeps the [exit code](/ci#exit-codes) of edgeload.
+
+This query for [DuckDB](https://duckdb.org/) reads the saved runs:
 
 ```sql
-SELECT title, note, status.total.latencyMs.p95 AS p95
-FROM 'results/*.json'
-ORDER BY status.startedAt;
+SELECT startedAt, scenario, note, latencyMs.p95, errorRate
+FROM 'results/search-api/runs.jsonl'
+ORDER BY startedAt;
 ```
+
+## Fields
+
+New versions may add fields and columns. The existing ones keep their name, unit and meaning.
+
+| CSV | JSON | Meaning |
+| --- | --- | --- |
+| `started_at`, `ended_at` | `startedAt`, `endedAt` | When requests were sent, in UTC. Use them to find the CPU or the memory of the target in your monitoring |
+| `name`, `scenario`, `note` | `name`, `scenario`, `note` | Name of the test, name of the scenario or the URL, and your note |
+| `label_<key>` | `labels.<key>` | Your labels |
+| `load`, `duration_s` | `load`, `elapsedMs` | The load that was set, and how long the test ran |
+| `regions` | `regions[].region` | Where the requests came from. `local` is your computer |
+| `criteria` | `options.pass` | The limits of the scenario |
+| `max_ms`, `mean_ms`, `p50_ms`, `p75_ms`, `p90_ms`, `p95_ms`, `p99_ms` | `latencyMs` | Response times in milliseconds. The percentiles are accurate to about 1.5% |
+| `error_rate` | `errorRate` | Share of failed requests (0 to 1). `errors` in the JSON has the number of each kind |
+| `under_800_ms`, `from_800_to_1200_ms`, `from_1200_ms` | `responses` | Number of responses by response time |
+| `requests`, `requests_per_second` | `requests`, `achievedRps` | Completed requests |
+| `skipped_iterations` | `droppedIterations` | Iterations that could not start on time |
+| `result`, `reason` | `result`, `reason` | `ok`, `failed`, `aborted` or `stopped`, and why |
+
+The JSON also has the numbers of each region (`regions`), the course of the test (`series`) and the time the command started, which its scenarios share (`batch`).
