@@ -1,6 +1,6 @@
 import { criteria } from "../outcome";
 import type { LatencySummary } from "../protocol";
-import { endpointsOf, lastBatches, previousRun, type RunRecord } from "./record";
+import { EARLIER, earlierRuns, endpointsOf, lastBatches, type RunRecord } from "./record";
 
 /** Text from the user stays on one line and in its cell. */
 export const plain = (value: string) => value.replace(/\s+/g, " ").replace(/[\\|<>\[\]*_`#]/g, "\\$&");
@@ -10,6 +10,13 @@ const table = (head: string[], rows: string[][]) => [row(head), row(head.map(() 
 export const integer = (value: number) => Math.round(value).toLocaleString("en-US");
 export const ms = (value: number | null | undefined) => value == null ? "–" : value < 10 ? value.toFixed(1) : integer(value);
 export const percent = (value: number) => `${(100 * value).toFixed(2)}%`;
+/** The lowest and the highest value, such as "343–489". */
+function range(values: number[], text: (value: number) => string) {
+  if (!values.length) return "–";
+  const [low, high] = [text(Math.min(...values)), text(Math.max(...values))];
+  return low === high ? low : `${low}–${high}`;
+}
+const p95s = (runs: RunRecord[]) => runs.flatMap(({ latencyMs }) => latencyMs ? [latencyMs.p95] : []);
 const time = (at: string) => at.slice(0, 16).replace("T", " ");
 const isLocal = ({ regions }: RunRecord) => regions.every(({ region }) => region === "local");
 const sentFrom = (run: RunRecord) => isLocal(run) ? "one computer" : run.regions.map(({ region }) => region).join(", ");
@@ -18,13 +25,12 @@ const labelsOf = ({ labels }: RunRecord) => Object.entries(labels).map(([key, va
 
 const COLUMNS = ["max", "mean", "p50", "p75", "p90", "p95", "p99"] as const satisfies (keyof LatencySummary)[];
 
-export function headline(run: RunRecord, previous?: RunRecord) {
+export function headline(run: RunRecord, earlier: RunRecord[]) {
   if (run.result !== "ok") return `${run.result}${run.reason ? `: ${run.reason}` : ""}`;
   if (!run.latencyMs) return "No request got a response";
   const now = `p95 is ${ms(run.latencyMs.p95)} ms`;
-  if (!previous?.latencyMs) return now;
-  const change = Math.round(run.latencyMs.p95 - previous.latencyMs.p95);
-  return change ? `${now}, ${integer(Math.abs(change))} ms ${change < 0 ? "faster" : "slower"} than before` : `${now}, the same as before`;
+  const values = p95s(earlier);
+  return values.length ? `${now} (earlier ${values.length > 1 ? "runs" : "run"}: ${range(values, ms)} ms)` : now;
 }
 
 const runsTable = (runs: RunRecord[]) => table(
@@ -60,7 +66,10 @@ function details(run: RunRecord) {
 }
 
 const title = ({ name }: RunRecord) => `# Load test of ${plain(name)}`;
-const BEFORE = "\"Before\" is the previous run of the same scenario with the same load and regions.";
+const explain = (latest: RunRecord[]) => [
+  `"Earlier" is the lowest and the highest value of the last runs, up to ${EARLIER}, of the same scenario with the same load and regions.`,
+  ...(latest.some(isLocal) ? ["The response times include the network of the computer that sent the requests."] : []),
+].join(" ");
 
 const tables = (shown: RunRecord[], latest: RunRecord[]) => [
   "## Runs",
@@ -70,7 +79,7 @@ const tables = (shown: RunRecord[], latest: RunRecord[]) => [
   ...latest.flatMap(details),
 ];
 
-/** The report of a test. `shown` are the runs in it; the previous run of each comes from all `runs`. Both are oldest first. */
+/** The report of a test. `shown` are the runs in it; the earlier runs of each come from all `runs`. Both are oldest first. */
 export function markdown(shown: RunRecord[], runs: RunRecord[]) {
   const latest = lastBatches(shown, 1);
   const [first] = latest;
@@ -78,14 +87,14 @@ export function markdown(shown: RunRecord[], runs: RunRecord[]) {
   return [
     title(first),
     `Latest test: ${time(first.startedAt)} UTC${first.note ? `, ${plain(first.note)}` : ""}`,
-    table(["Scenario", "Result", "p95 (ms)", "Before", "Errors", "Before"], latest.map((run) => {
-      const previous = previousRun(run, runs);
+    table(["Scenario", "Result", "p95 (ms)", "Earlier", "Errors", "Earlier"], latest.map((run) => {
+      const earlier = earlierRuns(run, runs);
       return [
-        plain(run.scenario), plain(headline(run, previous)), ms(run.latencyMs?.p95), ms(previous?.latencyMs?.p95),
-        percent(run.errorRate), previous ? percent(previous.errorRate) : "–",
+        plain(run.scenario), plain(headline(run, earlier)), ms(run.latencyMs?.p95), range(p95s(earlier), ms),
+        percent(run.errorRate), range(earlier.map(({ errorRate }) => errorRate), percent),
       ];
     })),
-    BEFORE,
+    explain(latest),
     ...tables(shown, latest),
   ].join("\n\n");
 }
@@ -99,17 +108,17 @@ export function comment(shown: RunRecord[], runs: RunRecord[], facts: string[], 
   const latest = lastBatches(shown, 1);
   const [first] = latest;
   if (!first) return "";
-  const compared = latest.map((run) => ({ run, previous: previousRun(run, runs) }));
-  const before = compared.some(({ previous }) => previous);
+  const compared = latest.map((run) => ({ run, earlier: earlierRuns(run, runs) }));
+  const any = compared.some(({ earlier }) => earlier.length);
   const summary = [
     title(first).replace("#", "###"),
     ...(first.note ? [plain(first.note)] : []),
     ...facts,
-    table(["Scenario", "Result", "p95 (ms)", ...(before ? ["Before"] : []), "Errors", "Requests"], compared.map(({ run, previous }) => [
+    table(["Scenario", "Result", "p95 (ms)", ...(any ? ["Earlier"] : []), "Errors", "Requests"], compared.map(({ run, earlier }) => [
       plain(run.scenario), run.result === "ok" ? "✅ ok" : `❌ ${plain(run.result + (run.reason ? `: ${run.reason}` : ""))}`,
-      ms(run.latencyMs?.p95), ...(before ? [ms(previous?.latencyMs?.p95)] : []), percent(run.errorRate), integer(run.requests),
+      ms(run.latencyMs?.p95), ...(any ? [range(p95s(earlier), ms)] : []), percent(run.errorRate), integer(run.requests),
     ])),
-    ...(before ? [BEFORE] : []),
+    ...(any ? [explain(latest)] : []),
   ].join("\n\n");
   const start = "\n\n<details>\n<summary>Details</summary>\n\n";
   const end = "\n\n</details>";
