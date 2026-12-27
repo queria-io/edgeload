@@ -1,0 +1,101 @@
+---
+title: シナリオを書く
+description: edgeload.config.ts に試験の内容を定義し、順番に実行する
+---
+
+設定を残したいとき、複数の URL を試験したいとき、複数のリクエストを順番に送りたいときは、設定ファイルを使います。
+
+## 設定ファイルを作成する
+
+```bash
+npx edgeload init https://api.example.com/items
+```
+
+今のディレクトリに `edgeload.config.ts` ができます。ここにシナリオを追加します。
+
+```ts title="edgeload.config.ts"
+import { defineConfig } from "edgeload";
+
+export default defineConfig({
+  hosts: ["api.example.com"],
+  scenarios: {
+    items: { url: "https://api.example.com/items", rate: 100, duration: "1m" },
+    order: {
+      rate: 20,
+      duration: "2m",
+      run: async (http) => {
+        await http.get("https://api.example.com/cart");
+        await http.post("https://api.example.com/orders", JSON.stringify({ item: 1 }), {
+          headers: { "Content-Type": "application/json" },
+        });
+      },
+    },
+  },
+});
+```
+
+シナリオには、次のどちらかを書きます。
+
+- `url`: 1 回につき GET リクエストを 1 件送ります。
+- `run`: 送る手順を関数で書きます。`http` で送ったリクエストが計測の対象です。送信先のホストは `hosts` に書きます。
+
+`rate` は、シナリオを毎秒何回始めるかを全地域の合計で表します。利用者の人数ではありません。`order` は 1 回に 2 件のリクエストを送るので、`rate` が 20 なら最大で毎秒 40 件になります。
+
+:::note
+`run` は Worker の中で動くので、Node.js のモジュールと `process.env` は使えません。鍵は [`secrets`](/ja/logins) で渡します。
+:::
+
+エディターで補完と型の検査を使うには、プロジェクトで `npm install -D edgeload` を実行します。
+
+## 実行する
+
+```bash
+npx edgeload run          # すべてのシナリオを上から順番に
+npx edgeload run order    # 指定したシナリオだけ
+```
+
+設定を変えた場合は、次の実行の前にデプロイします。1 つのシナリオが失敗しても、残りは実行します。`Ctrl+C` を押すと、実行中のシナリオを止め、残りは実行しません。
+
+最後に、すべてのシナリオの結果をまとめたテーブルと、1 つの URL が出ます。
+
+## 段階的に負荷を上げる
+
+応答が遅くなり始める負荷を調べるには、`rate` と `duration` の代わりに `stages` を書きます。
+
+```ts
+items: {
+  url: "https://api.example.com/items",
+  stages: [
+    { rate: 10, duration: "30s" },
+    { rate: 100, duration: "1m" },
+    { rate: 500, duration: "1m" },
+  ],
+},
+```
+
+結果のページのグラフで、試験中の応答時間の変化を確認できます。
+
+## リクエストの間で待つ
+
+利用者は、ページを読んでから次のページを開きます。この時間は `wait` にミリ秒で書きます。
+
+```ts
+import { defineConfig, wait } from "edgeload";
+
+// シナリオの中
+run: async (http) => {
+  await http.get("https://api.example.com/items");
+  await wait(5_000);
+  await http.get("https://api.example.com/items/1");
+},
+```
+
+待っている間に試験が終わると、その後の手順は実行しません。最後まで実行したい場合は、`rate` の小さい段階を最後に追加します。
+
+## 始められなかった回がある場合
+
+送信先の応答が遅いと、edgeload がシナリオを時間どおりに始められないことがあります。このとき、始められなかった回数（iterations were skipped）が結果に出ます。送信先に届いた負荷は、設定した値より小さくなっています。CLI が `--rate-per-runner` の値の案を表示するので、その値で実行し直してください。値を小さくすると、送信を分担する Runner が増えます。
+
+```bash
+npx edgeload run items --rate-per-runner 5
+```

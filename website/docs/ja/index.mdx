@@ -1,0 +1,61 @@
+---
+title: はじめる
+description: 1 つのコマンドで、複数の地域から URL を負荷試験する
+---
+
+edgeload は、API やウェブサイトに複数の地域から同時にリクエストを送り、応答時間を計測するツールです。リクエストは自分の Cloudflare アカウントの Workers から送るので、サーバーを用意する必要はありません。
+
+## 必要なもの
+
+- Node.js 22.19 以降
+- Workers Paid プランの Cloudflare アカウント。無料プランの上限は、負荷試験には足りません。
+- 自分が所有するホスト。ドメインが Cloudflare アカウントにあれば、設定は要りません。ない場合は、ファイルか DNS レコードで[所有していることを示します](/ja/how-it-works#試験できる送信先)。
+
+## 最初の試験を実行する
+
+```bash
+npx edgeload https://api.example.com/items
+```
+
+北米・ヨーロッパ・アジアから、合計で毎秒 10 件のリクエストを 10 秒間送ります。
+
+初回は、edgeload が Cloudflare にログインし、ホストの所有を確認してから、`edgeload-url` という名前の Worker をアカウントにデプロイします。ログインには環境変数 `CLOUDFLARE_API_TOKEN` の API トークンを使います。設定していない場合は Wrangler のログインを使い、ログインしていなければブラウザを開きます。Wrangler が PC にない場合は、npx が 1 回だけダウンロードするので、時間がかかることがあります。同じ URL の 2 回目以降は、数秒で始まります。
+
+## 結果を読む
+
+```text
+region  requests  req/s  p50  p90  p95  p99  max  errors
+wnam          33    3.3   68   92  101  118  118       0
+weur          33    3.3   31   39   42   44   44       0
+apac          34    3.4   57   77   80   96   96       0
+total        100   10.0   48   82   92  101  118       0
+(response times in ms)
+```
+
+この数値は表示の例です。`p95` は、95% のリクエストがその時間以内に応答したことを表します。地域の名前は [Cloudflare の指定](/ja/how-it-works#地域)に従います。`wnam` は北米西部、`weur` は西ヨーロッパ、`apac` はアジア太平洋です。
+
+最後の行に、共有できる[結果のページ](/ja/results)の URL が出ます。
+
+## 負荷を変える
+
+```bash
+npx edgeload https://api.example.com/items -q 100 -z 1m --region apac --region weur
+```
+
+`-q` は全地域の合計で毎秒送る件数、`-z` は試験の長さです。実際にリクエストが届くので、送信先の利用者への応答が遅くなることがあります。小さい値から始め、送信先の様子を見ながら増やしてください。
+
+## Worker を削除する
+
+Worker はアカウントに残り、結果のページを表示します。不要になったら削除します。
+
+```bash
+npx edgeload delete --config ~/.edgeload/url/edgeload.config.js
+```
+
+結果のページも削除されます。PC に保存した[結果のファイル](/ja/results#ファイルを集計する)は残ります。
+
+## 次に読むページ
+
+- [複数のリクエストを順番に送る](/ja/scenarios)
+- [ログインが必要な API を試験する](/ja/logins)
+- [応答が遅くなったら CI を失敗させる](/ja/ci)

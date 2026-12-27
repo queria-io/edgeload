@@ -1,0 +1,41 @@
+---
+title: Read and share results
+description: Open the result page, compare runs and query the result files
+---
+
+## Share the link
+
+Each command ends with a link to a result page. It shows:
+
+- the response times over the course of the test, for each region and as a chart
+- the change from the previous run with the same rate, length and regions
+- the latest 100 runs of the same URL or scenario
+
+Use `--note` to tell the runs apart:
+
+```bash
+npx edgeload run items --note "added an index"
+```
+
+Anyone with the link can open the page and see the other runs of the same test. The link can't be guessed, and nobody can start a test with it. If people should sign in first, protect `/r/*` with [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/).
+
+The Worker in your account serves the page and keeps the latest 1,000 results. Deleting the Worker deletes the pages. To keep one, save it in your browser.
+
+## Before you trust the numbers
+
+- **Skipped iterations**: the target got less load than you set. See [When iterations are skipped](/scenarios#when-iterations-are-skipped).
+- **Errors**: look at the kind. When every request fails with `status_4xx`, a login or a rate limit is a more likely cause than the load.
+- **Restarts**: Cloudflare restarted a runner, and the results of up to 2 seconds are missing. Run the test again.
+- **Small differences**: run the test two or three times before you call a small change an improvement.
+
+## Query the files
+
+Each run is also saved as a JSON file in `results/`, next to your config. For a single URL, the directory is `~/.edgeload/url/results`. You can commit the files or read them with any tool. This query for [DuckDB](https://duckdb.org/) lists the runs in order:
+
+```sql
+SELECT title, note, status.total.latencyMs.p95 AS p95
+FROM 'results/*.json'
+ORDER BY status.startedAt;
+```
+
+A file has the URL or the name of the scenario, your note, the settings and the numbers. It has no headers, response bodies or secrets.

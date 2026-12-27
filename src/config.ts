@@ -23,7 +23,7 @@ export interface Config {
   name?: string;
   /** Hostnames that `run` may send requests to. The host of each `url` is added. */
   hosts?: string[];
-  /** Cloudflare account to deploy to. Default: CLOUDFLARE_ACCOUNT_ID, or the account Wrangler picks. */
+  /** Cloudflare account to deploy to. Default: CLOUDFLARE_ACCOUNT_ID, or the account that has the zone of the hosts. */
   accountId?: string;
   /** Environment variables to pass to `run` and `headers`, uploaded as Worker secrets. */
   secrets?: string[];
