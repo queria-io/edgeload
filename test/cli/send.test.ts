@@ -122,7 +122,7 @@ it("sends the token only to the GitHub server of the API", async () => {
 it("says which scenarios have no result", async () => {
   const { calls } = gitHub();
   const send = await sendTo(["slack", "github"], undefined, { ...actions, SLACK_WEBHOOK_URL: "https://hooks.test/secret" });
-  await send([after], [after], [{ title: "cart", result: "error" }, { title: "a_b", result: "not run" }]);
+  await send([after], [after], ["cart: error", "a_b: not run"]);
   expect(calls[0]?.body.text).toMatch(/\n:x: cart: error\n:x: a_b: not run$/);
   expect(calls.at(-1)?.body.body).toContain("❌ Without a result: cart: error, a\\_b: not run");
 });
@@ -233,12 +233,4 @@ it("sends to the destinations of the config", async () => {
   expect(() => checkSend({ slack: { webhok: "SLACK_URL_PERF" } } as never)).toThrow("Unknown send.slack.webhok");
   expect(() => checkSend({ mail: {} } as never)).toThrow("Unknown send.mail");
   expect(() => checkSend({ datadog: { site: "https://x" } })).toThrow("send.datadog.site");
-});
-
-it("sends the texts of the user", async () => {
-  const { calls } = gitHub();
-  const texts = { slack: () => "mine", comment: ({ latest }: { latest: { previous?: RunRecord }[] }) => `before: ${latest[0]?.previous?.latencyMs?.p95}` };
-  await (await sendTo(["slack", "github"], undefined, { ...actions, SLACK_WEBHOOK_URL: "https://hooks.test/secret" }, texts))([after], [before, after]);
-  expect(calls[0]?.body).toEqual({ text: "mine" });
-  expect(calls.at(-1)?.body.body).toBe("<!-- edgeload search-api -->\nbefore: 480");
 });

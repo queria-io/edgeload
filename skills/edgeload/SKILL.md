@@ -64,7 +64,6 @@ npx edgeload report --last 2  # the report of the last 2 tests, without sending 
 - `rampTo` raises the load evenly from `rate` over `duration`. Use it to find the load at which the response times start to rise.
 - `check` returns `false` for a wrong response, which counts as the error `check_failed`. In `run`, pass it with the request: `http.get(url, { check })`.
 - Response times are also shown for each endpoint. IDs in the path become `{id}`. Set `{ name: "GET /users/{user}" }` on a request to group other paths.
-- For a report in another language or format, set `report: "./report.ts"` in the config and export `defineReport({ report, comment, slack })` from that file: functions that get `{ name, latest, runs, missing }` and return a string. Items of `latest` have `scenario`, `result`, `reason`, `load`, `latencyMs.p95`, `errorRate`, `requests` and `previous`. Check it with `npx edgeload report --last 1`.
 - Never write a key or token in the config, in `--note` or in `--label`.
 
 ## Read the result

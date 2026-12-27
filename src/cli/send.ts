@@ -2,9 +2,7 @@ import { execFile } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { promisify } from "node:util";
 import type { Config } from "../config";
-import type { MissingRun, ReportTexts } from "../protocol";
-import { comment, headline, integer, ms, percent, plain, shorten } from "./markdown";
-import { reportData, textOf } from "./template";
+import { comment, headline, integer, ms, percent, plain } from "./markdown";
 import { endpointsOf, previousRun, type RunRecord } from "./record";
 
 export const DESTINATIONS = ["slack", "github", "datadog"] as const;
@@ -52,8 +50,8 @@ export function parseDestination(value: string): Choice {
   throw new Error(`Unknown --send ${value}. Expected ${DESTINATIONS.join(", ")} or github:<pull request>`);
 }
 
-/** Sends the runs `shown`. `runs` are all runs of the test, to compare with earlier ones. `texts` are those of the user. */
-type Post = (shown: RunRecord[], runs: RunRecord[], missing: MissingRun[], texts?: ReportTexts) => Promise<void>;
+/** Sends the runs `shown`. `runs` are all runs of the test, to compare with earlier ones. `missing` are the scenarios without a result, such as "cart: not run". */
+type Post = (shown: RunRecord[], runs: RunRecord[], missing: string[]) => Promise<void>;
 
 type Env = Record<string, string | undefined>;
 
@@ -83,7 +81,7 @@ const SLOWEST = 5;
 /** An endpoint that never answered comes before the slow ones. */
 const p95Of = ({ latencyMs }: Pick<RunRecord, "latencyMs">) => latencyMs?.p95 ?? Number.MAX_VALUE;
 
-export function slackText(shown: RunRecord[], runs: RunRecord[], missing: MissingRun[]) {
+export function slackText(shown: RunRecord[], runs: RunRecord[], missing: string[] = []) {
   const [first] = shown;
   return [
     `*Load test of ${mrkdwn(first?.name ?? "")}*${first?.note ? ` (${mrkdwn(first.note)})` : ""}`,
@@ -96,16 +94,14 @@ export function slackText(shown: RunRecord[], runs: RunRecord[], missing: Missin
         ...(endpoints.length > SLOWEST ? [`      and ${endpoints.length - SLOWEST} faster endpoints`] : []),
       ];
     }),
-    ...missing.map(({ title, result }) => `:x: ${mrkdwn(title)}: ${result}`),
+    ...missing.map((text) => `:x: ${mrkdwn(text)}`),
   ].join("\n");
 }
 
 function slack(env: Env, { webhook = "SLACK_WEBHOOK_URL" } = {}): Post {
   const url = required(env, webhook, "slack");
   if (!URL.canParse(url) || !url.startsWith("https://")) throw new Error(`${webhook} is not an https URL`);
-  return async (shown, runs, missing, texts) => {
-    await request(url, { body: { text: await textOf(texts, "slack", reportData(shown, runs, missing), () => slackText(shown, runs, missing)) } });
-  };
+  return async (shown, runs, missing) => { await request(url, { body: { text: slackText(shown, runs, missing) } }); };
 }
 
 /** GitHub takes 65,536 characters. */
@@ -132,9 +128,9 @@ const COMMENTS = `query ($owner: String!, $name: String!, $number: Int!, $after:
 
 /** The commit that started the workflow. GITHUB_SHA is a temporary merge in a pull request. */
 async function headCommit({ GITHUB_EVENT_PATH: path, GITHUB_SERVER_URL: server = "https://github.com" }: Env, repository: string) {
-  if (!path) return;
+  if (!path) return [];
   const sha: unknown = await readFile(path, "utf8").then((event) => JSON.parse(event).pull_request?.head?.sha).catch(() => undefined);
-  return typeof sha === "string" ? { sha, url: `${server}/${repository}/commit/${sha}` } : undefined;
+  return typeof sha === "string" ? [`Commit: [${sha.slice(0, 7)}](${server}/${repository}/commit/${sha})`] : [];
 }
 
 async function github(env: Env, given?: string): Promise<Post> {
@@ -163,13 +159,10 @@ async function github(env: Env, given?: string): Promise<Post> {
   }
 
   const commit = await headCommit(env, pull.repository);
-  return async (shown, runs, missing, texts) => {
+  return async (shown, runs, missing) => {
     const marker = `<!-- edgeload ${encodeURIComponent(shown[0]?.name ?? "")} -->\n`;
-    const facts = [
-      ...(commit ? [`Commit: [${commit.sha.slice(0, 7)}](${commit.url})`] : []),
-      ...(missing.length ? [`❌ Without a result: ${plain(missing.map(({ title, result }) => `${title}: ${result}`).join(", "))}`] : []),
-    ];
-    const body = marker + shorten(await textOf(texts, "comment", { ...reportData(shown, runs, missing), commit }, () => comment(shown, runs, facts, COMMENT_LIMIT - 200)), COMMENT_LIMIT);
+    const facts = [...commit, ...(missing.length ? [`❌ Without a result: ${plain(missing.join(", "))}`] : [])];
+    const body = marker + comment(shown, runs, facts, COMMENT_LIMIT);
     const id = await earlier(marker.trim());
     await request(id === undefined ? `${issues}/${pull.number}/comments` : `${issues}/comments/${id}`, { method: id === undefined ? "POST" : "PATCH", headers, body: { body } });
   };
@@ -215,10 +208,10 @@ const connect = (destination: Destination, env: Env, config: Config["send"]) => 
 };
 
 /** Sends the runs to each destination and returns what failed. */
-export type Send = (shown: RunRecord[], runs: RunRecord[], missing?: MissingRun[]) => Promise<string[]>;
+export type Send = (shown: RunRecord[], runs: RunRecord[], missing?: string[]) => Promise<string[]>;
 
 /** Throws when a setting is missing, so that this shows before a test and not after it. */
-export async function sendTo(choices: Choice[], config?: Config["send"], env: Env = process.env, texts?: ReportTexts): Promise<Send> {
+export async function sendTo(choices: Choice[], config?: Config["send"], env: Env = process.env): Promise<Send> {
   const configured = DESTINATIONS.filter((name) => config?.[name]);
   if (choices.includes(CONFIGURED) && !configured.length) throw new Error("Name a destination, such as --send slack, or set send in your config");
   const names = [...new Set(choices.flatMap((choice) => choice === CONFIGURED ? configured : [choice]))];
@@ -227,7 +220,7 @@ export async function sendTo(choices: Choice[], config?: Config["send"], env: En
     const failed: string[] = [];
     // One after another, so that github and github:123 for the same pull request update one comment.
     for (const { name, post } of posts) {
-      await post(shown, runs, missing, texts).catch((error) => { failed.push(`Could not send the results to ${name}: ${error instanceof Error ? error.message : error}`); });
+      await post(shown, runs, missing).catch((error) => { failed.push(`Could not send the results to ${name}: ${error instanceof Error ? error.message : error}`); });
     }
     return failed;
   };

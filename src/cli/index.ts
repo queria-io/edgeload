@@ -12,7 +12,6 @@ import { local } from "./local";
 import { lastBatches } from "./record";
 import { format, readRuns } from "./report";
 import { runAll } from "./run";
-import { loadTexts } from "./template";
 import { sendTo } from "./send";
 import { validate } from "../worker/options";
 
@@ -30,14 +29,13 @@ async function main(args: string[]) {
     return start({ ...await urlProject(options.url), setup: () => ({ headers }) }, options, [{ scenario: "url", title: options.url }]);
   }
   if (options.command === "report") {
-    const { dir, name, file, settings } = options.url ? await urlProject(options.url) : await openProject(options.config);
+    const { dir, name, settings } = options.url ? await urlProject(options.url) : await openProject(options.config);
     const runs = await readRuns(dir, name);
     if (!runs.length) throw new Error(`${name} has no runs yet`);
     const shown = options.last ? lastBatches(runs, options.last) : runs;
     const { send } = options;
-    const texts = settings.report ? await loadTexts(settings.report, file) : undefined;
-    if (options.format || !send.length) console.log(await format(options.format ?? "md", shown, runs, texts));
-    const failed = await (await sendTo(send, settings.send, process.env, texts))(shown, runs);
+    if (options.format || !send.length) console.log(format(options.format ?? "md", shown, runs));
+    const failed = await (await sendTo(send, settings.send))(shown, runs);
     if (failed.length) throw new Error(failed.join("\n"));
     return;
   }
@@ -68,8 +66,7 @@ async function start(project: Project, { overrides, note, labels, format, failFa
   const { dir, config, settings } = project;
   const example = settings.hosts.find(isExample);
   if (example) throw new Error(`${example} is only an example in the documentation. Use the URL of your website or API, or https://edgeload-target.udus.workers.dev/ to try edgeload`);
-  const texts = settings.report ? await loadTexts(settings.report, project.file) : undefined;
-  const output = { format, failFast, texts, send: await sendTo(send, settings.send, process.env, texts) };
+  const output = { format, failFast, send: await sendTo(send, settings.send) };
   const planned = runs.map((run) => ({ ...run, overrides, note, labels }));
   if (!on) return runAll(local({ config, hosts: settings.hosts, secrets: readSecrets(settings) }), project, planned, output);
   const regions = overrides.regions ?? regionsOf(project, runs.map(({ scenario }) => scenario));

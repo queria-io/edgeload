@@ -1,6 +1,6 @@
-import type { Check, Http, Options, ReportTexts } from "./protocol.js";
+import type { Check, Http, Options } from "./protocol.js";
 
-export type { Check, Http, HttpInit, Options, Pass, Region, Report, ReportTexts, RunRecord, Stage } from "./protocol.js";
+export type { Check, Http, HttpInit, Options, Pass, Region, Stage } from "./protocol.js";
 
 /** The environment variables named by `secrets` and what `setup` returned. */
 export type Values = Record<string, any>;
@@ -38,8 +38,6 @@ export interface Config {
    * returns, which must be valid as JSON. Its requests are not measured and can go to any host.
    */
   setup?: (env: Record<string, string | undefined>) => Values | Promise<Values>;
-  /** File or package with your own texts, made with `defineReport`, such as "./report.ts". */
-  report?: string;
   /** Where `--send` sends the results. Without `--send`, nothing is sent. */
   send?: {
     /** `webhook` is the environment variable with the URL. Default: SLACK_WEBHOOK_URL. */
@@ -58,6 +56,3 @@ export const wait = (ms: number) => new Promise<void>((resolve) => { setTimeout(
 
 /** Gives your editor the types of the config. */
 export const defineConfig = (config: Config) => config;
-
-/** Gives your editor the types of your own report. What you leave out stays as it is. */
-export const defineReport = (texts: ReportTexts) => texts;
