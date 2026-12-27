@@ -10,7 +10,7 @@ description: Options of edgeload.config.ts and the http client
 | `scenarios` | Required. The scenarios by name. They run in this order |
 | `name` | Name of the test: lowercase letters, digits, dots and hyphens. The results are in `results/<name>/`, and the Worker or function for `--on` is `edgeload-<name>`. Default: the first host, with the name `edgeload` for `--on` |
 | `hosts` | Hosts that `run` can send requests to. The host of each `url` is added |
-| `accountId` | Cloudflare account for `--on cloudflare`. Default: `CLOUDFLARE_ACCOUNT_ID`, or the account that has the domain of your hosts |
+| `accountId` | Cloudflare account for `--on cloudflare`. Default: `CLOUDFLARE_ACCOUNT_ID`, or the only account of your login |
 | `secrets` | Names of environment variables to pass to `run` and `headers` |
 | `setup` | Function that runs on your computer before each scenario |
 
