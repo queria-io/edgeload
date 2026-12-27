@@ -22,7 +22,7 @@ The first time, edgeload shows what it will create in your account. Enter `y` to
 
 ```text
 This creates in your AWS account:
-  Account:   123456789012
+  Account:   123456789012 (example, profile default)
   Functions: edgeload-shop in ap-northeast-1, us-east-1
   IAM role:  edgeload-shop (without permissions)
   Sends to:  api.example.com
@@ -85,7 +85,7 @@ This deletes the functions in all regions and the IAM role. After a test of a si
       "Action": ["iam:GetRole", "iam:CreateRole", "iam:DeleteRole", "iam:PassRole"],
       "Resource": "arn:aws:iam::*:role/edgeload*"
     },
-    { "Effect": "Allow", "Action": "lambda:GetAccountSettings", "Resource": "*" }
+    { "Effect": "Allow", "Action": ["lambda:GetAccountSettings", "iam:ListAccountAliases"], "Resource": "*" }
   ]
 }
 ```

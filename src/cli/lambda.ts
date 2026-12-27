@@ -85,6 +85,18 @@ async function ensureRole({ query }: Aws, name: string) {
   return arn;
 }
 
+/** Its number, its alias if there is one, and the profile, so that nobody deploys to the account of another company by mistake. */
+async function describeAccount({ query }: Aws) {
+  const [identity, aliases] = await Promise.all([
+    query("sts", { Action: "GetCallerIdentity" }),
+    // Not everyone may read the alias.
+    query("iam", { Action: "ListAccountAliases" }).catch(() => ""),
+  ]);
+  const alias = /<member>([^<]+)<\/member>/.exec(aliases)?.[1];
+  const from = process.env.AWS_ACCESS_KEY_ID ? "from AWS_ACCESS_KEY_ID" : `profile ${process.env.AWS_PROFILE ?? "default"}`;
+  return `${/<Account>(\d+)<\/Account>/.exec(identity)?.[1]} (${alias ? `${alias}, ` : ""}${from})`;
+}
+
 /** A new role takes some seconds until Lambda can use it. */
 async function create(aws: Aws, region: string, body: Record<string, unknown>) {
   const until = Date.now() + ACTIVE_MS;
@@ -115,10 +127,9 @@ export async function deployLambda(aws: Aws, project: Project, regions: AwsRegio
   const ZipFile = zip("index.mjs", outputFiles.map(({ text }) => text).join("")).toString("base64");
   const added = regions.filter((region) => state[region] === undefined);
   if (added.length) {
-    const account = /<Account>(\d+)<\/Account>/.exec(await aws.query("sts", { Action: "GetCallerIdentity" }))?.[1];
     await confirm([
       "This creates in your AWS account:",
-      `  Account:   ${account}`,
+      `  Account:   ${await describeAccount(aws)}`,
       `  Functions: ${name} in ${added.join(", ")}`,
       `  IAM role:  ${name} (without permissions)`,
       `  Sends to:  ${allowed.join(", ")}`,

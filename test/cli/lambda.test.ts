@@ -68,6 +68,7 @@ async function fakeAws(request: Request): Promise<Response> {
   if (hostname === "sts.amazonaws.com") return new Response("<Account>123456789012</Account>");
   if (hostname === "iam.amazonaws.com") {
     const action = new URLSearchParams(await request.text()).get("Action") ?? "";
+    if (action === "ListAccountAliases") return new Response("<AccountAliases><member>example</member></AccountAliases>");
     calls.push(action);
     if (action === "GetRole" && !role) return new Response("<Code>NoSuchEntity</Code>", { status: 404 });
     role = action !== "DeleteRole";
@@ -86,6 +87,8 @@ beforeEach(async () => {
   invoke = () => undefined;
   target = () => new Response("ok");
   vi.stubEnv("CLOUDFLARE_API_TOKEN", "");
+  vi.stubEnv("AWS_ACCESS_KEY_ID", "");
+  vi.stubEnv("AWS_PROFILE", "shop");
   vi.stubGlobal("fetch", (input: string | URL, init?: RequestInit) => fakeAws(new Request(input, init)));
   vi.spyOn(console, "log").mockImplementation(() => {});
   vi.spyOn(console, "error").mockImplementation(() => {});
@@ -146,7 +149,7 @@ it("creates the functions, sends every request once and deletes everything", asy
   expect(record.series.map(({ elapsedMs }) => elapsedMs)).toEqual([5_000, 7_000]);
   expect(new Set(seen)).toEqual(new Set(["s3cret"]));
   expect(JSON.stringify([...functions.values()])).not.toContain("s3cret");
-  expect(printed()).toContain("Account:   123456789012");
+  expect(printed()).toContain("Account:   123456789012 (example, profile shop)");
 
   const opened = await project(`{ url: "https://shop.test/", rate: 1, duration: "1s" }`);
   await deployLambda(api, opened, regions, false);
