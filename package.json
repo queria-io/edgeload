@@ -1,7 +1,7 @@
 {
   "name": "edgeload",
   "version": "0.0.0-semantic-release",
-  "description": "Distributed load testing from Cloudflare Workers and Durable Objects, deployed to your own account",
+  "description": "Distributed load testing from several regions with one command, on Cloudflare Workers in your own account",
   "license": "MIT",
   "type": "module",
   "repository": {
