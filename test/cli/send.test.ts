@@ -80,6 +80,16 @@ it("comments on the pull request once and updates only its own comment", async (
   expect(calls.every(({ headers }) => headers.Authorization === "Bearer secret")).toBe(true);
 });
 
+it("summarizes only the latest of several tests in the comment", async () => {
+  const { calls } = gitHub();
+  await (await sendTo(["github"], undefined, actions))([before, after], [before, after]);
+  const [summary, folded] = calls.at(-1)?.body.body.split("<details>");
+  expect(summary).toContain("a \\<b\\> & c");
+  expect(summary.match(/\| items \|/g)).toHaveLength(1);
+  expect(folded).toContain("| 2026-01-01 00:00 | items |");
+  expect(folded.match(/### items/g)).toHaveLength(1);
+});
+
 it.each([20, 400, 3_000])("fits %i scenarios in a comment", async (count) => {
   const { calls } = gitHub();
   const long = Array.from({ length: count }, (_, i) => run("2026-01-02T00:00:00.000Z", 1, { scenario: `s${i}` }));
@@ -101,6 +111,12 @@ it("links the commit of the pull request", async () => {
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+it("sends the token only to the GitHub server of the API", async () => {
+  const { calls } = gitHub();
+  await (await sendTo(["github"], undefined, { ...actions, GITHUB_API_URL: "https://git.test/api/v3" }))([after], [after]);
+  expect(calls.map(({ url }) => url)).toEqual(["https://git.test/api/graphql", "https://git.test/api/v3/repos/acme/api/issues/7/comments"]);
 });
 
 it("says which scenarios have no result", async () => {

@@ -140,13 +140,16 @@ async function github(env: Env, given?: string): Promise<Post> {
   if (!pull && given) throw new Error(`Could not find pull request ${given}. Set GITHUB_REPOSITORY to its owner/repository, or sign in with gh auth login`);
   // The same command can then also run for a branch without a pull request.
   if (!pull) return async () => { throw new Error("there is no pull request for this run. Set its number with --send github:123"); };
-  const issues = `${env.GITHUB_API_URL || "https://api.github.com"}/repos/${pull.repository}/issues`;
+  const api = env.GITHUB_API_URL || "https://api.github.com";
+  // On the same host as the REST API, so that the token of a GitHub Enterprise Server does not go to github.com.
+  const graphql = env.GITHUB_GRAPHQL_URL || `${api.replace(/\/v3\/?$/, "")}/graphql`;
+  const issues = `${api}/repos/${pull.repository}/issues`;
   const headers = { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json" };
   const [owner, name] = pull.repository.split("/");
 
   /** The comment of an earlier run of the same test. Anyone can write the marker, so only a comment of this token counts. */
   async function earlier(marker: string, after?: string): Promise<string | undefined> {
-    const { data, errors } = JSON.parse(await request(env.GITHUB_GRAPHQL_URL || "https://api.github.com/graphql", {
+    const { data, errors } = JSON.parse(await request(graphql, {
       headers, body: { query: COMMENTS, variables: { owner, name, number: Number(pull?.number), after } },
     }));
     if (errors?.length) throw new Error(String(errors[0].message));

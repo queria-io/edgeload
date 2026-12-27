@@ -21,12 +21,33 @@ export interface Client {
 /** Shorter values, such as "v2", would also match other parts of a path. */
 const MIN_SECRET = 8;
 
+/** The texts in a value, which can be nested, such as `{ login: { token } }`. */
+function* texts(value: unknown): Generator<string> {
+  if (typeof value === "string") yield value;
+  else if (typeof value === "object" && value !== null) for (const inner of Object.values(value)) yield* texts(inner);
+}
+
+const decode = (text: string) => text.replace(/(%[0-9a-f]{2})+/gi, (part) => {
+  try { return decodeURIComponent(part); } catch { return part; }
+});
+
+/** Matches a value with any of its characters percent-encoded: a URL encodes only some of them. */
+const anyEncoding = (value: string) => new RegExp(Array.from(value, (char) => {
+  const encoded = Array.from(new TextEncoder().encode(char), (byte) => `%${byte.toString(16).padStart(2, "0")}`).join("");
+  return `(?:${char.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&")}|${encoded}|${encoded.toUpperCase()})`;
+}).join(""), "g");
+
 /** Puts the name of a value in its place, such as `/bot{API_KEY}/send`. */
 function hide(text: string, values: Values) {
-  return Object.entries(values)
-    .flatMap(([key, value]) => typeof value === "string" && value.length >= MIN_SECRET ? [value, encodeURIComponent(value)].map((part) => ({ key, part })) : [])
-    .sort((a, b) => b.part.length - a.part.length)
-    .reduce((hidden, { key, part }) => hidden.replaceAll(part, () => `{${key}}`), text);
+  const decoded = decode(text);
+  const found: { key: string; value: string }[] = [];
+  for (const [key, all] of Object.entries(values)) {
+    for (const value of texts(all)) {
+      if (value.length >= MIN_SECRET && (text.includes(value) || decoded.includes(value))) found.push({ key, value });
+    }
+  }
+  return found.sort((a, b) => b.value.length - a.value.length)
+    .reduce((hidden, { key, value }) => hidden.replace(anyEncoding(value), () => `{${key}}`), text);
 }
 
 /** Numbers, UUIDs and long hexadecimal IDs in a path, which would make an endpoint of every item. */
