@@ -1,6 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
-import { scenarios } from "edgeload-scenarios";
-import { MAX_IN_FLIGHT, type Scenario, type WorkerVars } from "../protocol";
+import config from "edgeload-config";
+import type { Scenario } from "../config";
+import { MAX_IN_FLIGHT, type WorkerVars } from "../protocol";
 import { client } from "./http";
 import { error, stats, type Stats } from "./stats";
 
@@ -8,7 +9,7 @@ const TICK_MS = 100;
 const SLICE_MS = 10_000;
 
 export interface RunnerConfig {
-  /** Name of the bundled scenario. */
+  /** Name of the scenario in the config. */
   scenario: string;
   rate: number;
   /** Fraction of an iteration (0..1) this runner starts later than the first one, so that runners take turns. */
@@ -73,7 +74,7 @@ export class Runner extends DurableObject<WorkerVars> {
     const p = this.#progress;
     if (!p || p.stopped) return;
     const { rate, phase, stopAt, timeoutMs } = p.config;
-    const scenario = scenarios[p.config.scenario];
+    const scenario = config.scenarios[p.config.scenario];
     // Only a deploy during the run can remove it.
     if (!scenario) return void await this.stop();
     const sliceStart = Date.now();
@@ -115,7 +116,7 @@ export class Runner extends DurableObject<WorkerVars> {
           abort = resolve;
           signal.addEventListener("abort", abort, { once: true });
         }),
-        scenario.default(http, this.#secrets),
+        scenario.run ? scenario.run(http, this.#secrets) : http.get(scenario.url),
       ]);
     } catch {
       if (!signal.aborted) {

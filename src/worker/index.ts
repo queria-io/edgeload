@@ -1,4 +1,4 @@
-import { scenarios } from "edgeload-scenarios";
+import config from "edgeload-config";
 import type { StartRunRequest } from "../protocol";
 import { type Env } from "./coordinator";
 import { validate } from "./options";
@@ -53,13 +53,14 @@ export default {
         if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error("Invalid start request");
         const { overrides, sequence } = body;
         name = body.scenario;
-        const scenario = Object.hasOwn(scenarios, name) ? scenarios[name] : undefined;
+        const scenario = Object.hasOwn(config.scenarios, name) ? config.scenarios[name] : undefined;
         if (!scenario) throw new Error("Unknown scenario");
         if (sequence !== undefined && !(typeof sequence === "string" && ID.test(sequence))) throw new Error("Invalid sequence");
         if (overrides !== undefined && (!overrides || typeof overrides !== "object" || Array.isArray(overrides))) {
           throw new Error("Invalid run overrides");
         }
-        options = { ...scenario.options, ...overrides };
+        const { url: _url, run: _run, ...defaults } = scenario;
+        options = { ...defaults, ...overrides };
         validate(options);
         labels = { title: label(body.title) || "edgeload", note: label(body.note), sequence: sequence ?? null };
       } catch (err) {

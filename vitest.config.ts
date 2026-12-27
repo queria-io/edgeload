@@ -22,7 +22,7 @@ export default defineConfig({
     },
   })],
   resolve: {
-    alias: { "edgeload-scenarios": fileURLToPath(new URL("./test/worker/fixtures/scenarios.ts", import.meta.url)) },
+    alias: { "edgeload-config": fileURLToPath(new URL("./test/worker/fixtures/config.ts", import.meta.url)) },
   },
   test: { include: ["test/worker/**/*.test.ts"] },
 });

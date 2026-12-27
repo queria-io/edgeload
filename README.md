@@ -50,138 +50,120 @@ When a run ends, the CLI prints a link to its result page. The page is served by
 npx edgeload https://api.example.com/v1/x --note "added an index"
 ```
 
-The page shows the response times during the test, by region and as a chart. It compares them with the previous run that had the same rate, duration and regions, and lists the latest 100 runs of the same test with their `--note`. Runs belong to the same test when they have the same URL or scenario file.
+The page shows the response times during the test, by region and as a chart. It compares them with the previous run that had the same rate, duration and regions, and lists the latest 100 runs of the same test with their `--note`. Runs belong to the same test when they have the same URL or scenario name.
 
-- When you [run several scenarios](#run-several-scenarios), you get one link that lists all of them.
+- When you [run several scenarios](#write-a-config), you get one link that lists all of them.
 - Anyone with the link can see the page and the other runs of the same test. The link cannot be guessed, and it cannot be used to start a run. To require a login, put [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/) in front of `/r/*`.
 - To keep a copy, save the page in your browser. It has no scripts or external files.
 - The Worker keeps the latest 1,000 results. Deleting the Worker deletes them.
 
-## Write a Scenario
+## Write a Config
 
-To send several requests in order, or to use an API key, write a scenario. In CI, log in by setting `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
+To send several requests in order, use an API key or keep your settings, write a config. In CI, log in by setting `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
 
-1. Create a project in the current directory with the URL to test (a directory path can come before it):
+1. Create `edgeload.config.ts` in the current directory with the URL to test (a directory path can come before it):
 
    ```sh
    npx edgeload init https://api.example.com/v1/x
    ```
 
-   This creates `edgeload.json`, a starter `scenario.js`, and your personal verification token at `.edgeload/verify-token`. The CLI adds `.edgeload/` to `.gitignore`.
+   This also creates your personal verification token at `.edgeload/verify-token` and adds `.edgeload/` to `.gitignore`.
 
-2. `edgeload.json` holds your Worker name and target hostnames:
+2. List your scenarios. For one GET request, give its `url`. For anything else, write the steps in `run`:
 
-   ```json
-   {
-     "name": "edgeload",
-     "hosts": ["api.example.com"]
-   }
+   ```ts
+   import { defineConfig } from "edgeload";
+
+   export default defineConfig({
+     scenarios: {
+       search: { url: "https://api.example.com/search?q=a", rate: 100, duration: "1m" },
+       checkout: {
+         rate: 20,
+         duration: "2m",
+         run: async (http) => {
+           await http.get("https://api.example.com/cart");
+           await http.post("https://api.example.com/checkout");
+         },
+       },
+     },
+   });
    ```
 
-   Edit `scenario.js` with your test options and requests. See [Configuration](#configuration) for the account and API keys.
+   The CLI understands TypeScript and `import` without any setup. Install `edgeload` in the project (`npm install -D edgeload`) if you want your editor to complete and check the config. The config also runs inside the Worker, so it cannot use Node.js modules or `process.env`.
 
-3. Verify target ownership, bundle the Worker, and deploy it to your account:
-
-   ```sh
-   npx edgeload deploy
-   ```
-
-   You can pass the paths of one or more scenarios (`npx edgeload deploy path/to/scenario.js`); then pass the same paths to `edgeload run`. If you cloned a project, `edgeload deploy` generates your own verification token in `.edgeload/verify-token` and prints the proof to publish for any unverified host. The first deploy creates a separate bearer token and uploads it as the `EDGELOAD_TOKEN` Worker secret. The Worker URL and bearer token are stored in `.edgeload/credentials.json` (`0600`). The command returns once the Worker answers.
-
-4. Run the test. If `scenario.js`, `edgeload.json` or a secret changed since the last deploy, `edgeload run` deploys first:
+3. Run the scenarios. The first run, and any run after you change the config or a secret, verifies the hosts and deploys the Worker first:
 
    ```sh
-   npx edgeload run
-   ```
-
-   Override bundled scenario options or output raw JSON:
-
-   ```sh
+   npx edgeload run            # all of them, from top to bottom
+   npx edgeload run checkout   # only these
    npx edgeload run --rate 500 --duration 1m --region weur --region apac
    npx edgeload run --json
    ```
 
-   Press `Ctrl+C` at any time to stop all Runners cleanly (`DELETE /runs/:id`). If the CLI loses its connection to the Worker, the test still ends at `duration`. Exit codes: `0` when the run completes (`done`), `1` when it is aborted or stopped early or when every request failed, `2` on CLI error.
+   At the end you get one table and one link to share:
 
-5. When you no longer need it, delete the Worker from your account:
+   ```
+   scenario  result  requests  req/s  p50  p95   errors
+   search    ok         6,000  100.0   41  120    0.00%
+   checkout  failed     4,800   40.0   12   30  100.00%
+   (response times in ms)
+   ```
+
+   When one scenario fails, the others still run. `Ctrl+C` stops the current one and does not start the rest. If the CLI loses its connection to the Worker, the test still ends at `duration`.
+
+   Flags such as `--rate` apply to every scenario of the command. With `--json`, each run is one line of JSON. Exit codes: `0` when every run completes, `1` when one is aborted or stopped early or when all of its requests failed, `2` on an error of the CLI.
+
+4. When you no longer need it, delete the Worker from your account:
 
    ```sh
    npx wrangler delete -c .edgeload/wrangler.jsonc
    ```
 
-### Run Several Scenarios
+`edgeload deploy` only verifies and deploys. The first deploy creates a bearer token, uploads it as the `EDGELOAD_TOKEN` Worker secret and stores it with the Worker URL in `.edgeload/credentials.json` (`0600`). If you cloned a project, your own verification token is generated, and the proof to publish is printed for any unverified host.
 
-Pass several files to run them one after another, in the order given:
-
-```sh
-npx edgeload run search.js cart.js checkout.js
-npx edgeload run scenarios/*.js
-```
-
-They are deployed together, once. When one fails, the others still run. `Ctrl+C` stops the current one and does not start the rest. The files must share one `edgeload.json`, and flags such as `--rate` apply to all of them. At the end you get one table and one link to share:
-
-```
-scenario     result  requests  req/s  p50  p95   errors
-search.js    ok         3,000   50.0   41  120    0.00%
-cart.js      ok         3,000   50.0   55  160    0.13%
-checkout.js  failed       600   10.0   12   30  100.00%
-(response times in ms)
-```
-
-The exit code is `0` only when every scenario completes. With `--json`, each run is one line of JSON.
-
-To keep the command around, install it with `npm install -g edgeload` (or `npm install -D edgeload` in a project). `eload` is a shorter name for the same command.
+To keep the command around, install it with `npm install -g edgeload`. `eload` is a shorter name for the same command.
 
 ## Configuration
 
-`edgeload.json`:
+The CLI reads the nearest `edgeload.config.ts` (or `.js`, `.mts`, `.mjs`) from the current directory up, or the file given with `--config`.
 
 | Key | Required | Description |
 | --- | --- | --- |
-| `name` | Yes | Worker name. |
-| `hosts` | Yes | Hostnames the scenario may send requests to. |
+| `scenarios` | Yes | The scenarios by name. They run in this order. |
+| `name` | No | Worker name. Default: `edgeload`. |
+| `hosts` | With `run` | Hostnames that `run` may send requests to. The host of each `url` is added. |
 | `accountId` | No | Cloudflare account to deploy to. Set it if your login can access several accounts; otherwise deploys from CI and scripts stop. Default: `CLOUDFLARE_ACCOUNT_ID`. |
-| `secrets` | No | Names of environment variables to pass to the scenario, such as API keys. |
+| `secrets` | No | Names of environment variables to pass to `run`, such as API keys. |
 
-`edgeload` reads the values of `secrets` from your environment, uploads them as Worker secrets and passes them to the scenario as its second argument. The values are not saved in your project:
+`edgeload` reads the values of `secrets` from your environment, uploads them as Worker secrets and passes them to `run` as its second argument. The values are not saved in your project:
 
-```json
-{ "name": "edgeload", "hosts": ["api.example.com"], "secrets": ["API_KEY"] }
-```
-
-```js
-export default async (http, env) => {
-  await http.get("https://api.example.com/v1/x", { headers: { Authorization: `Bearer ${env.API_KEY}` } });
-};
+```ts
+export default defineConfig({
+  hosts: ["api.example.com"],
+  secrets: ["API_KEY"],
+  scenarios: {
+    items: {
+      rate: 100,
+      duration: "1m",
+      run: async (http, env) => {
+        await http.get("https://api.example.com/items", { headers: { Authorization: `Bearer ${env.API_KEY}` } });
+      },
+    },
+  },
+});
 ```
 
 ```sh
 API_KEY=... npx edgeload run
 ```
 
-## Scenario Format
-
-A scenario is a JavaScript module that exports `options` and a `default` async function:
-
-```js
-export const options = {
-  rate: 1000,
-  duration: "2m",
-  abortOnErrorRate: 0.05,
-  regions: ["wnam", "weur", "apac"],
-  timeout: "10s",
-};
-
-export default async (http) => {
-  await http.get("https://api.example.com/v1/x?q=1");
-};
-```
-
-### Options
+### Scenario Options
 
 | Option | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `rate` | `number` | Yes | — | Scenario iterations started per second, summed across all regions. |
+| `url` | `string` | This or `run` | — | Send one GET request to this URL per iteration. |
+| `run` | `(http, env) => Promise` | This or `url` | — | The steps of one iteration. |
+| `rate` | `number` | Yes | — | Iterations started per second, summed across all regions. |
 | `duration` | `string` | Yes | — | Test length as a positive integer with `s`, `m`, or `h` (e.g. `"30s"`, `"2m"`, `"1h"`). |
 | `abortOnErrorRate` | `number` | No | — | Stop all Runners when `errors / requests` exceeds this ratio (`0`..`1`, checked once at least 100 requests complete). |
 | `regions` | `Region[]` | No | `["wnam", "weur", "apac"]` | Durable Object `locationHint` regions: `wnam`, `enam`, `sam`, `weur`, `eeur`, `apac`, `oc`, `afr`, `me`. |
@@ -190,7 +172,7 @@ export default async (http) => {
 
 ### `http` API
 
-The `default` function receives an `http` client whose requests are timed and counted automatically:
+`run` receives an `http` client whose requests are timed and counted automatically:
 
 - `http.get(url, init?)` — sends a `GET` request and returns `Promise<Response>`.
 - `http.post(url, body?, init?)` — sends a `POST` request and returns `Promise<Response>`.
@@ -218,7 +200,7 @@ See [docs/design.md](docs/design.md) for the architecture and the Cloudflare lim
 
 ## Target Verification
 
-Before bundling or deploying, `edgeload deploy` verifies every hostname in `edgeload.json` (`hosts`) and writes the verified list into the Worker's `ALLOWED_HOSTS` environment variable. Empty names, `localhost` (`*.localhost`), and IP literals are always rejected.
+Before bundling or deploying, `edgeload deploy` verifies every hostname in the config and writes the verified list into the Worker's `ALLOWED_HOSTS` environment variable. Empty names, `localhost` (`*.localhost`), and IP literals are always rejected.
 
 The `.well-known` and DNS proofs use your personal token from the gitignored `.edgeload/verify-token` file. A fresh clone gets a new token. You need to publish a proof for that token unless the target is in a Cloudflare zone in your account.
 

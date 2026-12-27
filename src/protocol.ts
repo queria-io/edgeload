@@ -13,7 +13,7 @@ export type Region =
   | "afr"
   | "me";
 
-/** `options` exported by a scenario file. */
+/** How a scenario runs. */
 export interface Options {
   /** Scenario iterations started per second, summed over all regions. */
   rate: number;
@@ -39,18 +39,8 @@ export interface Http {
   request(method: string, url: string, init?: RequestInit): Promise<Response>;
 }
 
-/** Shape of a scenario module after bundling. */
-export interface Scenario {
-  options: Options;
-  /** `env` holds the environment variables named by `secrets` in edgeload.json. */
-  default: (http: Http, env: Record<string, string>) => Promise<void>;
-}
-
-/**
- * Module specifier the Worker uses to import the user's scenarios, by name.
- * The CLI generates the module; tests map it to a fixture.
- */
-export const SCENARIOS_MODULE = "edgeload-scenarios";
+/** Module specifier the Worker uses to import the user's config. The CLI maps it to the file; tests map it to a fixture. */
+export const CONFIG_MODULE = "edgeload-config";
 
 /** Iterations a runner has in flight at most: Cloudflare allows 6 simultaneous outbound connections. */
 export const MAX_IN_FLIGHT = 6;
@@ -85,11 +75,11 @@ export interface WorkerVars {
 //
 //   GET    /r/:id                              -> 200 result page
 //
-// Options come from the bundled scenario. A request URL whose host is not in
+// Options come from the bundled config. A request URL whose host is not in
 // ALLOWED_HOSTS fails that request with error kind "host_not_allowed".
 
 export interface StartRunRequest {
-  /** Name of the bundled scenario. */
+  /** Name of the scenario in the config. */
   scenario: string;
   /** Random UUID shared by the runs of one command. Its result page lists them all. */
   sequence?: string;

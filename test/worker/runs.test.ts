@@ -18,7 +18,7 @@ const headers = { Authorization: "Bearer local-test-token" };
 async function start(overrides?: Partial<Options>, mode = "ok") {
   await env.TARGET.fetch("https://target.test/mode", { method: "POST", body: mode });
   const response = await SELF.fetch("https://worker.test/runs", {
-    method: "POST", headers, body: JSON.stringify({ scenario: "scenario.js", overrides }),
+    method: "POST", headers, body: JSON.stringify({ scenario: "main", overrides }),
   });
   expect(response.status).toBe(201);
   return response.json<RunStatus>();
@@ -54,7 +54,7 @@ it("says which deploy it is, only with the token", async () => {
 it("rejects invalid overrides before creating a run", async () => {
   for (const overrides of [{ rate: 0 }, { duration: "soon" }, { regions: ["unknown"] }, { abortOnErrorRate: 2 }, { ratePerRunner: 0 }, { ratePerRunner: 51 }]) {
     const response = await SELF.fetch("https://worker.test/runs", {
-      method: "POST", headers, body: JSON.stringify({ scenario: "scenario.js", overrides }),
+      method: "POST", headers, body: JSON.stringify({ scenario: "main", overrides }),
     });
     expect(response.status).toBe(400);
   }
@@ -76,7 +76,7 @@ it("paces a short run and freezes its final totals", async () => {
 it("starts a late runner without counting startup time as dropped iterations", async () => {
   const runner = env.RUNNER.get(env.RUNNER.newUniqueId());
   const now = Date.now();
-  const config = { scenario: "scenario.js", rate: 10, phase: 0, startAt: now - 1_000, stopAt: now + 2_000, timeoutMs: 100 };
+  const config = { scenario: "main", rate: 10, phase: 0, startAt: now - 1_000, stopAt: now + 2_000, timeoutMs: 100 };
   await runner.start(config);
   try {
     await expect.poll(async () => (await runner.snapshot()).iterations).toBeGreaterThan(0);
@@ -160,7 +160,7 @@ it("shares the result of a finished run by its link only", async () => {
   await env.TARGET.fetch("https://target.test/mode", { method: "POST", body: "ok" });
   const begin = async (note: string) => {
     const response = await SELF.fetch("https://worker.test/runs", {
-      method: "POST", headers, body: JSON.stringify({ scenario: "scenario.js", title: "<b>search</b>", note, overrides: { duration: "3s" } }),
+      method: "POST", headers, body: JSON.stringify({ scenario: "main", title: "<b>search</b>", note, overrides: { duration: "3s" } }),
     });
     return response.json<RunStatus>();
   };
@@ -192,11 +192,11 @@ it("shows the scenarios of one command on one page, in order", async () => {
   const begin = (body: object) => SELF.fetch("https://worker.test/runs", {
     method: "POST", headers, body: JSON.stringify({ sequence, overrides: { duration: "1s" }, ...body }),
   });
-  expect((await begin({ scenario: "missing.js" })).status).toBe(400);
+  expect((await begin({ scenario: "missing" })).status).toBe(400);
   expect((await begin({ scenario: "toString" })).status).toBe(400);
-  expect((await begin({ scenario: "scenario.js", sequence: "guessable" })).status).toBe(400);
+  expect((await begin({ scenario: "main", sequence: "guessable" })).status).toBe(400);
   const ids: string[] = [];
-  for (const scenario of ["scenario.js", "broken.js"]) {
+  for (const scenario of ["main", "broken"]) {
     const { id } = await (await begin({ scenario, title: scenario })).json<RunStatus>();
     await finished(id, "done");
     ids.push(id);
@@ -208,3 +208,12 @@ it("shows the scenarios of one command on one page, in order", async () => {
   expect(body.indexOf(`href="${ids[1]}"`)).toBeGreaterThan(body.indexOf(`href="${ids[0]}"`));
   expect(await page(ids[0] ?? "")).toContain(`href="${sequence}"`);
 }, 12_000);
+
+it("sends a GET request to the url of a scenario", async () => {
+  await env.TARGET.fetch("https://target.test/mode", { method: "POST", body: "ok" });
+  const response = await SELF.fetch("https://worker.test/runs", { method: "POST", headers, body: JSON.stringify({ scenario: "url" }) });
+  const done = await finished((await response.json<RunStatus>()).id, "done");
+  expect(done.options).toEqual({ rate: 20, duration: "1s", regions: ["wnam"] });
+  expect(done.total.requests).toBeGreaterThan(0);
+  expect(done.total.errors).toEqual({});
+}, 8_000);

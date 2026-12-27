@@ -4,11 +4,11 @@ import type { Options, Region } from "../protocol";
 export const help = `Usage:
   edgeload https://api.example.com/path [options]
 
-With a scenario file:
+With scenarios in edgeload.config.ts:
   edgeload init [dir] [https://api.example.com/path]
-  edgeload deploy [scenario.js ...]
-  edgeload run [scenario.js ...] [options]
-                       Runs several scenarios one after another
+  edgeload run [name ...] [options]
+                       Runs these scenarios, or all of them, one after another
+  edgeload deploy
 
 Options:
   -q, --rate n         Iterations started per second (default for a URL: 10)
@@ -17,19 +17,18 @@ Options:
                        One of wnam, enam, sam, weur, eeur, apac, oc, afr, me
   --rate-per-runner n  Lower this when iterations are skipped
   --note "text"        Shown with the result, to tell runs apart
+  --config file        Config to use (default: the nearest edgeload.config.ts)
   --json               Print the result as JSON
   --version, --help
 
 eload is a shorter name for the same command.`;
 
-/** The commands to type next, with the path the user gave: `run` checks and starts the scenario it is given. */
+/** The commands to type next. */
 export const afterInit = (dir?: string, url?: string) => [
   ...(dir ? [`cd ${dir}`] : []),
-  url ? "Edit the requests and the rate in scenario.js" : "Set your hostnames in edgeload.json and write your requests in scenario.js",
+  url ? "Edit the rate and the scenarios in edgeload.config.ts" : "Set your URL in edgeload.config.ts",
   "npx edgeload run",
 ].map((step, i) => `  ${i + 1}. ${step}`).join("\n");
-
-export const runCommand = (scenarios: string[]) => ["npx edgeload run", ...scenarios].join(" ");
 
 const regions: readonly Region[] = ["wnam", "enam", "sam", "weur", "eeur", "apac", "oc", "afr", "me"];
 
@@ -38,9 +37,9 @@ export interface RunFlags { overrides: Partial<Options>; note?: string; json: bo
 type Command = { command: "help" } | { command: "version" } | {
   command: "init"; path?: string; url?: string;
 } | {
-  command: "deploy"; paths: string[];
+  command: "deploy"; config?: string;
 } | ({
-  command: "run"; paths: string[];
+  command: "run"; names: string[]; config?: string;
 } & RunFlags) | ({
   command: "url"; url: string;
 } & RunFlags);
@@ -67,6 +66,7 @@ export function parseCommand(args: string[]): Command {
       region: { type: "string", multiple: true },
       note: { type: "string" },
       json: { type: "boolean" },
+      config: { type: "string" },
     },
   });
   if (values.help) return { command: "help" };
@@ -79,12 +79,12 @@ export function parseCommand(args: string[]): Command {
     return { command, path: dir, url };
   }
   const url = command !== undefined && isUrl(command) ? command : undefined;
-  const paths = [path, ...extra].filter((value) => value !== undefined);
-  if (url ? paths.length : ( command !== "init" && command !== "deploy" && command !== "run") || paths.some(isUrl)) throw new Error(help);
-  if (command === "init" || (command === "deploy" && Object.keys(values).length)) {
+  const names = [path, ...extra].filter((value) => value !== undefined);
+  if (url ? names.length || values.config !== undefined : ( command !== "init" && command !== "deploy" && command !== "run") || names.some(isUrl) || (command === "deploy" && names.length > 0)) throw new Error(help);
+  if (command === "init" || (command === "deploy" && Object.keys(values).some((flag) => flag !== "config"))) {
     throw new Error("Run flags are only available with a URL or edgeload run");
   }
-  if (command === "deploy") return { command, paths };
+  if (command === "deploy") return { command, config: values.config };
   const overrides: Partial<Options> = {};
   if (values.rate !== undefined) overrides.rate = positive("--rate", values.rate);
   if (values["rate-per-runner"] !== undefined) {
@@ -102,5 +102,5 @@ export function parseCommand(args: string[]): Command {
     return region;
   });
   const flags = { overrides, json: values.json ?? false, ...(values.note !== undefined && { note: values.note }) };
-  return url ? { command: "url", url: new URL(url).href, ...flags } : { command: "run", paths, ...flags };
+  return url ? { command: "url", url: new URL(url).href, ...flags } : { command: "run", names, config: values.config, ...flags };
 }
