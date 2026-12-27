@@ -61,6 +61,17 @@ describe("edgeload <url>", () => {
       await rm(dir, { recursive: true, force: true });
     }
   });
+
+  it("keeps runs that start at the same time apart", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "edgeload-cli-"));
+    try {
+      const hosts = Array.from({ length: 20 }, (_, i) => `h${i}.example.com`);
+      const projects = await Promise.all(hosts.map((host) => project.urlProject(`https://${host}/`, dir)));
+      expect(projects.map(({ settings }) => settings.hosts)).toEqual(hosts.map((host) => [host]));
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
 });
 
 describe("run flags", () => {

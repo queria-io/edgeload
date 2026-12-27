@@ -10,7 +10,6 @@ on:
         type: string
         required: true
 
-# The bottle is tested as well: installing the plain archive needs developer tools.
 permissions:
   contents: read
 
@@ -48,6 +47,7 @@ jobs:
           name: edgeload-${{ matrix.target }}
           path: edgeload-${{ matrix.target }}.tar.gz
 
+  # Installing the plain archive would need developer tools.
   homebrew:
     needs: build
     runs-on: macos-latest
