@@ -29,13 +29,13 @@ async function main(args: string[]) {
     return start({ ...await urlProject(options.url), setup: () => ({ headers }) }, options, [{ scenario: "url", title: options.url }]);
   }
   if (options.command === "report") {
-    const { dir, name } = options.url ? await urlProject(options.url) : await openProject(options.config);
+    const { dir, name, settings } = options.url ? await urlProject(options.url) : await openProject(options.config);
     const runs = await readRuns(dir, name);
     if (!runs.length) throw new Error(`${name} has no runs yet`);
     const shown = options.last ? lastBatches(runs, options.last) : runs;
     const { send } = options;
     if (options.format || !send.length) console.log(format(options.format ?? "md", shown, runs));
-    const failed = await (await sendTo(send))(shown, runs);
+    const failed = await (await sendTo(send, settings.send))(shown, runs);
     if (failed.length) throw new Error(failed.join("\n"));
     return;
   }
@@ -66,7 +66,7 @@ async function start(project: Project, { overrides, note, labels, format, failFa
   const { dir, config, settings } = project;
   const example = settings.hosts.find(isExample);
   if (example) throw new Error(`${example} is only an example in the documentation. Use the URL of your website or API, or https://edgeload-target.udus.workers.dev/ to try edgeload`);
-  const output = { format, failFast, send: await sendTo(send) };
+  const output = { format, failFast, send: await sendTo(send, settings.send) };
   const planned = runs.map((run) => ({ ...run, overrides, note, labels }));
   if (!on) return runAll(local({ config, hosts: settings.hosts, secrets: readSecrets(settings) }), project, planned, output);
   const regions = overrides.regions ?? regionsOf(project, runs.map(({ scenario }) => scenario));

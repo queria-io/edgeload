@@ -19,9 +19,31 @@ npx edgeload report --send slack   # 最新のテストの結果を送信（テ�
 
 キーは保存されません。環境変数が設定されていない場合、テストは開始されません。`run` で送信に失敗した場合は警告が表示され、[終了コード](/ja/ci#終了コード)はテストの結果のままです。
 
+## 設定ファイルでの送信先の指定
+
+設定ファイルの `send` に送信先を記述すると、`--send` だけですべての送信先に送信されます。
+
+```ts title="edgeload.config.ts"
+export default defineConfig({
+  name: "search-api",
+  scenarios: { /* ... */ },
+  send: {
+    slack: { webhook: "SLACK_URL_PERF" },
+    github: {},
+    datadog: { site: "ap1.datadoghq.com" },
+  },
+});
+```
+
+```bash
+npx edgeload run --send
+```
+
+`webhook` には、URL ではなく環境変数の名前を指定します。`--send` を指定しない場合、結果は送信されません。
+
 ## Slack への通知
 
-[Incoming Webhook](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/) を作成し、URL を環境変数 `SLACK_WEBHOOK_URL` に設定します。送信先のチャンネルは、Webhook の作成時に選択します。複数のチャンネルに送信する場合は、チャンネルごとに Webhook を作成します。
+[Incoming Webhook](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/) を作成し、URL を環境変数 `SLACK_WEBHOOK_URL` に設定します。送信先のチャンネルは、Webhook の作成時に選択します。テストごとにチャンネルを分ける場合は、チャンネルごとに Webhook を作成し、環境変数の名前を[設定ファイル](#設定ファイルでの送信先の指定)に指定します。
 
 ```text
 Load test of search-api (インデックスを追加)

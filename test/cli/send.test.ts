@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import type { RunRecord } from "../../src/cli/record";
-import { sendTo } from "../../src/cli/send";
+import { checkSend, sendTo } from "../../src/cli/send";
 
 afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); });
 
@@ -31,7 +31,7 @@ function server(answer: (url: string, init: RequestInit) => Response) {
 
 it("sends a summary to Slack", async () => {
   const calls = server(() => new Response("ok"));
-  const send = await sendTo(["slack"], { SLACK_WEBHOOK_URL: "https://hooks.test/secret" });
+  const send = await sendTo(["slack"], undefined, { SLACK_WEBHOOK_URL: "https://hooks.test/secret" });
   const failed = run("2026-01-02T00:01:00.000Z", 9.5, { scenario: "cart", result: "failed", reason: "p95 9.5 ms > 5ms", endpoints: undefined as never });
   expect(await send([after, failed], [before, after, failed])).toEqual([]);
   expect(calls[0]).toMatchObject({ url: "https://hooks.test/secret", method: "POST" });
@@ -55,7 +55,7 @@ it("comments on the pull request once and updates the comment", async () => {
     if (method === "POST") comments.push({ id: 500, body: JSON.parse(String(body)).body });
     return Response.json({}, { status: method === "POST" ? 201 : 200 });
   });
-  const send = await sendTo(["github"], actions);
+  const send = await sendTo(["github"], undefined, actions);
   expect(await send([before], [before])).toEqual([]);
   expect(await send([after], [before, after])).toEqual([]);
   expect(calls.map(({ method, url }) => `${method} ${url.replace("https://api.github.com/repos/acme/api/issues/", "")}`)).toEqual([
@@ -73,7 +73,7 @@ it("comments on the pull request once and updates the comment", async () => {
 it("sends metrics to Datadog, unless they are too old for it", async () => {
   vi.useFakeTimers({ now: new Date("2026-01-02T00:05:00.000Z"), toFake: ["Date"] });
   const calls = server(() => Response.json({ errors: [] }, { status: 202 }));
-  const send = await sendTo(["datadog"], { DD_API_KEY: "secret", DD_SITE: "datadoghq.eu" });
+  const send = await sendTo(["datadog"], undefined, { DD_API_KEY: "secret", DD_SITE: "datadoghq.eu" });
   expect(await send([{ ...after, errors: { timeout: 3 } }], [])).toEqual([]);
   expect(calls[0]).toMatchObject({ url: "https://api.datadoghq.eu/api/v2/series", headers: { "DD-API-KEY": "secret" } });
   const tags = ["test:search-api", "scenario:items", "result:ok", "version:2"];
@@ -94,7 +94,7 @@ it("says what failed without the keys, and still sends to the others", async () 
     return url.includes("github") ? Response.json({ message: "Resource not accessible by integration" }, { status: 403 }) : Response.json({}, { status: 202 });
   });
   const recent = { ...after, endedAt: new Date().toISOString() };
-  const failed = await (await sendTo(["slack", "github", "datadog"], { ...actions, SLACK_WEBHOOK_URL: "https://hooks.test/secret", DD_API_KEY: "secret" }))([recent], [recent]);
+  const failed = await (await sendTo(["slack", "github", "datadog"], undefined, { ...actions, SLACK_WEBHOOK_URL: "https://hooks.test/secret", DD_API_KEY: "secret" }))([recent], [recent]);
   expect(failed).toEqual([
     "Could not send the results to slack: the connection failed",
     'Could not send the results to github: HTTP 403 {"message":"Resource not accessible by integration"}',
@@ -103,18 +103,18 @@ it("says what failed without the keys, and still sends to the others", async () 
 });
 
 it("needs the keys before the test", async () => {
-  await expect(sendTo(["slack"], {})).rejects.toThrow("Set SLACK_WEBHOOK_URL in your environment for --send slack");
-  await expect(sendTo(["slack"], { SLACK_WEBHOOK_URL: "secret" })).rejects.toThrow(/^SLACK_WEBHOOK_URL is not an https URL$/);
-  await expect(sendTo(["github"], { ...actions, GITHUB_TOKEN: "" })).rejects.toThrow("Set GITHUB_TOKEN");
-  await expect(sendTo(["datadog"], { DD_API_KEY: "secret", DD_SITE: "evil.test/x" })).rejects.toThrow("DD_SITE");
+  await expect(sendTo(["slack"], undefined, {})).rejects.toThrow("Set SLACK_WEBHOOK_URL in your environment for --send slack");
+  await expect(sendTo(["slack"], undefined, { SLACK_WEBHOOK_URL: "secret" })).rejects.toThrow(/^SLACK_WEBHOOK_URL is not an https URL$/);
+  await expect(sendTo(["github"], undefined, { ...actions, GITHUB_TOKEN: "" })).rejects.toThrow("Set GITHUB_TOKEN");
+  await expect(sendTo(["datadog"], undefined, { DD_API_KEY: "secret", DD_SITE: "evil.test/x" })).rejects.toThrow("DD_SITE");
 });
 
 it("only warns without a pull request, and takes its number", async () => {
   const calls = server((_, { method }) => Response.json(method === "GET" ? [] : {}));
   const push = { ...actions, GITHUB_REF: "refs/heads/main" };
-  expect(await (await sendTo(["github"], push))([after], [after])).toEqual([expect.stringContaining("there is no pull request for this run")]);
+  expect(await (await sendTo(["github"], undefined, push))([after], [after])).toEqual([expect.stringContaining("there is no pull request for this run")]);
   expect(calls).toEqual([]);
-  expect(await (await sendTo(["github:12"], push))([after], [after])).toEqual([]);
+  expect(await (await sendTo(["github:12"], undefined, push))([after], [after])).toEqual([]);
   expect(calls.at(-1)?.url).toBe("https://api.github.com/repos/acme/api/issues/12/comments");
 });
 
@@ -125,10 +125,24 @@ it("finds the pull request of the branch with the GitHub CLI", async () => {
     await writeFile(join(bin, "gh"), '#!/bin/sh\n[ "$1" = auth ] && echo from-gh || echo https://github.com/acme/web/pull/34\n', { mode: 0o755 });
     process.env.PATH = `${bin}:${path}`;
     const calls = server((_, { method }) => Response.json(method === "GET" ? [] : {}));
-    expect(await (await sendTo(["github"], {}))([after], [after])).toEqual([]);
+    expect(await (await sendTo(["github"], undefined, {}))([after], [after])).toEqual([]);
     expect(calls.at(-1)).toMatchObject({ url: "https://api.github.com/repos/acme/web/issues/34/comments", headers: { Authorization: "Bearer from-gh" } });
   } finally {
     process.env.PATH = path;
     await rm(bin, { recursive: true, force: true });
   }
+});
+
+it("sends to the destinations of the config", async () => {
+  const calls = server(() => Response.json({}));
+  const config = { slack: { webhook: "SLACK_URL_PERF" }, datadog: { site: "datadoghq.eu" } };
+  const env = { SLACK_URL_PERF: "https://hooks.test/perf", DD_API_KEY: "secret" };
+  const recent = { ...after, endedAt: new Date().toISOString() };
+  expect(await (await sendTo(["", "slack"], config, env))([recent], [recent])).toEqual([]);
+  expect(calls.map(({ url }) => url)).toEqual(["https://hooks.test/perf", "https://api.datadoghq.eu/api/v2/series"]);
+  await expect(sendTo([""], undefined, env)).rejects.toThrow("Name a destination");
+  await expect(sendTo(["slack"], config, {})).rejects.toThrow("Set SLACK_URL_PERF");
+  expect(() => checkSend({ slack: { webhook: "https://hooks.test/perf" } })).toThrow(/^Expected send\.slack\.webhook to be the name of an environment variable, not the URL$/);
+  expect(() => checkSend({ mail: {} } as never)).toThrow("Unknown send.mail");
+  expect(() => checkSend({ datadog: { site: "https://x" } })).toThrow("send.datadog.site");
 });

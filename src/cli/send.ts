@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import type { Config } from "../config";
 import { headline, integer, markdown, ms, percent } from "./markdown";
 import { endpointsOf, previousRun, type RunRecord } from "./record";
 
@@ -8,7 +9,30 @@ type Name = typeof DESTINATIONS[number];
 /** Such as "slack", or "github:123" for a pull request. */
 export type Destination = Name | `github:${number}`;
 
-export function parseDestination(value: string): Destination {
+/** Every destination in the config. */
+export const CONFIGURED = "";
+export type Choice = Destination | typeof CONFIGURED;
+
+const SITE = /^[\w-]+(\.[\w-]+)+$/;
+
+export function checkSend(send: Config["send"]) {
+  if (send === undefined) return;
+  const wrong = Object.keys(send).find((name) => !DESTINATIONS.some((known) => known === name));
+  if (wrong !== undefined) throw new Error(`Unknown send.${wrong}. Expected ${DESTINATIONS.join(", ")}`);
+  const { slack: { webhook } = {}, datadog: { site } = {} } = send;
+  // The message leaves the value out: it may be the URL itself, which works like a password.
+  if (webhook !== undefined && !(typeof webhook === "string" && /^[A-Za-z_]\w*$/.test(webhook))) {
+    throw new Error("Expected send.slack.webhook to be the name of an environment variable, not the URL");
+  }
+  if (site !== undefined && !(typeof site === "string" && SITE.test(site))) throw new Error("Expected send.datadog.site to be a host such as datadoghq.eu");
+}
+
+/** `--send` takes a destination or nothing, which the parser of Node.js does not support. */
+export const nameSend = (args: string[]) => args.map((arg, i) =>
+  arg === "--send" && !/^(slack|github|datadog)(:|$)/.test(args[i + 1] ?? "") ? "--send=" : arg);
+
+export function parseDestination(value: string): Choice {
+  if (value === CONFIGURED) return value;
   const known = DESTINATIONS.find((name) => name === value);
   if (known) return known;
   const [, number] = /^github:([1-9]\d*)$/.exec(value) ?? [];
@@ -61,9 +85,9 @@ export function slackText(shown: RunRecord[], runs: RunRecord[]) {
   ].join("\n");
 }
 
-function slack(env: Env): Post {
-  const url = required(env, "SLACK_WEBHOOK_URL", "slack");
-  if (!URL.canParse(url) || !url.startsWith("https://")) throw new Error("SLACK_WEBHOOK_URL is not an https URL");
+function slack(env: Env, { webhook = "SLACK_WEBHOOK_URL" } = {}): Post {
+  const url = required(env, webhook, "slack");
+  if (!URL.canParse(url) || !url.startsWith("https://")) throw new Error(`${webhook} is not an https URL`);
   return async (shown, runs) => { await request(url, { body: { text: slackText(shown, runs) } }); };
 }
 
@@ -132,10 +156,9 @@ export function datadogSeries(run: RunRecord) {
   ];
 }
 
-function datadog(env: Env): Post {
+function datadog(env: Env, { site = env.DD_SITE || "datadoghq.com" } = {}): Post {
   const key = required(env, "DD_API_KEY", "datadog");
-  const site = env.DD_SITE || "datadoghq.com";
-  if (!/^[\w-]+(\.[\w-]+)+$/.test(site)) throw new Error("DD_SITE must be a host such as datadoghq.eu");
+  if (!SITE.test(site)) throw new Error("DD_SITE must be a host such as datadoghq.eu");
   return async (shown) => {
     // Datadog drops older points without an error.
     if (shown.some(({ endedAt }) => Date.now() - Date.parse(endedAt) > HOUR)) throw new Error("Datadog only takes results of the last hour");
@@ -144,9 +167,9 @@ function datadog(env: Env): Post {
   };
 }
 
-const connect = (destination: Destination, env: Env) => {
-  if (destination === "slack") return slack(env);
-  if (destination === "datadog") return datadog(env);
+const connect = (destination: Destination, env: Env, config: Config["send"]) => {
+  if (destination === "slack") return slack(env, config?.slack);
+  if (destination === "datadog") return datadog(env, config?.datadog);
   return github(env, destination.split(":")[1]);
 };
 
@@ -154,8 +177,11 @@ const connect = (destination: Destination, env: Env) => {
 export type Send = (shown: RunRecord[], runs: RunRecord[]) => Promise<string[]>;
 
 /** Throws when a setting is missing, so that this shows before a test and not after it. */
-export async function sendTo(names: Destination[], env: Env = process.env): Promise<Send> {
-  const posts = await Promise.all(names.map(async (name) => ({ name, post: await connect(name, env) })));
+export async function sendTo(choices: Choice[], config?: Config["send"], env: Env = process.env): Promise<Send> {
+  const configured = DESTINATIONS.filter((name) => config?.[name]);
+  if (choices.includes(CONFIGURED) && !configured.length) throw new Error("Name a destination, such as --send slack, or set send in your config");
+  const names = [...new Set(choices.flatMap((choice) => choice === CONFIGURED ? configured : [choice]))];
+  const posts = await Promise.all(names.map(async (name) => ({ name, post: await connect(name, env, config) })));
   return async (shown, runs) => (await Promise.all(posts.map(({ name, post }) =>
     post(shown, runs).then(() => [], (error) => [`Could not send the results to ${name}: ${error instanceof Error ? error.message : error}`])))).flat();
 }

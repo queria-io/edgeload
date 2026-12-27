@@ -38,6 +38,15 @@ export interface Config {
    * returns, which must be valid as JSON. Its requests are not measured and can go to any host.
    */
   setup?: (env: Record<string, string | undefined>) => Values | Promise<Values>;
+  /** Where `--send` sends the results. Without `--send`, nothing is sent. */
+  send?: {
+    /** `webhook` is the environment variable with the URL. Default: SLACK_WEBHOOK_URL. */
+    slack?: { webhook?: string };
+    /** The pull request of the workflow or of the current branch. */
+    github?: Record<string, never>;
+    /** Default for `site`: DD_SITE, or datadoghq.com. */
+    datadog?: { site?: string };
+  };
   /** The scenarios by name. `edgeload run` runs them in this order. */
   scenarios: Record<string, Scenario>;
 }

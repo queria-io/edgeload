@@ -2,7 +2,7 @@ import { parseArgs } from "node:util";
 import type { Overrides, Region } from "../protocol";
 import { HINTS, isAws, isHint } from "../worker/options";
 import type { Format } from "./report";
-import { parseDestination, type Destination } from "./send";
+import { nameSend, parseDestination, type Choice } from "./send";
 
 export const help = `Usage:
   edgeload https://edgeload.udus.dev/ [options]
@@ -29,7 +29,8 @@ Options:
   --config file        Config to use (default: the nearest edgeload.config.ts)
   --md, --csv, --json  Print only the results, as Markdown, CSV or JSON Lines, to pipe them to
                        another command. Everything else goes to standard error
-  --send slack         Send the results to slack, github or datadog; repeat for several
+  --send [slack]       Send the results to slack, github or datadog; repeat for several.
+                       Without a name, to every destination in send of your config
                        github comments on the pull request; github:123 sets its number
                        With edgeload report, sends the last test
   --version, --help
@@ -68,7 +69,7 @@ export function checkRegions(place: Place, regions: Region[] = []) {
   if (wrong) throw new Error(`${wrong} is a region of AWS. With --on cloudflare, use ${HINTS.join(", ")}`);
 }
 
-export interface RunFlags { overrides: Overrides; note?: string; labels: Record<string, string>; format?: Format; send: Destination[]; failFast: boolean; on?: Place; yes: boolean }
+export interface RunFlags { overrides: Overrides; note?: string; labels: Record<string, string>; format?: Format; send: Choice[]; failFast: boolean; on?: Place; yes: boolean }
 
 type Command = { command: "help" } | { command: "version" } | {
   command: "init"; path?: string; url?: string;
@@ -77,7 +78,7 @@ type Command = { command: "help" } | { command: "version" } | {
 } | {
   command: "delete"; on: Place; config?: string;
 } | {
-  command: "report"; url?: string; config?: string; format?: Format; last?: number; send: Destination[];
+  command: "report"; url?: string; config?: string; format?: Format; last?: number; send: Choice[];
 } | ({
   command: "run"; names: string[]; config?: string;
 } & RunFlags) | ({
@@ -111,7 +112,7 @@ const parseLabels = (labels: string[]) => Object.fromEntries(labels.map((label) 
 
 const FORMATS = ["md", "csv", "json"] as const;
 
-function parseReport(values: Record<string, unknown>, given: string[], send: Destination[], format?: Format): Command {
+function parseReport(values: Record<string, unknown>, given: string[], send: Choice[], format?: Format): Command {
   const { config, last } = values;
   const other = Object.keys(values).find((flag) => !["config", "last", "send", ...FORMATS].includes(flag));
   if (other) throw new Error(`--${other} is not available with edgeload report`);
@@ -124,7 +125,7 @@ function parseReport(values: Record<string, unknown>, given: string[], send: Des
 
 export function parseCommand(args: string[]): Command {
   const { values, positionals: [command, path, ...extra] } = parseArgs({
-    args, allowPositionals: true,
+    args: nameSend(args), allowPositionals: true,
     options: {
       help: { type: "boolean", short: "h" },
       version: { type: "boolean", short: "v" },

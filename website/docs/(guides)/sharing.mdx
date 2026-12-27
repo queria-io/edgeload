@@ -19,9 +19,31 @@ npx edgeload report --send slack   # the last test, without running it again
 
 The keys are not saved. If a key is missing, the test does not start. If the results can't be sent, `run` prints a warning and keeps the [exit code](/ci#exit-codes) of the test.
 
+## Destinations in the config
+
+With `send` in the config, `--send` without a name sends to every destination in it:
+
+```ts title="edgeload.config.ts"
+export default defineConfig({
+  name: "search-api",
+  scenarios: { /* ... */ },
+  send: {
+    slack: { webhook: "SLACK_URL_PERF" },
+    github: {},
+    datadog: { site: "ap1.datadoghq.com" },
+  },
+});
+```
+
+```bash
+npx edgeload run --send
+```
+
+`webhook` is the name of the environment variable with the URL, not the URL itself. Without `--send`, nothing is sent.
+
 ## Slack
 
-Create an [incoming webhook](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/) and set `SLACK_WEBHOOK_URL` to its URL. You choose the channel when you create the webhook. To send to several channels, create one for each.
+Create an [incoming webhook](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/) and set `SLACK_WEBHOOK_URL` to its URL. You choose the channel when you create the webhook. For another channel, create another webhook and set the name of its environment variable in the [config](#destinations-in-the-config).
 
 ```text
 Load test of search-api (add an index)

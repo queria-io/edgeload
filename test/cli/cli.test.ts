@@ -78,8 +78,10 @@ describe("run flags", () => {
     expect(parseCommand(["report", "https://api.example.com/x", "--last", "2", "--csv"])).toEqual({ command: "report", format: "csv", url: "https://api.example.com/x", last: 2, send: [] });
     expect(parseCommand(["report", "--send", "slack"])).toEqual({ command: "report", last: 1, send: ["slack"] });
     expect(parseCommand(["run", "--send", "slack", "--send", "github:12"])).toMatchObject({ send: ["slack", "github:12"] });
+    expect(parseCommand(["run", "--send", "list"])).toMatchObject({ names: ["list"], send: [""] });
+    expect(parseCommand(["report", "--send"])).toMatchObject({ send: [""], last: 1 });
     expect(() => parseCommand(["run", "--send", "slack:12"])).toThrow("Unknown --send slack:12");
-    expect(() => parseCommand(["run", "--send", "mail"])).toThrow("Unknown --send mail");
+    expect(() => parseCommand(["run", "--send=mail"])).toThrow("Unknown --send mail");
     expect(() => parseCommand(["report", "--rate", "1"])).toThrow("--rate is not available");
     expect(() => parseCommand(["report", "--last", "0"])).toThrow("positive integer");
     expect(() => parseCommand(["run", "--last", "1"])).toThrow("only available with edgeload report");
