@@ -10,11 +10,6 @@ const run = (scenario: string, p95: number, more = {}) => JSON.stringify({
 });
 const input = [run("items", 480), run("items", 212.4), run("search", 803, { result: "failed", errorRate: 0.29 })].join("\n");
 
-it.each(pages)("runs the Slack example of the docs", (page) => {
-  const { text } = JSON.parse(execFileSync("jq", ["-s", example(page, /jq -s '(.+)'/)], { input, encoding: "utf8" }));
-  expect(text).toBe("ok items: p95 480 ms, errors 0%\nok items: p95 212 ms, errors 0%\nfailed search: p95 803 ms, errors 29%");
-});
-
 it.each(pages)("runs the HTML example of the docs", (page) => {
   const script = example(page, /```js title="report.mjs"\n(.+?)\n```/s);
   const html = execFileSync(process.execPath, ["--input-type=module", "-e", script], { input, encoding: "utf8" });

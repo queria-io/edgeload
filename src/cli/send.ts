@@ -1,0 +1,161 @@
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { headline, integer, markdown, ms, percent } from "./markdown";
+import { endpointsOf, previousRun, type RunRecord } from "./record";
+
+export const DESTINATIONS = ["slack", "github", "datadog"] as const;
+type Name = typeof DESTINATIONS[number];
+/** Such as "slack", or "github:123" for a pull request. */
+export type Destination = Name | `github:${number}`;
+
+export function parseDestination(value: string): Destination {
+  const known = DESTINATIONS.find((name) => name === value);
+  if (known) return known;
+  const [, number] = /^github:([1-9]\d*)$/.exec(value) ?? [];
+  if (number) return `github:${Number(number)}`;
+  throw new Error(`Unknown --send ${value}. Expected ${DESTINATIONS.join(", ")} or github:<pull request>`);
+}
+
+/** Sends the runs `shown`. `runs` are all runs of the test, to compare with earlier ones. */
+type Post = (shown: RunRecord[], runs: RunRecord[]) => Promise<void>;
+
+type Env = Record<string, string | undefined>;
+
+function required(env: Env, name: string, destination: Name) {
+  const value = env[name];
+  if (!value) throw new Error(`Set ${name} in your environment for --send ${destination}`);
+  return value;
+}
+
+/** Errors never have the URL or the headers, which may hold a key. */
+async function request(url: string, { method = "POST", headers = {}, body }: { method?: string; headers?: Record<string, string>; body?: unknown }) {
+  const response = await fetch(url, {
+    method, redirect: "error", signal: AbortSignal.timeout(10_000),
+    headers: { "Content-Type": "application/json", "User-Agent": "edgeload", ...headers },
+    ...(body !== undefined && { body: JSON.stringify(body) }),
+  }).catch((error) => {
+    throw new Error(error instanceof Error && error.name === "TimeoutError" ? "no response within 10 seconds" : "the connection failed");
+  });
+  const text = await response.text();
+  if (!response.ok) throw new Error(`HTTP ${response.status} ${text.replace(/\s+/g, " ").slice(0, 200)}`.trim());
+  return text;
+}
+
+const mrkdwn = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\s+/g, " ");
+
+const SLOWEST = 5;
+
+export function slackText(shown: RunRecord[], runs: RunRecord[]) {
+  const [first] = shown;
+  return [
+    `*Load test of ${mrkdwn(first?.name ?? "")}*${first?.note ? ` (${mrkdwn(first.note)})` : ""}`,
+    ...shown.flatMap((run) => {
+      const endpoints = [...endpointsOf(run)].sort((a, b) => (b.latencyMs?.p95 ?? 0) - (a.latencyMs?.p95 ?? 0));
+      return [
+        `${run.result === "ok" ? ":white_check_mark:" : ":x:"} *${mrkdwn(run.scenario)}*: ${mrkdwn(headline(run, previousRun(run, runs)))}`,
+        `      ${run.load}, ${integer(run.requests)} requests, p95 ${ms(run.latencyMs?.p95)} ms, errors ${percent(run.errorRate)}`,
+        ...endpoints.slice(0, SLOWEST).map((one) => `      ${mrkdwn(one.name)}: p95 ${ms(one.latencyMs?.p95)} ms`),
+        ...(endpoints.length > SLOWEST ? [`      and ${endpoints.length - SLOWEST} faster endpoints`] : []),
+      ];
+    }),
+  ].join("\n");
+}
+
+function slack(env: Env): Post {
+  const url = required(env, "SLACK_WEBHOOK_URL", "slack");
+  if (!URL.canParse(url) || !url.startsWith("https://")) throw new Error("SLACK_WEBHOOK_URL is not an https URL");
+  return async (shown, runs) => { await request(url, { body: { text: slackText(shown, runs) } }); };
+}
+
+/** GitHub takes 65,536 characters. */
+const COMMENT_LIMIT = 65_000;
+
+function shorten(text: string) {
+  if (text.length <= COMMENT_LIMIT) return text;
+  return `${text.slice(0, text.lastIndexOf("\n", COMMENT_LIMIT))}\n\nThe rest is left out because the report is too long for a comment.`;
+}
+
+/** The output of the GitHub CLI, or nothing when it is missing, signed out or finds nothing. */
+const gh = (args: string[]) => promisify(execFile)("gh", args, { timeout: 10_000 }).then(({ stdout }) => stdout.trim(), () => "");
+
+/** The pull request of the workflow, or of the current branch on this computer. */
+async function pullRequest(env: Env, given?: string) {
+  const number = given ?? /^refs\/pull\/(\d+)\//.exec(env.GITHUB_REF ?? "")?.[1];
+  if (env.GITHUB_REPOSITORY && number) return { repository: env.GITHUB_REPOSITORY, number };
+  if (env.GITHUB_ACTIONS) return;
+  const [, repository, found] = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)$/.exec(await gh(["pr", "view", ...(given ? [given] : []), "--json", "url", "--jq", ".url"])) ?? [];
+  return repository && found ? { repository, number: found } : undefined;
+}
+
+async function github(env: Env, given?: string): Promise<Post> {
+  const token = env.GITHUB_TOKEN || (env.GITHUB_ACTIONS ? "" : await gh(["auth", "token"]));
+  if (!token) throw new Error("Set GITHUB_TOKEN in your environment for --send github, or sign in with gh auth login");
+  const pull = await pullRequest(env, given);
+  // The same command can then also run for a branch without a pull request.
+  if (!pull) return async () => { throw new Error("there is no pull request for this run. Set its number with --send github:123"); };
+  const issues = `${env.GITHUB_API_URL || "https://api.github.com"}/repos/${pull.repository}/issues`;
+  const comments = `${issues}/${pull.number}/comments`;
+  const headers = { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json" };
+
+  /** The comment of an earlier run of the same test. */
+  async function earlier(marker: string, page = 1): Promise<number | undefined> {
+    const found: { id: number; body?: string }[] = JSON.parse(await request(`${comments}?per_page=100&page=${page}`, { method: "GET", headers }));
+    return found.find(({ body }) => body?.startsWith(marker))?.id ?? (found.length === 100 ? earlier(marker, page + 1) : undefined);
+  }
+
+  return async (shown, runs) => {
+    const marker = `<!-- edgeload ${encodeURIComponent(shown[0]?.name ?? "")} -->`;
+    const body = shorten(`${marker}\n${markdown(shown, runs)}`);
+    const id = await earlier(marker);
+    await (id === undefined ? request(comments, { headers, body: { body } }) : request(`${issues}/comments/${id}`, { method: "PATCH", headers, body: { body } }));
+  };
+}
+
+const COUNT = 1;
+const GAUGE = 3;
+const HOUR = 60 * 60 * 1000;
+
+export function datadogSeries(run: RunRecord) {
+  const labels = Object.entries(run.labels).map(([key, value]) => `${key}:${value}`);
+  const tags = [`test:${run.name}`, `scenario:${run.scenario}`, `result:${run.result}`, ...labels];
+  const metric = (name: string, type: number, value: number, more: string[] = []) =>
+    ({ metric: `edgeload.${name}`, type, points: [{ timestamp: Math.floor(Date.parse(run.endedAt) / 1000), value }], tags: [...tags, ...more] });
+  const times = (prefix: string, latency: RunRecord["latencyMs"], more?: string[]) =>
+    Object.entries(latency ?? {}).map(([key, value]) => metric(`${prefix}.${key}`, GAUGE, value, more));
+  return [
+    ...times("response_time", run.latencyMs),
+    metric("requests", COUNT, run.requests),
+    metric("requests_per_second", GAUGE, run.achievedRps),
+    metric("error_rate", GAUGE, run.errorRate),
+    ...Object.entries(run.errors).map(([kind, count]) => metric("errors", COUNT, count, [`kind:${kind}`])),
+    ...endpointsOf(run).flatMap(({ name, latencyMs }) => times("endpoint.response_time", latencyMs, [`endpoint:${name}`])),
+  ];
+}
+
+function datadog(env: Env): Post {
+  const key = required(env, "DD_API_KEY", "datadog");
+  const site = env.DD_SITE || "datadoghq.com";
+  if (!/^[\w-]+(\.[\w-]+)+$/.test(site)) throw new Error("DD_SITE must be a host such as datadoghq.eu");
+  return async (shown) => {
+    // Datadog drops older points without an error.
+    if (shown.some(({ endedAt }) => Date.now() - Date.parse(endedAt) > HOUR)) throw new Error("Datadog only takes results of the last hour");
+    // One request for each run stays below the size limit.
+    for (const run of shown) await request(`https://api.${site}/api/v2/series`, { headers: { "DD-API-KEY": key }, body: { series: datadogSeries(run) } });
+  };
+}
+
+const connect = (destination: Destination, env: Env) => {
+  if (destination === "slack") return slack(env);
+  if (destination === "datadog") return datadog(env);
+  return github(env, destination.split(":")[1]);
+};
+
+/** Sends the runs to each destination and returns what failed. */
+export type Send = (shown: RunRecord[], runs: RunRecord[]) => Promise<string[]>;
+
+/** Throws when a setting is missing, so that this shows before a test and not after it. */
+export async function sendTo(names: Destination[], env: Env = process.env): Promise<Send> {
+  const posts = await Promise.all(names.map(async (name) => ({ name, post: await connect(name, env) })));
+  return async (shown, runs) => (await Promise.all(posts.map(({ name, post }) =>
+    post(shown, runs).then(() => [], (error) => [`Could not send the results to ${name}: ${error instanceof Error ? error.message : error}`])))).flat();
+}

@@ -8,6 +8,7 @@ import { failure } from "../outcome";
 import type { Project } from "./project";
 import { toRecord, type RunRecord } from "./record";
 import { appendRun, format, readRuns, writeReport, type Format } from "./report";
+import type { Send } from "./send";
 import { color, comparison, painter, results, screen, type Ended } from "./screen";
 
 export function formatSummary(status: RunStatus, title: string) {
@@ -82,10 +83,12 @@ export interface Output {
   format?: Format;
   /** Skips the other scenarios after a failure. */
   failFast?: boolean;
+  /** A result that could not be sent does not change the exit code. */
+  send?: Send;
 }
 
 /** Runs the scenarios one after another. A failed one does not keep the others from running, unless `failFast` is set; Ctrl+C does. */
-export async function runAll(send: Sender, { dir, name, setup }: Pick<Project, "dir" | "name" | "setup">, planned: Planned[], { format: type, failFast }: Output = {}) {
+export async function runAll(send: Sender, { dir, name, setup }: Pick<Project, "dir" | "name" | "setup">, planned: Planned[], { format: type, failFast, send: share }: Output = {}) {
   const several = planned.length > 1;
   // Standard output is left to the results.
   const print = type ? console.error : console.log;
@@ -127,6 +130,7 @@ export async function runAll(send: Sender, { dir, name, setup }: Pick<Project, "
   if (type === "md" || type === "csv") console.log(format(type, records, saved ?? records));
   const path = saved && await writeReport(dir, name, saved).catch(unsaved);
   if (path) print(`\nReport: ${shown(path)} (data: runs.jsonl)`);
+  for (const failed of await share?.(records, saved ?? records) ?? []) console.error(failed);
   return code;
 }
 

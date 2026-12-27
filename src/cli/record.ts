@@ -36,6 +36,11 @@ export function toRecord(about: About, { status, series }: Finished): RunRecord 
   };
 }
 
+/** The endpoints to compare. Runs of earlier versions have none. */
+export function endpointsOf({ endpoints = [] }: Partial<RunRecord>) {
+  return endpoints.length > 1 ? endpoints : [];
+}
+
 const settings = ({ scenario, load, regions }: RunRecord) => JSON.stringify([scenario, load, regions.map(({ region }) => region)]);
 
 /** The latest run before this one with the same scenario, load and regions. `runs` are oldest first. */

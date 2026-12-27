@@ -12,6 +12,7 @@ import { local } from "./local";
 import { lastBatches } from "./record";
 import { format, readRuns } from "./report";
 import { runAll } from "./run";
+import { sendTo } from "./send";
 import { validate } from "../worker/options";
 
 async function main(args: string[]) {
@@ -31,7 +32,12 @@ async function main(args: string[]) {
     const { dir, name } = options.url ? await urlProject(options.url) : await openProject(options.config);
     const runs = await readRuns(dir, name);
     if (!runs.length) throw new Error(`${name} has no runs yet`);
-    return console.log(format(options.format, options.last ? lastBatches(runs, options.last) : runs, runs));
+    const shown = options.last ? lastBatches(runs, options.last) : runs;
+    const { send } = options;
+    if (options.format || !send.length) console.log(format(options.format ?? "md", shown, runs));
+    const failed = await (await sendTo(send))(shown, runs);
+    if (failed.length) throw new Error(failed.join("\n"));
+    return;
   }
   const project = await openProject(options.config);
   if (options.command === "deploy") {
@@ -56,21 +62,22 @@ async function main(args: string[]) {
 const regionsOf = ({ config }: Project, names: string[]) =>
   [...new Set(names.flatMap((name) => { const scenario = config.scenarios[name]; return scenario ? validate(scenario).regions : []; }))];
 
-async function start(project: Project, { overrides, note, labels, format, failFast, on, yes }: RunFlags, runs: { scenario: string; title: string }[]) {
+async function start(project: Project, { overrides, note, labels, format, failFast, send, on, yes }: RunFlags, runs: { scenario: string; title: string }[]) {
   const { dir, config, settings } = project;
   const example = settings.hosts.find(isExample);
   if (example) throw new Error(`${example} is only an example in the documentation. Use the URL of your website or API, or https://edgeload-target.udus.workers.dev/ to try edgeload`);
+  const output = { format, failFast, send: await sendTo(send) };
   const planned = runs.map((run) => ({ ...run, overrides, note, labels }));
-  if (!on) return runAll(local({ config, hosts: settings.hosts, secrets: readSecrets(settings) }), project, planned, { format, failFast });
+  if (!on) return runAll(local({ config, hosts: settings.hosts, secrets: readSecrets(settings) }), project, planned, output);
   const regions = overrides.regions ?? regionsOf(project, runs.map(({ scenario }) => scenario));
   checkRegions(on, regions);
   if (on === "lambda") {
     const api = aws(awsCredentials());
     await deployLambda(api, project, awsRegions(regions), yes);
-    return runAll(lambda(api, project), project, planned, { format, failFast });
+    return runAll(lambda(api, project), project, planned, output);
   }
   if (!await isDeployed(project)) await deploy(project, yes);
-  return runAll(cloud(dir), project, planned, { format, failFast });
+  return runAll(cloud(dir), project, planned, output);
 }
 
 // The command that reads the output may end first, such as head.

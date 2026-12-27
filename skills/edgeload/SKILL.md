@@ -70,7 +70,7 @@ npx edgeload report --last 2  # the report of the last 2 tests, without sending 
 
 - Exit code: `0` passed, `1` a run failed its `pass` criteria, ended early, or had no successful request, `2` the command itself failed.
 - Read `npx edgeload report --last 1`: the numbers, the difference from the run before with the same settings, each region and endpoint, and the course of the test. `--csv` and `--json` print the data.
-- The files are `report.md` and `runs.jsonl` in `results/<name>/` next to the config. For a URL, use `npx edgeload report <url>`. Nothing is uploaded.
+- The files are `report.md` and `runs.jsonl` in `results/<name>/` next to the config. For a URL, use `npx edgeload report <url>`. Nothing is uploaded, unless you add `--send slack`, `--send github` (a comment on the pull request) or `--send datadog`. Others see what is sent, so add it only when the user asks.
 
 Check these before you draw a conclusion:
 
