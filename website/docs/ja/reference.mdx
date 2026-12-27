@@ -1,0 +1,78 @@
+---
+title: リファレンス
+description: コマンド、フラグ、設定の一覧
+---
+
+## コマンド
+
+| コマンド | 動作 |
+| --- | --- |
+| `edgeload <url>` | 1 つの URL を試験する |
+| `edgeload init [dir] [url]` | `edgeload.config.ts` を作成する |
+| `edgeload run [name ...]` | 指定したシナリオ、またはすべてのシナリオを実行する |
+| `edgeload deploy` | 試験を実行せずに Worker をデプロイする |
+| `edgeload delete` | Worker と結果のページを削除する |
+
+`eload` は `edgeload` の短い名前です。
+
+## フラグ
+
+| フラグ | 説明 |
+| --- | --- |
+| `-q`, `--rate` | 毎秒始める回数。URL だけの場合の既定値は 10 |
+| `-z`, `--duration` | 長さ。`30s`・`2m`・`1h` の形で書く。URL だけの場合の既定値は `10s` |
+| `-H "Name: value"` | 送るヘッダー。URL だけの場合に使える。複数回指定できる |
+| `--region` | 送信元の地域。複数回指定できる |
+| `--rate-per-runner` | 1 つの Runner が毎秒始める回数の上限 |
+| `--note` | 結果に表示するメモ |
+| `--config` | 使う設定ファイル。既定値は、今のディレクトリから上にたどって最初に見つかる `edgeload.config.ts` |
+| `--json` | 試験ごとの結果を 1 行の JSON で出力する |
+
+`edgeload run` では、フラグはすべてのシナリオに適用されます。`--rate` と `--duration` を両方指定すると、`stages` の代わりに使われます。
+
+## 設定
+
+| 項目 | 説明 |
+| --- | --- |
+| `scenarios` | 必須。名前を付けたシナリオ。書いた順に実行する |
+| `name` | Worker の名前。既定値は `edgeload` |
+| `hosts` | `run` がリクエストを送れるホスト。`url` のホストは自動で追加される |
+| `accountId` | デプロイ先の Cloudflare アカウント。既定値は `CLOUDFLARE_ACCOUNT_ID`、なければホストのドメインがあるアカウント |
+| `secrets` | `run` と `headers` に渡す環境変数の名前 |
+| `setup` | シナリオごとに、試験の前に自分の PC で実行する関数 |
+
+## シナリオ
+
+| 項目 | 既定値 | 説明 |
+| --- | --- | --- |
+| `url` | | この URL に GET リクエストを 1 件送る。`run` とどちらかを書く |
+| `headers` | | `url` に送るヘッダー。オブジェクト、または値を受け取る関数 |
+| `run` | | 手順を書いた関数 `(http, values)`。`url` とどちらかを書く |
+| `rate` | | 毎秒始める回数。全地域の合計 |
+| `duration` | | 長さ。`30s`・`2m`・`1h` の形で書く |
+| `stages` | | `{ rate, duration }` の一覧。上の 2 つの代わりに書く |
+| `pass` | | `p50`・`p90`・`p95`・`p99`・`max`（`"500ms"` の形）と `errorRate`（0〜1）の上限 |
+| `abortOnErrorRate` | | 失敗したリクエストの割合がこの値（0〜1）を超えたら止める |
+| `regions` | `wnam`, `weur`, `apac` | 送信元の[地域](/ja/how-it-works#地域) |
+| `timeout` | `30s` | 応答を待つ時間の上限 |
+| `ratePerRunner` | `50` | 1 つの Runner が毎秒始める回数の上限。最大 50 |
+
+## http クライアント
+
+| メソッド | 説明 |
+| --- | --- |
+| `http.get(url, init?)` | GET リクエストを送る |
+| `http.post(url, body?, init?)` | POST リクエストを送る |
+| `http.request(method, url, init?)` | 指定したメソッドでリクエストを送る |
+
+`init` は `fetch` と同じです。どのメソッドも `Response` を返します。
+
+## エラーの種類
+
+| 種類 | 原因 |
+| --- | --- |
+| `status_4xx`, `status_5xx` | 送信先がこのステータスを返した |
+| `timeout` | `timeout` までに応答がなかった |
+| `network` | 接続に失敗した |
+| `host_not_allowed` | ホストが `hosts` にない |
+| `script_error` | `run` でエラーが発生した |

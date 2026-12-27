@@ -1,0 +1,57 @@
+---
+title: 合格条件を決めて CI で実行する
+description: 応答が遅いときや失敗が多いときに、CI を失敗させる
+---
+
+## 合格条件を決める
+
+シナリオに `pass` を追加します。
+
+```ts
+items: {
+  url: "https://api.example.com/items",
+  rate: 50,
+  duration: "1m",
+  pass: { p95: "500ms", errorRate: 0.01 },
+},
+```
+
+この例では、p95 が 500 ミリ秒を超えるか、失敗したリクエストが 1% を超えると不合格になります。`p50`・`p90`・`p95`・`p99`・`max`・`errorRate` を指定できます。判定は試験の最後に、全体の結果で行います。
+
+失敗が多いときに途中で止めるには、`abortOnErrorRate` を指定します。リクエストが 100 件終わったあとから判定します。
+
+## 終了コード
+
+| 終了コード | 意味 |
+| --- | --- |
+| `0` | すべての試験が合格した |
+| `1` | 合格条件を満たさない、途中で止まった、成功したリクエストがない、または 1 件も送れなかった地域がある |
+| `2` | 設定の誤りなどで、コマンドが失敗した |
+
+## GitHub Actions で実行する
+
+[Cloudflare の API トークン](https://developers.cloudflare.com/fundamentals/api/get-started/create-token/)を作成します。必要な権限は、アカウントの Workers の編集と、送信先のゾーンの読み取りです。トークンとアカウント ID を、リポジトリのシークレットに保存します。
+
+```yaml title=".github/workflows/load-test.yml"
+name: Load test
+on: workflow_dispatch
+
+concurrency: load-test
+
+jobs:
+  load-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: npx edgeload run --note "$GITHUB_SHA"
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+```
+
+`concurrency` は、2 つのワークフローが同時に動いて、互いの Worker を置き換えるのを防ぎます。PC からも試験する場合は、同じ理由で、CI で使う設定の `name` を別の名前にしてください。
+
+CI の試験は毎回同じ Worker を使うので、結果のページで前回と比較できます。

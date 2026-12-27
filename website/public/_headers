@@ -1,0 +1,8 @@
+/*.md
+  Content-Type: text/markdown; charset=utf-8
+  X-Robots-Tag: noindex
+/*.mdx
+  Content-Type: text/mdx; charset=utf-8
+  X-Robots-Tag: noindex
+/*.txt
+  Content-Type: text/plain; charset=utf-8
