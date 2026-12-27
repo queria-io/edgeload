@@ -1,7 +1,13 @@
 import { isIP } from "node:net";
 
 export interface GuardContext { verifyToken: string; accountId?: string; apiToken?: string }
-export interface GuardResult { allowed: string[]; rejected: { host: string; reason: string }[] }
+export interface GuardResult {
+  allowed: string[];
+  rejected: { host: string; reason: string }[];
+  /** The Cloudflare accounts that have the zones of the hosts. */
+  accounts: string[];
+}
+interface Zone { name: string; accountId?: string }
 
 const CF_ZONES_URL = "https://api.cloudflare.com/client/v4/zones";
 const DOH_URL = "https://cloudflare-dns.com/dns-query";
@@ -48,8 +54,8 @@ const rejectionReason = (host: string, token: string) =>
   `serve "${token}" at https://${host}/.well-known/edgeload-${encodeURIComponent(token)}.txt, ` +
   `or add TXT record _edgeload.${host} = "edgeload-verify=${token}"`;
 
-async function listAccountZones(accountId: string | undefined, apiToken: string, fetchFn: typeof fetch): Promise<string[]> {
-  const zones: string[] = [];
+async function listAccountZones(accountId: string | undefined, apiToken: string, fetchFn: typeof fetch): Promise<Zone[]> {
+  const zones: Zone[] = [];
   const account = accountId ? `account.id=${encodeURIComponent(accountId)}&` : "";
   for (let page = 1; page <= 100; page++) {
     const url = `${CF_ZONES_URL}?${account}page=${page}&per_page=50`;
@@ -59,10 +65,10 @@ async function listAccountZones(accountId: string | undefined, apiToken: string,
         headers: { Authorization: `Bearer ${apiToken}`, Accept: "application/json" },
       });
       if (!res.ok) break;
-      const body = (await res.json()) as { success?: boolean; result?: { name?: string; status?: string }[]; result_info?: { total_pages?: number } };
+      const body = (await res.json()) as { success?: boolean; result?: { name?: string; status?: string; account?: { id?: string } }[]; result_info?: { total_pages?: number } };
       if (!body.success || !Array.isArray(body.result)) break;
       for (const z of body.result) {
-        if (typeof z?.name === "string" && (z.status === undefined || z.status === "active")) zones.push(normalizeHost(z.name));
+        if (typeof z?.name === "string" && (z.status === undefined || z.status === "active")) zones.push({ name: normalizeHost(z.name), accountId: z.account?.id });
       }
       if (!body.result.length || typeof body.result_info?.total_pages !== "number" || page >= body.result_info.total_pages) break;
     } catch { break; }
@@ -97,22 +103,25 @@ export const verifyTargets: (hosts: string[], ctx: GuardContext, fetchFn?: typeo
   async (hosts, ctx, fetchFn = globalThis.fetch) => {
     const allowed: string[] = [];
     const rejected: { host: string; reason: string }[] = [];
+    const accounts: string[] = [];
     const valid: string[] = [];
     for (const raw of hosts) {
       const v = validateHost(raw);
       if (v.ok) valid.push(v.host);
       else rejected.push({ host: raw, reason: v.reason });
     }
-    if (!valid.length) return { allowed, rejected };
+    if (!valid.length) return { allowed, rejected, accounts };
 
     const token = ctx.verifyToken.trim();
     const zones = ctx.apiToken ? await listAccountZones(ctx.accountId, ctx.apiToken, fetchFn) : [];
     for (const host of valid) {
-      if (matchesZone(host, zones) || (token && (await checkWellKnown(host, token, fetchFn) || await checkDnsTxt(host, token, fetchFn)))) {
+      const zone = zones.find(({ name }) => matchesZone(host, [name]));
+      if (zone?.accountId) accounts.push(zone.accountId);
+      if (zone || (token && (await checkWellKnown(host, token, fetchFn) || await checkDnsTxt(host, token, fetchFn)))) {
         allowed.push(host);
       } else {
         rejected.push({ host, reason: rejectionReason(host, token) });
       }
     }
-    return { allowed, rejected };
+    return { allowed, rejected, accounts };
   };

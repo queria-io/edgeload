@@ -1,11 +1,10 @@
 import { runInDurableObject, SELF } from "cloudflare:test";
 import { env } from "cloudflare:workers";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import type { Overrides, RunStatus } from "../../src/protocol";
 import worker from "../../src/worker/index";
 import type { Env } from "../../src/worker/coordinator";
-import type { Runner } from "../../src/worker/runner";
-import { iterationsBefore } from "../../src/worker/runner";
+import { iterationsBefore, Runner } from "../../src/worker/runner";
 
 declare global {
   namespace Cloudflare {
@@ -18,7 +17,7 @@ const headers = { Authorization: "Bearer local-test-token" };
 
 async function start(overrides?: Overrides, mode = "ok") {
   await env.TARGET.fetch("https://target.test/mode", { method: "POST", body: mode });
-  const response = await SELF.fetch("https://worker.test/runs", {
+  const response = await SELF.fetch("https://worker.test/deploys/this-deploy/runs", {
     method: "POST", headers, body: JSON.stringify({ scenario: "main", overrides }),
   });
   expect(response.status).toBe(201);
@@ -41,7 +40,7 @@ async function finished(id: string, state: RunStatus["state"]) {
 }
 
 it("requires the configured bearer token", async () => {
-  const url = "https://worker.test/runs";
+  const url = "https://worker.test/deploys/this-deploy/runs";
   expect((await SELF.fetch(url, { method: "POST" })).status).toBe(401);
   expect((await SELF.fetch(url, { headers: { Authorization: "Bearer wrong" } })).status).toBe(401);
   expect((await worker.fetch(new Request(url, { headers }), { ...env, EDGELOAD_TOKEN: "" })).status).toBe(401);
@@ -54,7 +53,7 @@ it("says which deploy it is, only with the token", async () => {
 
 it("rejects invalid overrides before creating a run", async () => {
   for (const overrides of [{ rate: 0 }, { duration: "soon" }, { regions: ["unknown"] }, { abortOnErrorRate: 2 }, { ratePerRunner: 0 }, { ratePerRunner: 51 }]) {
-    const response = await SELF.fetch("https://worker.test/runs", {
+    const response = await SELF.fetch("https://worker.test/deploys/this-deploy/runs", {
       method: "POST", headers, body: JSON.stringify({ scenario: "main", overrides }),
     });
     expect(response.status).toBe(400);
@@ -124,6 +123,20 @@ it("passes only the listed secrets to the scenario", async () => {
   expect(done.total.errors).toEqual({});
 }, 8_000);
 
+it("starts nothing before the coordinator and every runner have the version of the Worker", async () => {
+  const elsewhere = await SELF.fetch("https://worker.test/deploys/next-deploy/runs", { method: "POST", headers, body: JSON.stringify({ scenario: "main" }) });
+  expect(elsewhere.status).toBe(404);
+  const options = { rate: 20, duration: "1s", regions: ["wnam" as const] };
+  const id = crypto.randomUUID();
+  const coordinator = env.COORDINATOR.getByName(id);
+  expect(await coordinator.prepare(id, options, "next-deploy")).toBe(false);
+  const version = vi.spyOn(Runner.prototype, "version").mockReturnValue("previous-deploy");
+  const prepared = coordinator.prepare(id, options, "this-deploy");
+  expect(await Promise.race([prepared, scheduler.wait(800).then(() => "waiting")])).toBe("waiting");
+  version.mockRestore();
+  expect(await prepared).toBe(true);
+}, 8_000);
+
 it("stops all runners via DELETE", async () => {
   const run = await start({ duration: "20s" });
   const stopped = await status(run.id, "DELETE");
@@ -161,7 +174,7 @@ it("drops iterations that would exceed the in-flight limit", async () => {
 it("shares the result of a finished run by its link only", async () => {
   await env.TARGET.fetch("https://target.test/mode", { method: "POST", body: "ok" });
   const begin = async (note: string) => {
-    const response = await SELF.fetch("https://worker.test/runs", {
+    const response = await SELF.fetch("https://worker.test/deploys/this-deploy/runs", {
       method: "POST", headers, body: JSON.stringify({ scenario: "main", title: "<b>search</b>", note, overrides: { duration: "3s" } }),
     });
     return response.json<RunStatus>();
@@ -198,7 +211,7 @@ it("shares the result of a finished run by its link only", async () => {
 it("shows the scenarios of one command on one page, in order", async () => {
   await env.TARGET.fetch("https://target.test/mode", { method: "POST", body: "ok" });
   const sequence = crypto.randomUUID();
-  const begin = (body: object) => SELF.fetch("https://worker.test/runs", {
+  const begin = (body: object) => SELF.fetch("https://worker.test/deploys/this-deploy/runs", {
     method: "POST", headers, body: JSON.stringify({ sequence, overrides: { duration: "1s" }, ...body }),
   });
   expect((await begin({ scenario: "missing" })).status).toBe(400);
@@ -221,7 +234,7 @@ it("shows the scenarios of one command on one page, in order", async () => {
 
 it("sends a GET request to the url of a scenario", async () => {
   await env.TARGET.fetch("https://target.test/mode", { method: "POST", body: "ok" });
-  const response = await SELF.fetch("https://worker.test/runs", { method: "POST", headers, body: JSON.stringify({ scenario: "url" }) });
+  const response = await SELF.fetch("https://worker.test/deploys/this-deploy/runs", { method: "POST", headers, body: JSON.stringify({ scenario: "url" }) });
   const done = await finished((await response.json<RunStatus>()).id, "done");
   expect(done.options).toEqual({ rate: 20, duration: "1s", regions: ["wnam"] });
   expect(done.total.requests).toBeGreaterThan(0);
@@ -230,7 +243,7 @@ it("sends a GET request to the url of a scenario", async () => {
 
 it("passes what setup returned to the scenario and forgets it after the run", async () => {
   await env.TARGET.fetch("https://target.test/mode", { method: "POST", body: "key" });
-  const begin = (values?: unknown) => SELF.fetch("https://worker.test/runs", { method: "POST", headers, body: JSON.stringify({ scenario: "login", values }) });
+  const begin = (values?: unknown) => SELF.fetch("https://worker.test/deploys/this-deploy/runs", { method: "POST", headers, body: JSON.stringify({ scenario: "login", values }) });
   expect((await begin("token")).status).toBe(400);
   const { id } = await (await begin({ token: "secret-value" })).json<RunStatus>();
   const done = await finished(id, "done");
@@ -246,7 +259,7 @@ it("runs the stages one after another and checks what must pass", async () => {
   expect([5, 10, 11, 20, 30].map(before)).toEqual([5, 10, 15, 60, 60]);
 
   await env.TARGET.fetch("https://target.test/mode", { method: "POST", body: "slow" });
-  const begin = (overrides: object) => SELF.fetch("https://worker.test/runs", { method: "POST", headers, body: JSON.stringify({ scenario: "stages", overrides }) });
+  const begin = (overrides: object) => SELF.fetch("https://worker.test/deploys/this-deploy/runs", { method: "POST", headers, body: JSON.stringify({ scenario: "stages", overrides }) });
   expect((await begin({ rate: 5 })).status).toBe(400);
   const { id } = await (await begin({})).json<RunStatus>();
   const done = await finished(id, "done");
@@ -259,7 +272,7 @@ it("runs the stages one after another and checks what must pass", async () => {
 
 it("does not count the pauses of a scenario against the requests a runner can have in flight", async () => {
   await env.TARGET.fetch("https://target.test/mode", { method: "POST", body: "ok" });
-  const response = await SELF.fetch("https://worker.test/runs", { method: "POST", headers, body: JSON.stringify({ scenario: "pauses" }) });
+  const response = await SELF.fetch("https://worker.test/deploys/this-deploy/runs", { method: "POST", headers, body: JSON.stringify({ scenario: "pauses" }) });
   const done = await finished((await response.json<RunStatus>()).id, "done");
   expect(done.regions[0]?.runners).toBe(1);
   expect(done.total.droppedIterations).toBe(0);

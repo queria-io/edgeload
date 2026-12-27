@@ -1,77 +1,36 @@
-import { spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { once } from "node:events";
 import { mkdtemp, rename, rm, writeFile } from "node:fs/promises";
-import { createRequire } from "node:module";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { build, type BuildOptions } from "esbuild";
 import { version } from "../../package.json";
 import { BINDINGS, CONFIG_MODULE } from "../protocol";
+import { apiToken, cloudflare, findAccount, remove, upload } from "./cloudflare";
 import { validateHost, verifyTargets } from "./guard";
-import { BUNDLE, ROOT, ensureVerificationToken, readCredentials, readOptional, readSecrets, type Credentials, type Project, type Settings } from "./project";
+import { BUNDLE, ROOT, ensureVerificationToken, readCredentials, readSecrets, type Credentials, type Project } from "./project";
 
 /** Fixed, so that a release behaves the same whenever it is deployed. */
 const COMPATIBILITY_DATE = "2026-12-01";
 
-export function wranglerConfig({ name, accountId, secrets }: Settings, allowed: string[], deployed: string) {
-  const bindings = Object.values(BINDINGS);
-  return {
-    name, ...(accountId && { account_id: accountId }), main: "worker.js", compatibility_date: COMPATIBILITY_DATE,
-    durable_objects: { bindings: bindings.map(({ binding, className }) => ({ name: binding, class_name: className })) },
-    migrations: [...new Set(bindings.map(({ since }) => since))].map((tag) => ({
-      tag, new_sqlite_classes: bindings.filter(({ since }) => since === tag).map(({ className }) => className),
-    })),
-    vars: { ALLOWED_HOSTS: allowed.join(","), SCENARIO_SECRETS: secrets.join(","), DEPLOYED: deployed },
-    observability: { enabled: true },
-  };
-}
+const bindings = Object.values(BINDINGS);
 
-export const bundleOptions = (entry: string, config: string, outfile: string) => ({
-  ...BUNDLE, entryPoints: [entry], outfile, alias: { ...BUNDLE.alias, [CONFIG_MODULE]: config }, external: ["cloudflare:workers"],
+export const migrations = [...new Set(bindings.map(({ since }) => since))].map((tag) => ({
+  tag, new_sqlite_classes: bindings.filter(({ since }) => since === tag).map(({ className }) => className),
+}));
+
+export const workerMetadata = (vars: Record<string, string>, secrets: Record<string, string>) => ({
+  compatibility_date: COMPATIBILITY_DATE,
+  bindings: [
+    ...bindings.map(({ binding, className }) => ({ type: "durable_object_namespace", name: binding, class_name: className })),
+    ...Object.entries(vars).map(([name, text]) => ({ type: "plain_text", name, text })),
+    ...Object.entries(secrets).map(([name, text]) => ({ type: "secret_text", name, text })),
+  ],
+  observability: { enabled: true },
+});
+
+export const bundleOptions = (entry: string, config: string) => ({
+  ...BUNDLE, entryPoints: [entry], write: false, alias: { ...BUNDLE.alias, [CONFIG_MODULE]: config }, external: ["cloudflare:workers"],
 }) satisfies BuildOptions;
-
-export function captureDeployUrl(output: string, name: string) {
-  const urls = output.match(/https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.workers\.dev(?![\w.:-])/gi) ?? [];
-  return urls.find((url) => new URL(url).hostname.startsWith(`${name}.`));
-}
-
-/** Where the output of Wrangler goes. "ignore" and "pipe" also keep it from asking questions. */
-type Stdout = "inherit" | "stderr" | "pipe" | "ignore";
-
-function wranglerProcess(args: string[], cwd: string, stdout: Stdout, env?: NodeJS.ProcessEnv) {
-  const pkg = createRequire(import.meta.url).resolve("wrangler/package.json");
-  return spawn(process.execPath, [join(dirname(pkg), "bin/wrangler.js"), ...args], {
-    cwd, env: { ...process.env, ...env },
-    stdio: stdout === "pipe" || stdout === "ignore" ? ["ignore", stdout, "ignore"] : ["inherit", stdout === "stderr" ? 2 : "inherit", "inherit"],
-  });
-}
-
-/** The API token from the environment, or the one `wrangler login` saved. */
-async function apiToken(cwd: string) {
-  if (process.env.CLOUDFLARE_API_TOKEN) return process.env.CLOUDFLARE_API_TOKEN;
-  const child = wranglerProcess(["auth", "token", "--json"], cwd, "pipe");
-  const closed = once(child, "close");
-  let output = "";
-  child.stdout?.setEncoding("utf8").on("data", (chunk: string) => { output += chunk; });
-  const [code] = await closed;
-  return code === 0 ? parseAuthToken(output) : undefined;
-}
-
-/** Opens the browser to log in, if there is someone to do it. */
-async function login(cwd: string) {
-  if (!process.stdin.isTTY || !process.stderr.isTTY) return;
-  console.error("Log in to Cloudflare to send requests from your own account");
-  const [code] = await once(wranglerProcess(["login"], cwd, "stderr"), "close");
-  return code === 0 ? apiToken(cwd) : undefined;
-}
-
-export function parseAuthToken(output: string): string | undefined {
-  try {
-    const { token } = JSON.parse(output.slice(output.indexOf("{")));
-    return typeof token === "string" ? token : undefined;
-  } catch { return; }
-}
 
 /** Changes when the config, a secret or the edgeload version does. */
 export const fingerprint = ({ settings, code }: Project) =>
@@ -93,53 +52,59 @@ export async function waitUntilReady(url: string, token: string, deployed: strin
   throw new Error(`${url} did not become ready. Run edgeload deploy again`);
 }
 
-export async function deploy(project: Project, { quiet = false } = {}) {
-  const { dir, settings } = project;
-  const { name, hosts, accountId } = settings;
-  const scenarioSecrets = readSecrets(settings);
-  const verifyToken = await ensureVerificationToken(dir);
-  const { allowed, rejected } = await verifyTargets(hosts, {
-    verifyToken, accountId: accountId ?? process.env.CLOUDFLARE_ACCOUNT_ID,
-    // Without a valid hostname there is nothing to look up.
-    apiToken: hosts.some((host) => validateHost(host).ok) ? await apiToken(dir) ?? await login(dir) : undefined,
-  });
-  if (rejected.length) throw new Error(rejected.map(({ host, reason }) => `${host}: ${reason}`).join("\n"));
-  if (!allowed.length) throw new Error("No verified hosts");
-
+async function save(dir: string, credentials: Credentials) {
   const out = join(dir, ".edgeload");
-  const cfg = ".edgeload/wrangler.jsonc";
-  const entry = join(ROOT, "src/worker/index.ts");
-  const token = (await readCredentials(dir)).token ?? randomBytes(32).toString("hex");
-  const deployed = fingerprint(project);
-  await build(bundleOptions(entry, project.file, join(out, "worker.js")));
-  await writeFile(join(dir, cfg), JSON.stringify(wranglerConfig(settings, allowed, deployed), null, 2) + "\n");
-
-  const scratch = await mkdtemp(join(out, "deploy-"));
-  const output = join(scratch, "output.jsonl");
-  const secrets = join(scratch, "secrets.json");
+  const scratch = await mkdtemp(join(out, "save-"));
   try {
-    await writeFile(secrets, JSON.stringify({ ...scenarioSecrets, EDGELOAD_TOKEN: token }), { mode: 0o600 });
-    const upload = async (stdout: Stdout) => {
-      const child = wranglerProcess(["deploy", "-c", cfg, "--secrets-file", secrets], dir, stdout, { WRANGLER_OUTPUT_FILE_PATH: output });
-      const [code] = await once(child, "close");
-      return code === 0;
-    };
-    // The second time, Wrangler shows what went wrong, or asks for what it needs, such as the account.
-    const uploaded = quiet ? await upload("ignore") || await upload("stderr") : await upload("inherit");
-    if (!uploaded) throw new Error("wrangler deploy failed");
-    const url = captureDeployUrl((await readOptional(output)) ?? "", name);
-    if (!url) throw new Error("Wrangler did not report a workers.dev URL");
-    const save = async (credentials: Credentials) => {
-      const pending = join(scratch, "credentials.json");
-      await writeFile(pending, JSON.stringify(credentials) + "\n", { mode: 0o600 });
-      await rename(pending, join(out, "credentials.json"));
-    };
-    await save({ url, token });
-    console.error("Waiting for the Worker to become ready");
-    await waitUntilReady(url, token, deployed);
-    // Saved last, so that a run after a timeout deploys again instead of reaching the previous version.
-    await save({ url, token, deployed });
+    const pending = join(scratch, "credentials.json");
+    await writeFile(pending, JSON.stringify(credentials) + "\n", { mode: 0o600 });
+    await rename(pending, join(out, "credentials.json"));
   } finally {
     await rm(scratch, { recursive: true, force: true });
   }
+}
+
+const LOGIN = "Set CLOUDFLARE_API_TOKEN, or log in with: npx wrangler login";
+
+export async function deploy(project: Project) {
+  const { dir, file, settings } = project;
+  const { name, hosts, accountId, secrets } = settings;
+  const scenarioSecrets = readSecrets(settings);
+  const verifyToken = await ensureVerificationToken(dir);
+  // Without a valid hostname there is nothing to look up.
+  const login = hosts.some((host) => validateHost(host).ok) ? await apiToken() : undefined;
+  const { allowed, rejected, accounts } = await verifyTargets(hosts, {
+    verifyToken, accountId: accountId ?? process.env.CLOUDFLARE_ACCOUNT_ID, apiToken: login,
+  });
+  if (rejected.length) throw new Error(rejected.map(({ host, reason }) => `${host}: ${reason}`).join("\n"));
+  if (!allowed.length) throw new Error("No verified hosts");
+  if (!login) throw new Error(LOGIN);
+
+  const deployed = fingerprint(project);
+  const token = (await readCredentials(dir)).token ?? randomBytes(32).toString("hex");
+  const { outputFiles } = await build(bundleOptions(join(ROOT, "src/worker/index.ts"), file));
+  const api = cloudflare(login);
+  const account = await findAccount(api, accountId, accounts);
+  const url = await upload(api, account, {
+    name, migrations, code: outputFiles.map(({ text }) => text).join(""),
+    metadata: workerMetadata(
+      { ALLOWED_HOSTS: allowed.join(","), SCENARIO_SECRETS: secrets.join(","), DEPLOYED: deployed },
+      { ...scenarioSecrets, EDGELOAD_TOKEN: token },
+    ),
+  });
+  await save(dir, { url, token, accountId: account });
+  console.error("Waiting for the Worker to become ready");
+  await waitUntilReady(url, token, deployed);
+  // Saved last, so that a run after a timeout deploys again instead of reaching the previous version.
+  await save(dir, { url, token, accountId: account, deployed });
+}
+
+/** Deletes the Worker, with the result pages it serves. */
+export async function undeploy({ dir, settings: { name, accountId } }: Project) {
+  const { deployed: _, url: _url, ...credentials } = await readCredentials(dir);
+  const login = await apiToken();
+  if (!login) throw new Error(LOGIN);
+  const api = cloudflare(login);
+  await remove(api, credentials.accountId ?? await findAccount(api, accountId), name);
+  await save(dir, credentials);
 }

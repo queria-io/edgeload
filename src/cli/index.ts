@@ -2,7 +2,7 @@
 import { resolve } from "node:path";
 import { version } from "../../package.json";
 import { afterInit, help, parseCommand, type RunFlags } from "./args";
-import { deploy, isDeployed } from "./deploy";
+import { deploy, isDeployed, undeploy } from "./deploy";
 import { init, openProject, urlProject, type Project } from "./project";
 import { runAll } from "./run";
 
@@ -24,6 +24,10 @@ async function main(args: string[]) {
     await deploy(project);
     return console.log("Ready. Start the test with: npx edgeload run");
   }
+  if (options.command === "delete") {
+    await undeploy(project);
+    return console.log(`Deleted the Worker ${project.settings.name} and its result pages. The files in results/ are still there`);
+  }
   const unknown = options.names.find((name) => !project.scenarios.includes(name));
   if (unknown !== undefined) throw new Error(`Unknown scenario ${unknown}. The config has: ${project.scenarios.join(", ")}`);
   const names = options.names.length ? options.names : project.scenarios;
@@ -33,7 +37,7 @@ async function main(args: string[]) {
 async function deployAndRun(project: Project, { overrides, note, json }: RunFlags, runs: { scenario: string; title: string }[]) {
   if (!await isDeployed(project)) {
     console.error("Deploying to your Cloudflare account");
-    await deploy(project, { quiet: true });
+    await deploy(project);
   }
   return runAll(project, runs.map((run) => ({ ...run, overrides, note })), json);
 }

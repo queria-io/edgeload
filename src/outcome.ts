@@ -1,5 +1,5 @@
 import type { RunStatus, Totals } from "./protocol";
-import { milliseconds } from "./worker/options";
+import { milliseconds, validate } from "./worker/options";
 
 export function errorRate({ requests, errors }: Totals) {
   return requests ? Object.values(errors).reduce((sum, count) => sum + count, 0) / requests : 0;
@@ -14,10 +14,21 @@ export const criteria = ({ options: { pass = {} } }: RunStatus) => [
   ...(pass.errorRate === undefined ? [] : [`errors up to ${percent(pass.errorRate)}`]),
 ].join(", ");
 
+/** Regions that should have sent something but did not, so that the result does not stand for them. */
+function silentRegions({ options, regions }: RunStatus) {
+  const { stages } = validate(options);
+  const expected = stages.reduce((sum, { rate, durationMs }) => sum + rate * durationMs / 1000, 0) / regions.length;
+  // With fewer iterations, some region may have none.
+  return expected < 2 ? [] : regions.filter(({ iterations, droppedIterations }) => !iterations && !droppedIterations);
+}
+
 /** Why a run that reached its end still counts as failed. */
-export function failure({ state, total, options: { pass = {} } }: RunStatus) {
+export function failure(status: RunStatus) {
+  const { state, total, options: { pass = {} } } = status;
   if (state !== "done") return;
   if (!total.requests) return "No request completed";
+  const silent = silentRegions(status).map(({ region }) => region);
+  if (silent.length) return `No requests were sent from ${silent.join(", ")}. Run the test again`;
   if (errorRate(total) === 1) {
     const unreachable = Object.keys(total.errors).every((kind) => kind === "timeout" || kind === "network");
     return `Every request failed${unreachable ? ". Check that the host can be reached from the internet" : ""}`;

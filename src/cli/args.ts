@@ -9,6 +9,7 @@ With scenarios in edgeload.config.ts:
   edgeload run [name ...] [options]
                        Runs these scenarios, or all of them, one after another
   edgeload deploy
+  edgeload delete      Deletes the Worker and its result pages from your account
 
 Options:
   -q, --rate n         Iterations started per second (default for a URL: 10)
@@ -39,6 +40,8 @@ type Command = { command: "help" } | { command: "version" } | {
   command: "init"; path?: string; url?: string;
 } | {
   command: "deploy"; config?: string;
+} | {
+  command: "delete"; config?: string;
 } | ({
   command: "run"; names: string[]; config?: string;
 } & RunFlags) | ({
@@ -91,12 +94,13 @@ export function parseCommand(args: string[]): Command {
   }
   const url = command !== undefined && isUrl(command) ? command : undefined;
   const names = [path, ...extra].filter((value) => value !== undefined);
-  if (url ? names.length || values.config !== undefined : ( command !== "init" && command !== "deploy" && command !== "run") || names.some(isUrl) || (command === "deploy" && names.length > 0)) throw new Error(help);
+  const bare = command === "deploy" || command === "delete";
+  if (url ? names.length || values.config !== undefined : (command !== "init" && !bare && command !== "run") || names.some(isUrl) || (bare && names.length > 0)) throw new Error(help);
   if (!url && values.header) throw new Error("-H is only available with a URL. Set headers in your config");
-  if (command === "init" || (command === "deploy" && Object.keys(values).some((flag) => flag !== "config"))) {
+  if (command === "init" || (bare && Object.keys(values).some((flag) => flag !== "config"))) {
     throw new Error("Run flags are only available with a URL or edgeload run");
   }
-  if (command === "deploy") return { command, config: values.config };
+  if (bare) return { command, config: values.config };
   const overrides: Overrides = {};
   if (values.rate !== undefined) overrides.rate = positive("--rate", values.rate);
   if (values["rate-per-runner"] !== undefined) {

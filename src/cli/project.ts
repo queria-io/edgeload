@@ -156,6 +156,8 @@ export async function ensureVerificationToken(dir: string) {
 export interface Credentials {
   url?: string;
   token?: string;
+  /** Where the Worker is. */
+  accountId?: string;
   /** Identifies what the last deploy uploaded; see `fingerprint` in deploy.ts. */
   deployed?: string;
 }

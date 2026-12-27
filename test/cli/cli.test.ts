@@ -6,7 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Pass, RunStatus } from "../../src/protocol";
 import { failure } from "../../src/outcome";
 import { afterInit, parseCommand } from "../../src/cli/args";
-import { captureDeployUrl, deploy, fingerprint, isDeployed, parseAuthToken, waitUntilReady, wranglerConfig } from "../../src/cli/deploy";
+import { cloudflare, findAccount, parseAuthToken, pendingMigrations, upload } from "../../src/cli/cloudflare";
+import { deploy, fingerprint, isDeployed, migrations, waitUntilReady, workerMetadata } from "../../src/cli/deploy";
 import * as project from "../../src/cli/project";
 import { droppedAdvice, formatSummary, runAll } from "../../src/cli/run";
 import { painter, screen } from "../../src/cli/screen";
@@ -73,19 +74,61 @@ describe("next commands", () => {
 });
 
 describe("deployment", () => {
-  it("sets the migration, bindings, compatibility date, and allowed hosts", () => {
-    expect(wranglerConfig({ name: "load-test", hosts: [], secrets: ["API_KEY"] }, ["api.example.com", "static.example.com"], "abc")).toEqual({
-      name: "load-test", main: "worker.js", compatibility_date: "2026-12-01",
-      durable_objects: { bindings: [{ name: "COORDINATOR", class_name: "Coordinator" }, { name: "RUNNER", class_name: "Runner" }, { name: "HISTORY", class_name: "History" }] },
-      migrations: [{ tag: "v1", new_sqlite_classes: ["Coordinator", "Runner"] }, { tag: "v2", new_sqlite_classes: ["History"] }],
-      vars: { ALLOWED_HOSTS: "api.example.com,static.example.com", SCENARIO_SECRETS: "API_KEY", DEPLOYED: "abc" },
-      observability: { enabled: true },
+  it("uploads the bindings, the secrets and the migrations the Worker still needs", async () => {
+    const calls: { method: string; path: string; body?: unknown }[] = [];
+    const answers: Record<string, unknown> = {
+      "/accounts/a1/workers/scripts": [{ id: "other", migration_tag: "v2" }, { id: "load-test", migration_tag: "v1" }],
+      "/accounts/a1/workers/subdomain": { subdomain: "example-account" },
+    };
+    const api = async <T>(method: string, path: string, body?: unknown) => {
+      calls.push({ method, path, body });
+      return answers[path] as T;
+    };
+    const metadata = workerMetadata({ ALLOWED_HOSTS: "api.example.com" }, { API_KEY: "k" });
+    const url = await upload(api, "a1", { name: "load-test", code: "export {}", metadata, migrations });
+    expect(url).toBe("https://load-test.example-account.workers.dev");
+    expect(calls.map(({ method, path }) => `${method} ${path}`)).toEqual([
+      "GET /accounts/a1/workers/scripts", "GET /accounts/a1/workers/subdomain",
+      "PUT /accounts/a1/workers/scripts/load-test", "POST /accounts/a1/workers/scripts/load-test/subdomain",
+    ]);
+    const form = calls[2]?.body as FormData;
+    expect(JSON.parse(String(form.get("metadata")))).toEqual({
+      main_module: "worker.js", compatibility_date: "2026-12-01", observability: { enabled: true },
+      bindings: [
+        { type: "durable_object_namespace", name: "COORDINATOR", class_name: "Coordinator" },
+        { type: "durable_object_namespace", name: "RUNNER", class_name: "Runner" },
+        { type: "durable_object_namespace", name: "HISTORY", class_name: "History" },
+        { type: "plain_text", name: "ALLOWED_HOSTS", text: "api.example.com" },
+        { type: "secret_text", name: "API_KEY", text: "k" },
+      ],
+      migrations: { old_tag: "v1", new_tag: "v2", steps: [{ new_sqlite_classes: ["History"] }] },
     });
+    expect((form.get("worker.js") as File).type).toBe("application/javascript+module");
+    expect(calls[3]?.body).toEqual({ enabled: true, previews_enabled: false });
+    expect(pendingMigrations(migrations)).toEqual({ new_tag: "v2", steps: [{ new_sqlite_classes: ["Coordinator", "Runner"] }, { new_sqlite_classes: ["History"] }] });
+    expect(pendingMigrations(migrations, "v2")).toBeUndefined();
   });
 
-  it("deploys to the account in the config", () => {
-    const accountId = "0123456789abcdef0123456789abcdef";
-    expect(wranglerConfig({ name: "load-test", hosts: [], secrets: [], accountId }, [], "abc")).toMatchObject({ account_id: accountId });
+  it("deploys to the account that is set, has the hosts, or is the only one", async () => {
+    const withAccounts = (...ids: string[]) => async <T>() => ids.map((id) => ({ id, name: `name ${id}` })) as T;
+    vi.stubEnv("CLOUDFLARE_ACCOUNT_ID", "");
+    try {
+      expect(await findAccount(withAccounts("a", "b"), "config", ["owner"])).toBe("config");
+      expect(await findAccount(withAccounts("a", "b"), undefined, ["owner", "owner"])).toBe("owner");
+      expect(await findAccount(withAccounts("a"), undefined, [])).toBe("a");
+      await expect(findAccount(withAccounts("a", "b"), undefined, ["a", "b"])).rejects.toThrow("CLOUDFLARE_ACCOUNT_ID to the Cloudflare account to deploy to\n  a  name a\n  b  name b");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("says what Cloudflare answered, without the account ID", async () => {
+    vi.stubGlobal("fetch", async () => Response.json({ success: false, errors: [{ code: 10000, message: "Authentication error" }] }, { status: 403 }));
+    try {
+      await expect(cloudflare("t")("GET", "/accounts/a1/workers/scripts")).rejects.toThrow(/^Cloudflare: Authentication error \(code 10000\)$/);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("rejects bad account IDs, reserved secret names and unset secrets", () => {
@@ -133,14 +176,7 @@ export default defineConfig({ hosts: ["api.example.com"], scenarios: { a: { run:
     }
   });
 
-  it("extracts the main worker URL from human and structured Wrangler output", () => {
-    const url = "https://load-test.example-account.workers.dev";
-    expect(captureDeployUrl(`Deployed load-test triggers (0.25 sec)\n  ${url}\nCurrent Version ID: 123\n`, "load-test")).toBe(url);
-    expect(captureDeployUrl(`{"type":"deploy","targets":["${url}"]}\n`, "load-test")).toBe(url);
-    expect(captureDeployUrl(`${url}.example.com\nhttps://preview-load-test.example-account.workers.dev`, "load-test")).toBeUndefined();
-  });
-
-  it("reports every guard rejection before bundling or spawning Wrangler", async () => {
+  it("reports every guard rejection before it logs in or bundles", async () => {
     const dir = await mkdtemp(join(tmpdir(), "edgeload-cli-"));
     try {
       await expect(deploy(projectWith(dir, ["localhost", "127.0.0.1"])))
@@ -156,6 +192,7 @@ export default defineConfig({ hosts: ["api.example.com"], scenarios: { a: { run:
     const host = "api.example.com";
     const fetch = vi.fn<typeof globalThis.fetch>(async () => new Response(null, { status: 404 }));
     vi.stubGlobal("fetch", fetch);
+    vi.stubEnv("CLOUDFLARE_API_TOKEN", "t");
     try {
       await writeFile(join(dir, ".gitignore"), "dist/");
       await expect(deploy(projectWith(dir, [host]))).rejects.toThrow("ownership not verified");
@@ -167,6 +204,7 @@ export default defineConfig({ hosts: ["api.example.com"], scenarios: { a: { run:
         .rejects.toThrow(`serve "${token}" at ${url}, or add TXT record _edgeload.${host} = "edgeload-verify=${token}"`);
       expect(await readFile(join(dir, ".gitignore"), "utf8")).toBe("dist/\n.edgeload/\n");
     } finally {
+      vi.unstubAllEnvs();
       vi.unstubAllGlobals();
       await rm(dir, { recursive: true, force: true });
     }
@@ -316,6 +354,13 @@ Run aborted: error rate threshold exceeded after 2.0s`);
     expect(failure({ ...done, total: { ...totals, requests: 0, errors: {} } })).toBe("No request completed");
   });
 
+  it("fails a finished run in which a region sent nothing", () => {
+    const silent = { ...totals, requests: 0, iterations: 0, droppedIterations: 0, region: "apac" as const, runners: 1 };
+    const done = { ...sample, state: "done" as const, regions: [...sample.regions, silent] };
+    expect(failure(done)).toBe("No requests were sent from apac. Run the test again");
+    expect(failure({ ...done, options: { rate: 1, duration: "3s" } })).toBeUndefined();
+  });
+
   it("fails a finished run that misses its criteria", () => {
     const withPass = (pass: Pass) => failure({ ...sample, state: "done", options: { rate: 24, duration: "2m", pass } });
     expect(withPass({ p95: "5ms", errorRate: 0.075 })).toBeUndefined();
@@ -332,7 +377,7 @@ Run aborted: error rate threshold exceeded after 2.0s`);
   });
 
   it("sends DELETE on SIGINT and returns the final stopped status as JSON", async () => {
-    const credentials = vi.spyOn(project, "readCredentials").mockResolvedValue({ url: "http://localhost", token: "fixture" });
+    const credentials = vi.spyOn(project, "readCredentials").mockResolvedValue({ url: "http://localhost", token: "fixture", deployed: "abc" });
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
     const stopped = { ...sample, state: "stopped", reason: "stopped by request" };
     const fetch = vi.fn<typeof globalThis.fetch>()
@@ -345,7 +390,7 @@ Run aborted: error rate threshold exceeded after 2.0s`);
     try {
       await expect(runAll({ dir, setup: undefined }, [{ scenario: "scenario.js", overrides: { rate: 24 } }], true)).resolves.toBe(1);
       expect(fetch.mock.calls.map(([url, init]) => [String(url), init?.method])).toEqual([
-        ["http://localhost/runs", "POST"], ["http://localhost/runs/sample", "DELETE"],
+        ["http://localhost/deploys/abc/runs", "POST"], ["http://localhost/runs/sample", "DELETE"],
       ]);
       expect(log).toHaveBeenCalledExactlyOnceWith(JSON.stringify(stopped));
       expect(await readdir(join(dir, "results"))).toEqual(["1970-01-01T00-00-00Z-scenario.js.json"]);
@@ -358,7 +403,7 @@ Run aborted: error rate threshold exceeded after 2.0s`);
   });
 
   it("keeps polling through a failed poll and shows why the Worker rejected a run", async () => {
-    const credentials = vi.spyOn(project, "readCredentials").mockResolvedValue({ url: "http://localhost", token: "fixture" });
+    const credentials = vi.spyOn(project, "readCredentials").mockResolvedValue({ url: "http://localhost", token: "fixture", deployed: "abc" });
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
     const fetch = vi.fn<typeof globalThis.fetch>()
       .mockResolvedValueOnce(Response.json({ ...sample, state: "running" }))
@@ -368,7 +413,27 @@ Run aborted: error rate threshold exceeded after 2.0s`);
     stubWorker(fetch);
     try {
       await expect(runAll({ dir, setup: undefined }, [{ scenario: "scenario.js" }], true)).resolves.toBe(0);
-      await expect(runAll({ dir, setup: undefined }, [{ scenario: "scenario.js" }], true)).rejects.toThrow("POST /runs returned HTTP 400: Invalid regions");
+      await expect(runAll({ dir, setup: undefined }, [{ scenario: "scenario.js" }], true)).rejects.toThrow("POST /deploys/abc/runs returned HTTP 400: Invalid regions");
+    } finally {
+      vi.unstubAllGlobals();
+      credentials.mockRestore();
+      log.mockRestore();
+    }
+  }, 10_000);
+
+  it("starts once every region has the new version and goes on through a 404 while it spreads", async () => {
+    const credentials = vi.spyOn(project, "readCredentials").mockResolvedValue({ url: "http://localhost", token: "fixture", deployed: "abc" });
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const fetch = vi.fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(new Response("<html>", { status: 404 }))
+      .mockResolvedValueOnce(Response.json({ error: "not yet" }, { status: 503 }))
+      .mockResolvedValueOnce(Response.json({ ...sample, state: "running" }))
+      .mockResolvedValueOnce(new Response("<html>", { status: 404 }))
+      .mockResolvedValueOnce(Response.json({ ...sample, state: "done" }));
+    stubWorker(fetch);
+    try {
+      await expect(runAll({ dir, setup: undefined }, [{ scenario: "a" }], true)).resolves.toBe(0);
+      expect(fetch.mock.calls.map(([, init]) => init?.method)).toEqual(["POST", "POST", "POST", "GET", "GET"]);
     } finally {
       vi.unstubAllGlobals();
       credentials.mockRestore();
@@ -382,7 +447,7 @@ Run aborted: error rate threshold exceeded after 2.0s`);
     const ok = { ...sample, state: "done", reason: undefined };
 
     async function runWith(...responses: (() => Promise<Response>)[]) {
-      const credentials = vi.spyOn(project, "readCredentials").mockResolvedValue({ url: "http://localhost", token: "fixture" });
+      const credentials = vi.spyOn(project, "readCredentials").mockResolvedValue({ url: "http://localhost", token: "fixture", deployed: "abc" });
       const log = vi.spyOn(console, "log").mockImplementation(() => {});
       const error = vi.spyOn(console, "error").mockImplementation(() => {});
       const fetch = vi.fn<typeof globalThis.fetch>();

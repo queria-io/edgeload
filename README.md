@@ -42,10 +42,10 @@ Add headers with `-H`, for example for an API key. They are sent with the run an
 npx edgeload https://api.example.com/v1/x -H "Authorization: Bearer $API_TOKEN"
 ```
 
-The first run opens the browser if you are not logged in to Cloudflare. It then checks that you own the host (see [Target Verification](#target-verification)) and deploys a Worker named `edgeload-url` to your account. Testing the same URL again does not deploy again. The files are in `~/.edgeload/url`. When you no longer need the Worker, delete it:
+The first run needs access to your Cloudflare account. It uses `CLOUDFLARE_API_TOKEN` if set, otherwise the login of [Wrangler](https://developers.cloudflare.com/workers/wrangler/), and opens the browser if you are not logged in. Wrangler is a download of more than 100 MB if it is not on your computer yet, so a token makes the first run faster. The run then checks that you own the host (see [Target Verification](#target-verification)) and deploys a Worker named `edgeload-url` to your account. Testing the same URL again does not deploy again. The files are in `~/.edgeload/url`. When you no longer need the Worker, delete it:
 
 ```sh
-npx wrangler delete -c ~/.edgeload/url/.edgeload/wrangler.jsonc
+npx edgeload delete --config ~/.edgeload/url/edgeload.config.js
 ```
 
 ## Share the Results
@@ -143,10 +143,12 @@ To send several requests in order, use an API key or keep your settings, write a
 4. When you no longer need it, delete the Worker from your account:
 
    ```sh
-   npx wrangler delete -c .edgeload/wrangler.jsonc
+   npx edgeload delete
    ```
 
-`edgeload deploy` only verifies and deploys. The first deploy creates a bearer token, uploads it as the `EDGELOAD_TOKEN` Worker secret and stores it with the Worker URL in `.edgeload/credentials.json` (`0600`). If you cloned a project, your own verification token is generated, and the proof to publish is printed for any unverified host.
+A new version of the Worker takes a while to reach every region. A test starts once all of its regions have it, and fails if a region sent nothing.
+
+`edgeload deploy` only verifies and deploys. It uses the account set in `accountId` or `CLOUDFLARE_ACCOUNT_ID`, otherwise the one that has the zone of your hosts. The first deploy creates a bearer token, uploads it as the `EDGELOAD_TOKEN` Worker secret and stores it with the Worker URL in `.edgeload/credentials.json` (`0600`). If you cloned a project, your own verification token is generated, and the proof to publish is printed for any unverified host.
 
 To keep the command around, install it with `npm install -g edgeload`. `eload` is a shorter name for the same command.
 

@@ -39,6 +39,8 @@ export class History extends DurableObject<WorkerVars> {
     this.#sql.exec("CREATE INDEX IF NOT EXISTS results_by_sequence ON results (sequence, started_at)");
   }
 
+  version() { return this.env.DEPLOYED; }
+
   add(result: Result) {
     const { id, startedAt } = result.status;
     this.#sql.exec("INSERT OR REPLACE INTO results VALUES (?, ?, ?, ?, ?)", id, result.title, startedAt, result.sequence, JSON.stringify(result));

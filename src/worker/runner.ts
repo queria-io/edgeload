@@ -34,7 +34,8 @@ export function iterationsBefore(tick: number, stages: RunnerStage[], phase: num
     started += rate * Math.min(left, durationMs) / 1000;
     left = Math.max(0, left - durationMs);
   }
-  return Math.ceil(started - phase);
+  // Without the margin, a rounding error can add an iteration.
+  return Math.ceil(started - phase - 1e-9);
 }
 
 /** The values the scenario asked for by name, without the Worker's own bindings. */
@@ -79,6 +80,8 @@ export class Runner extends DurableObject<WorkerVars> {
       }
     });
   }
+
+  version() { return this.env.DEPLOYED; }
 
   async start(config: RunnerConfig) {
     if (this.#progress) return;

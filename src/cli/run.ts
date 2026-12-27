@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
-import { join, relative } from "node:path";
+import { homedir } from "node:os";
+import { join, relative, sep } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { MAX_IN_FLIGHT, type RunStatus, type StartRunRequest } from "../protocol";
 import { validate } from "../worker/options";
@@ -55,7 +56,20 @@ async function errorDetail(response: Response) {
   } catch { return ""; }
 }
 
-const MAX_POLL_FAILURES = 5;
+const MAX_POLL_FAILURES = 10;
+/** How long a new version may take to reach every region. */
+const START_TIMEOUT_MS = 120_000;
+
+/** What answers while a new version is on its way: nothing, the previous one, or this one without some regions. */
+const isSpreading = (error: unknown) => error instanceof HttpError && (error.status === 404 || error.status >= 500);
+
+const home = (path: string) => path.startsWith(homedir() + sep) ? `~${path.slice(homedir().length)}` : path;
+
+/** The path from the current directory, unless the file is outside it. */
+const shown = (path: string) => {
+  const near = relative(process.cwd(), path);
+  return near.startsWith("..") ? home(path) : near;
+};
 
 /** Runs the scenarios one after another. A failed one does not keep the others from running; Ctrl+C does. */
 export async function runAll({ dir, setup }: Pick<Project, "dir" | "setup">, requests: StartRunRequest[], json: boolean) {
@@ -104,12 +118,12 @@ async function save(dir: string, scenario: string, { id, startedAt }: RunStatus,
   await mkdir(join(dir, "results"), { recursive: true });
   const file = join(dir, "results", `${time}Z-${scenario.replace(/[^\w.-]+/g, "-")}.json`);
   await writeFile(file, `${result}\n`);
-  console.error(`Saved ${relative(process.cwd(), file)}`);
+  console.error(`Saved ${shown(file)}`);
 }
 
 async function run(dir: string, request: StartRunRequest, json: boolean) {
-  const { url, token } = await readCredentials(dir);
-  if (!url || !token) throw new Error("Nothing is deployed yet. Run edgeload deploy first");
+  const { url, token, deployed } = await readCredentials(dir);
+  if (!url || !token || !deployed) throw new Error("Nothing is deployed yet. Run edgeload deploy first");
   const api = new URL(url);
   async function call(method: string, path: string, body?: StartRunRequest): Promise<RunStatus> {
     const response = await fetch(new URL(path, api), {
@@ -121,6 +135,19 @@ async function run(dir: string, request: StartRunRequest, json: boolean) {
     return response.json();
   }
 
+  async function start() {
+    const until = Date.now() + START_TIMEOUT_MS;
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await call("POST", `/deploys/${deployed}/runs`, request);
+      } catch (error) {
+        if (!isSpreading(error) || Date.now() >= until) throw error;
+        if (!attempt) console.error("Waiting for every region to have the new version");
+      }
+      await delay(1000, undefined, { signal: interrupt.signal }).catch(() => { throw new Error("Stopped before the test started"); });
+    }
+  }
+
   const interrupt = new AbortController();
   const onInterrupt = () => interrupt.abort();
   process.on("SIGINT", onInterrupt);
@@ -130,7 +157,7 @@ async function run(dir: string, request: StartRunRequest, json: boolean) {
   const rates: number[] = [];
   let status: RunStatus;
   try {
-    status = await call("POST", "/runs", request);
+    status = await start();
     const path = `/runs/${encodeURIComponent(status.id)}`;
     let stopSent = false;
     let failures = 0;
@@ -149,7 +176,7 @@ async function run(dir: string, request: StartRunRequest, json: boolean) {
         stopSent ||= stop;
       } catch (error) {
         // The run goes on in the Worker, so a failed poll alone does not end it here.
-        const rejected = error instanceof HttpError && error.status < 500;
+        const rejected = error instanceof HttpError && !isSpreading(error);
         if (rejected || ++failures >= MAX_POLL_FAILURES) throw error;
         if (stop) await delay(1000);
       }

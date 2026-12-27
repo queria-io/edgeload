@@ -90,7 +90,9 @@ export interface WorkerVars {
 // `Authorization: Bearer <EDGELOAD_TOKEN>`; anything else gets 401.
 //
 //   GET    /health                             -> 200 WorkerVars.DEPLOYED
-//   POST   /runs        body: StartRunRequest  -> 201 RunStatus
+//   POST   /deploys/:deployed/runs
+//                       body: StartRunRequest  -> 201 RunStatus; 404 from any other version,
+//                                                 503 while some region does not have this one yet
 //   GET    /runs/:id                           -> 200 RunStatus
 //   DELETE /runs/:id                           -> 200 RunStatus (stops all runners)
 //

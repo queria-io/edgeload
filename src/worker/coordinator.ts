@@ -15,6 +15,9 @@ export interface Env extends WorkerVars {
 const WATCH_MS = 2_000;
 /** How often to look for the last responses. */
 const DRAIN_MS = 1_000;
+/** How long to wait for every region to have this version, before the CLI asks again. */
+const READY_MS = 15_000;
+const READY_INTERVAL_MS = 500;
 const MIN_REQUESTS = 100;
 const BATCH_SIZE = 6;
 const MAX_POINTS = 60;
@@ -34,17 +37,46 @@ interface Run extends Labels {
   final?: RunStatus;
 }
 
+/** The regions of a run and the runners in each. */
+function placement(options: Options) {
+  const { maxRate, regions, ratePerRunner } = validate(options);
+  return { regions, runners: Math.max(1, Math.ceil(maxRate / regions.length / ratePerRunner)) };
+}
+
 export class Coordinator extends DurableObject<Env> {
   #queue: Promise<unknown> = Promise.resolve();
   #cached?: { at: number; samples: Stats[] };
   /** Everything up to the last point of the series. Lost if the object restarts; the series then has a gap. */
   #measured?: { elapsedMs: number; stats: Stats };
 
+  /**
+   * Whether the runners of this run have this version. A deploy arrives in each region at a different time:
+   * a runner that starts too early is missing, or restarts during the run when its version is replaced.
+   */
+  async prepare(id: string, options: Options, deployed?: string) {
+    if (this.env.DEPLOYED !== deployed) return false;
+    const { regions, runners } = placement(options);
+    const until = Date.now() + READY_MS;
+    for (;;) {
+      try {
+        const versions = await Promise.all([
+          this.env.HISTORY.getByName("history").version(),
+          this.#fanOut({ id, regions, runners }, (runner) => runner.version()),
+        ]);
+        if (versions.flat().every((version) => version === deployed)) return true;
+      } catch (err) {
+        console.warn("Not every region has the Worker yet", err);
+      }
+      if (Date.now() >= until) return false;
+      await scheduler.wait(READY_INTERVAL_MS);
+    }
+  }
+
   async start(id: string, scenario: string, options: Options, labels: Labels, values: Record<string, unknown>) {
     return this.#serial(async () => {
-      const { stages, maxRate, regions, durationMs, timeoutMs, ratePerRunner } = validate(options);
+      const { stages, durationMs, timeoutMs } = validate(options);
+      const { regions, runners } = placement(options);
       const startedAt = Date.now();
-      const runners = Math.max(1, Math.ceil(maxRate / regions.length / ratePerRunner));
       const run: Run = { ...labels, id, scenario, options, regions, startedAt, stopAt: startedAt + durationMs, timeoutMs, runners };
       await Promise.all([this.ctx.storage.put("run", run), this.ctx.storage.setAlarm(Math.min(run.stopAt, startedAt + WATCH_MS))]);
       try {
@@ -54,6 +86,7 @@ export class Coordinator extends DurableObject<Env> {
           phase: (i * regions.length + region) / (regions.length * runners),
         }));
       } catch (err) {
+        console.error("Could not start all runners", err);
         await this.#finish(run, "aborted", "Could not start all runners");
         throw err;
       }
@@ -139,7 +172,7 @@ export class Coordinator extends DurableObject<Env> {
     await this.ctx.storage.put("series", [...await this.ctx.storage.get<Point[]>("series") ?? [], point]);
   }
 
-  async #fanOut<T>(run: Run, call: (runner: DurableObjectStub<Runner>, region: number, i: number) => Promise<T>) {
+  async #fanOut<T>(run: Pick<Run, "id" | "regions" | "runners">, call: (runner: DurableObjectStub<Runner>, region: number, i: number) => Promise<T>) {
     const result: T[] = [];
     const failures: unknown[] = [];
     const count = run.regions.length * run.runners;
@@ -158,7 +191,10 @@ export class Coordinator extends DurableObject<Env> {
         else result.push(item.value);
       }
     }
-    if (failures.length) throw new AggregateError(failures, "Runner fan-out failed");
+    if (failures.length) {
+      // The errors of an AggregateError are not in the logs.
+      throw new AggregateError(failures, `Could not reach ${failures.length} of ${count} runners: ${failures[0]}`);
+    }
     return result;
   }
 

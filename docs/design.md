@@ -23,10 +23,10 @@ Because `StartRunRequest` sends only `options` (`rate`, `regions`, `ratePerRunne
 
 ## 2. Subrequest Limits
 
-- **Workers Paid:** **10,000 subrequests** per invocation by default, configurable up to **10,000,000** via `limits.subrequests` in `wrangler.jsonc`. Each HTTP redirect hop counts as an additional subrequest.
+- **Workers Paid:** **10,000 subrequests** per invocation by default, configurable up to **10,000,000** via `limits.subrequests`. Each HTTP redirect hop counts as an additional subrequest.
 - **Workers Free:** **50 external subrequests** (and 1,000 internal Cloudflare service subrequests) per invocation. Combined with the 10 ms CPU cap, edgeload requires **Workers Paid**.
 - **Durable Objects & budget resets:** DOs inherit Workers subrequest limits. In `workerd` (`src/workerd/io/io-context.c++`), `IncomingRequest::delivered()` invokes `limitEnforcer->topUpActor()` on each incoming request or `alarm()` invocation, replenishing the per-invocation subrequest and CPU budgets. A single long-lived request never resets its counter mid-flight.
-- **Implication for multi-minute runs:** At 50 iter/s (3,000 req/min), one long-lived invocation would exhaust the default 10,000-subrequest budget in ~3.3 minutes (sooner with multi-request scenarios or redirects). Running work in **chained 10-second alarm slices** uses ~500 subrequests per slice (well below 10,000 even for multi-request scenarios), stays far under the **15-minute alarm wall-time cap**, and supports arbitrary durations (e.g. `"1h"`). Setting `limits.subrequests = 100000` in the generated Wrangler config adds an inexpensive extra margin.
+- **Implication for multi-minute runs:** At 50 iter/s (3,000 req/min), one long-lived invocation would exhaust the default 10,000-subrequest budget in ~3.3 minutes (sooner with multi-request scenarios or redirects). Running work in **chained 10-second alarm slices** uses ~500 subrequests per slice (well below 10,000 even for multi-request scenarios), stays far under the **15-minute alarm wall-time cap**, and supports arbitrary durations (e.g. `"1h"`).
 
 ## 3. `locationHint` Placement
 
@@ -75,6 +75,14 @@ Runners maintain a fixed-bucket geometric log histogram paired with exact scalar
   2. On each 2 s watchdog alarm (and on `GET /runs/:id`), the Coordinator merges Runner snapshots. If `Date.now() >= stopAt` → state `"done"`; if `abortOnErrorRate` is set, `total.requests >= 100`, and `totalErrors / total.requests > abortOnErrorRate` → state `"aborted"` with `reason`.
   3. At `stopAt`, the Coordinator calls `runner.close()`: no request starts any more. It finishes the run when no response is due, at the latest after `timeout`, so that slow responses are not left out.
   4. On transition to `"done"`, `"aborted"`, or `"stopped"` (`DELETE /runs/:id`), Coordinator fans out idempotent `runner.stop()` (batches of 6), persists the final frozen `RunStatus`, and deletes its alarm. Subsequent `GET /runs/:id` serves the cached `RunStatus` without waking Runners.
+
+### Starting after a deploy
+
+A deploy does not reach all regions at the same time. For some seconds, a region may have the previous version or no Worker at all, and a Durable Object that started with the previous version restarts when the new one arrives.
+
+- The CLI starts a run with `POST /deploys/<deployed>/runs`. Any other version answers `404`, and the CLI asks again.
+- The Coordinator then asks each Runner of the run, and the History object, for its version. The run starts when all of them have the version of the Coordinator. After 15 seconds, it answers `503`, and the CLI asks again for up to 2 minutes.
+- A finished run fails if a region started no iteration and skipped none.
 
 ## 7. Pricing Inputs & Worked Example
 

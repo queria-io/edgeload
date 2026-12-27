@@ -76,4 +76,4 @@ Check these before you draw a conclusion:
 
 Run once with `--note "before"`, make one change, deploy the target, then run the same scenario with `--note "<the change>"`. Report p95, the error rate and the change from the previous run, with the link.
 
-When the work is done, tell the user that the Worker is still in their account and how to delete it: `npx wrangler delete -c .edgeload/wrangler.jsonc`.
+When the work is done, tell the user that the Worker is still in their account and how to delete it: `npx edgeload delete`. This also deletes the result pages; `results/*.json` stay.

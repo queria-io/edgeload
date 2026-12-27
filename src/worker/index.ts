@@ -57,7 +57,7 @@ export default {
     }
     const path = url.pathname;
     if (path === "/health") return new Response(env.DEPLOYED ?? "");
-    if (path === "/runs" && request.method === "POST") {
+    if (path === `/deploys/${env.DEPLOYED}/runs` && request.method === "POST") {
       let options;
       let labels;
       let name;
@@ -83,7 +83,13 @@ export default {
         return Response.json({ error: err instanceof Error ? err.message : "Invalid run options" }, { status: 400 });
       }
       const id = crypto.randomUUID();
-      return Response.json(await env.COORDINATOR.getByName(id).start(id, name, options, labels, values), { status: 201 });
+      const coordinator = env.COORDINATOR.getByName(id);
+      const ready = await coordinator.prepare(id, options, env.DEPLOYED).catch((err) => {
+        console.error("Could not reach the coordinator", err);
+        return false;
+      });
+      if (!ready) return Response.json({ error: "The new version has not reached every region yet" }, { status: 503 });
+      return Response.json(await coordinator.start(id, name, options, labels, values), { status: 201 });
     }
     const id = /^\/runs\/([0-9a-f-]{36})$/.exec(path)?.[1];
     if (id && (request.method === "GET" || request.method === "DELETE")) {
