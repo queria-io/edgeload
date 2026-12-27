@@ -60,7 +60,7 @@
     "benchmark",
     "cli"
   ],
-  "homepage": "https://github.com/queria-io/edgeload#readme",
+  "homepage": "https://edgeload.udus.dev",
   "publishConfig": {
     "access": "public"
   },
