@@ -1,15 +1,17 @@
 ---
-title: How it works and its limits
+title: How it works and limits
 description: Where requests come from, which hosts you can test, what it costs and what it can't measure
 ---
 
-By default, edgeload sends the requests from your computer, and nothing else is involved. It starts requests at the rate you set, whether or not earlier ones have been answered, with at most 1,000 in flight.
+## Overview
+
+edgeload sends requests at the configured rate, without waiting for the responses to earlier ones. From your computer, at most 1,000 requests are in flight.
 
 With `--cloud`, edgeload deploys a Worker to your Cloudflare account. For each test, the Worker starts runners in the regions you choose. A runner is a Durable Object that sends requests and measures the response times. The Worker adds up the results of all runners.
 
-The rest of this page is mostly about `--cloud`.
-
 ## Regions
+
+`--cloud` accepts these regions:
 
 | Name | Region |
 | --- | --- |
@@ -23,9 +25,7 @@ The rest of this page is mostly about `--cloud`.
 
 Cloudflare treats the region as a hint and may run a runner somewhere else. `sam`, `afr` and `me` currently run in nearby regions.
 
-## Allowed targets
-
-Only test systems that you own or have permission to test. You are responsible for the requests you send.
+## Allowed hosts
 
 From your computer, edgeload sends to any host in your config, including `localhost`. With `--cloud`, it only sends to hosts that you have shown to be yours. It checks these in order:
 
@@ -35,7 +35,7 @@ From your computer, edgeload sends to any host in your config, including `localh
 
 Your token is in `.edgeload/verify-token`. If the check fails, the error message shows the exact file and record to publish. `localhost` and IP addresses are not allowed with `--cloud`.
 
-This check is there to catch mistakes such as a mistyped host. [Cloudflare's terms](https://www.cloudflare.com/terms/) apply to the traffic from your account.
+[Cloudflare's terms](https://www.cloudflare.com/terms/) apply to the traffic from your account.
 
 ## Cost
 
@@ -43,11 +43,11 @@ Tests from your computer are free. For `--cloud`, you need the Workers Paid plan
 
 A test with 1,000 requests per second for 2 minutes from 3 regions uses about 330 to 715 GB-seconds, so about 560 such tests a month fit in the included amount. This is an estimate from Cloudflare's published prices. Check the [current prices](https://developers.cloudflare.com/durable-objects/platform/pricing/) before a large test.
 
-## What to keep in mind
+## Limits of the measurements
 
-- **Targets on Cloudflare look faster than they are with `--cloud`.** The requests stay inside Cloudflare's network, so your users see longer response times.
-- **A runner on Cloudflare has at most 6 requests in flight.** For a target that takes longer than about 100 ms, lower `ratePerRunner` so that more runners share the rate. A runner keeps up with about 6 divided by the response time in seconds.
-- **Percentiles are approximate.** `min`, `mean` and `max` are exact.
-- **Slow responses count.** When the time is up, no new request starts, and the test waits for the open ones until `timeout`.
+- With `--cloud`, sites on Cloudflare have shorter response times than for real users, because the requests stay inside Cloudflare's network.
+- A runner has at most 6 requests in flight. For a target that takes longer than about 100 ms, lower `ratePerRunner` so that more runners share the rate. A runner keeps up with about 6 divided by the response time in seconds.
+- Percentiles are approximate. `min`, `mean` and `max` are exact.
+- After `duration`, no new requests are sent, and the test waits for open requests until `timeout`.
 
 For the details behind these limits, see the [design notes](https://github.com/udus122/edgeload/blob/main/docs/design.md).

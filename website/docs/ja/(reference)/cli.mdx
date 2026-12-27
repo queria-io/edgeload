@@ -1,0 +1,41 @@
+---
+title: コマンドライン
+description: コマンド、フラグ、終了コードの一覧
+---
+
+## コマンド
+
+| コマンド | 説明 |
+| --- | --- |
+| `edgeload <url>` | 指定した URL をテスト |
+| `edgeload init [dir] [url]` | `edgeload.config.ts` を作成 |
+| `edgeload run [name ...]` | 指定したシナリオを実行。省略時はすべてのシナリオ |
+| `edgeload report [url]` | 過去のテストの[レポート](/ja/results)を出力 |
+| `edgeload deploy` | `--cloud` 用の Worker を作成または更新（テストは実行しない） |
+| `edgeload delete` | Cloudflare アカウントから Worker を削除 |
+
+`edgeload` の代わりに、短縮名の `eload` も使用できます。
+
+## フラグ
+
+| フラグ | 説明 |
+| --- | --- |
+| `-q`, `--rate` | 1 秒あたりの開始回数。URL 指定時の既定値は 10 |
+| `-z`, `--duration` | 実行時間（例: `30s`、`2m`、`1h`）。URL 指定時の既定値は `10s` |
+| `-H "Name: value"` | リクエストヘッダー。URL 指定時のみ。複数指定可 |
+| `--note` | 結果に付けるメモ |
+| `--label key=value` | 結果に付けるラベル（例: `version=1.4.2`）。複数指定可 |
+| `--fail-fast` | シナリオが失敗した時点で終了 |
+| `--config` | 設定ファイルのパス。既定値は、カレントディレクトリから親ディレクトリへ順に検索して最初に見つかった `edgeload.config.ts` |
+| `--md`, `--csv`, `--json` | 結果だけを Markdown、CSV、[JSON Lines](/ja/results#他のツールとの連携) で標準出力に出力 |
+| `--last` | 出力するテストの数（最新から）。`report` のみ |
+| `--cloud` | [複数のリージョン](/ja/cloud)から送信 |
+| `--region` | 送信元のリージョン。`--cloud` のみ。複数指定可 |
+| `--rate-per-runner` | Runner 1 つの 1 秒あたりの開始回数の上限。`--cloud` のみ |
+| `-y`, `--yes` | 確認なしで Worker を作成。`--cloud` と `deploy` のみ |
+
+`edgeload run` のフラグは、すべてのシナリオに適用されます。`--rate` と `--duration` を両方指定すると、`stages` より優先されます。
+
+## 終了コード
+
+[CI](/ja/ci#終了コード)を参照してください。

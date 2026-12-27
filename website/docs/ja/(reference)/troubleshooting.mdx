@@ -1,0 +1,33 @@
+---
+title: トラブルシューティング
+description: エラーメッセージごとの原因と対処方法
+---
+
+## Every request failed
+
+すべてのリクエストが失敗しています。結果の `Errors` で[エラーの種類](/ja/result-fields#エラーの種類)を確認してください。
+
+- `network`: URL、ポート番号、対象が起動しているかを確認します。
+- `timeout`: 対象が応答していないか、`timeout` が短すぎます。
+- `status_4xx`: 認証が必要か、レート制限を受けている可能性があります。[認証](/ja/logins)を参照してください。
+- `host_not_allowed`: `run` で送信するホストを `hosts` に追加します。
+
+## iterations were skipped
+
+予定の時刻に開始できなかったイテレーションがあり、実際の負荷が設定値を下回っています。[スキップされたイテレーション](/ja/scenarios#スキップされたイテレーション)を参照してください。
+
+## Could not confirm that you own
+
+`--cloud` で、ホストの所有権を確認できませんでした。メッセージに表示されたファイルか DNS レコードを公開して、再実行してください。詳細は[テストできるホスト](/ja/how-it-works#テストできるホスト)を参照してください。
+
+## Nothing was created. Add --yes
+
+対話できない環境では、Worker の作成を確認できません。作成してよい場合は `--yes` を指定してください。
+
+## Could not find edgeload.config.ts
+
+カレントディレクトリと親ディレクトリに設定ファイルがありません。`npx edgeload init` で作成するか、`--config` でパスを指定してください。
+
+## is not valid JSON
+
+`runs.jsonl` に読み取れない行があります。表示された行を修正または削除すると、レポートを作成できます。

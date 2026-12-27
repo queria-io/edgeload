@@ -1,61 +1,44 @@
 ---
-title: Get started
-description: Load testing from your computer, or from several regions at once
+title: Overview
+description: A command line tool for load testing APIs and websites
 ---
 
-edgeload sends many requests to your API or website and tells you how fast it answers under that load. The requests come from your computer, or, with `--cloud`, from several regions of the world at once (distributed load testing).
-
-## Run your first test
-
-With Node.js 22.19 or later, run:
+edgeload is an open-source command line tool for load testing APIs and websites. It sends requests at the rate you set and measures the response times and the error rate.
 
 ```bash
 npx edgeload https://edgeload.udus.dev/
 ```
 
-This sends 10 requests per second for 10 seconds to this site, which anyone may use to try edgeload. Then replace the URL with your own, such as `http://localhost:3000/`.
+## Features
 
-## Read the result
+- Test one URL, or several scenarios from a config file
+- Send from several regions of the world at once (distributed load testing)
+- Keep the results of every test and compare them with the previous one
+- Fail a build in CI when a test misses its limits
+- Print the results as Markdown, CSV or JSON
 
-```text
-region  requests  req/s  mean  p50  p75  p90  p95  p99  max  errors
-local        100   10.0    25   24   27   31   38   52   61       0
-(response times in ms)
-```
+## Where it runs
 
-The numbers here are an example. Look at three of them first:
+| | Your computer (default) | Cloudflare Workers (`--cloud`) |
+| --- | --- | --- |
+| Requests come from | One place | Several regions |
+| Hosts you can test | Any, including `localhost` and your internal network | Public hosts that you have shown to be yours |
+| Requirements | Node.js | Node.js and the Workers Paid plan of Cloudflare |
+| Good for | Development and CI | Response times by region, larger loads |
 
-- `p95`: 95% of the requests were answered within this time. It shows slow responses that the mean hides.
-- `errors`: the number of failed requests.
-- `req/s`: the requests per second that were really sent.
+The config and the report are the same for both.
 
-The result is also saved on your computer, and `npx edgeload report https://edgeload.udus.dev/` prints all your runs so far as a [report](/results). Nothing is uploaded.
+## Sample report
 
-## Change the load
+The results stay on your computer, grouped by the name of the test, and are compared with the previous run:
 
-```bash
-npx edgeload https://api.example.com/items -q 100 -z 1m
-```
+| Scenario | Result | p95 (ms) | Before | Errors | Before |
+| --- | --- | --- | --- | --- | --- |
+| items | p95 is 212 ms, 268 ms faster than before | 212 | 480 | 0.00% | 0.00% |
+| search | failed: p95 is 803 ms, more than 500ms | 803 | 790 | 0.00% | 0.00% |
 
-`-q` sets the requests per second, and `-z` sets the length. `api.example.com` stands for your own host here and on the other pages.
+## In this documentation
 
-:::warning
-Only test systems that you own or have permission to test. The requests are real and can slow down the target for its users, so start with a low rate and raise it while you watch the target.
-:::
-
-## Send from several regions
-
-One computer has one location and one network connection. To see the response times from other parts of the world, or to send more than your connection can carry, add `--cloud`:
-
-```bash
-npx edgeload https://api.example.com/items --cloud --region apac --region weur
-```
-
-The requests then come from Cloudflare Workers in your own account. See [Send from several regions](/cloud) for what you need and what it creates.
-
-## Next
-
-- [Keep your settings in a file and send several requests in order](/scenarios)
-- [Read the report and compare runs](/results)
-- [Test an API that needs a login](/logins)
-- [Fail a build when responses get slower](/ci)
+- [Getting Started](/getting-started): run your first test
+- Guides: [Scenarios](/scenarios), [Authentication](/logins), [Reports](/results), [Sharing results](/sharing), [Distributed load testing](/cloud), [CI](/ci), [AI agents](/ai-agents)
+- Reference: [Command line](/cli), [Configuration](/configuration), [Results](/result-fields), [Troubleshooting](/troubleshooting), [How it works and limits](/how-it-works)

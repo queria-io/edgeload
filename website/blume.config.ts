@@ -18,5 +18,9 @@ export default defineConfig({
   navigation: {
     featured: [{ label: { en: "GitHub", ja: "GitHub" }, href: "https://github.com/udus122/edgeload", icon: "external-link" }],
   },
+  redirects: [
+    { from: "/reference", to: "/cli" },
+    { from: "/ja/reference", to: "/ja/cli" },
+  ],
   deployment: { site: "https://edgeload.udus.dev" },
 });

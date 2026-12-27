@@ -1,0 +1,35 @@
+---
+title: 結果の項目
+description: CSV の列、JSON のフィールド、エラーの種類
+---
+
+CSV の列と JSON のフィールドは次のとおりです。今後のバージョンで項目が追加されることはありますが、既存の項目の名前、単位、意味は変更しません。
+
+| CSV | JSON | 説明 |
+| --- | --- | --- |
+| `started_at`, `ended_at` | `startedAt`, `endedAt` | テストの開始時刻と終了時刻（UTC） |
+| `name`, `scenario`, `note` | `name`, `scenario`, `note` | テスト名、シナリオ名または URL、メモ |
+| `label_<key>` | `labels.<key>` | ラベル |
+| `load`, `duration_s` | `load`, `elapsedMs` | 設定した負荷と、実際の実行時間 |
+| `regions` | `regions[].region` | 送信元のリージョン。ローカル PC の場合は `local` |
+| `criteria` | `options.pass` | 合格条件 |
+| `max_ms`, `mean_ms`, `p50_ms`, `p75_ms`, `p90_ms`, `p95_ms`, `p99_ms` | `latencyMs` | レスポンスタイム（ミリ秒）。パーセンタイルの誤差は約 1.5% |
+| `error_rate` | `errorRate` | エラー率（0〜1）。種類別の件数は JSON の `errors` に含まれる |
+| `under_800_ms`, `from_800_to_1200_ms`, `from_1200_ms` | `responses` | レスポンスタイムの区分ごとの件数 |
+| `requests`, `requests_per_second` | `requests`, `achievedRps` | 完了したリクエスト数と、1 秒あたりの平均 |
+| `skipped_iterations` | `droppedIterations` | スキップされたイテレーションの数 |
+| `result`, `reason` | `result`, `reason` | 結果（`ok`、`failed`、`aborted`、`stopped`）とその理由 |
+
+JSON には、リージョン別の計測値（`regions`）、レスポンスタイムの推移（`series`）、コマンドの開始時刻（`batch`）も含まれます。同じコマンドで実行したシナリオの `batch` は同じ値になります。
+
+対象の CPU やメモリの使用率は計測されません。監視ツールで、`started_at` から `ended_at` までの値を確認してください。
+
+## エラーの種類
+
+| 種類 | 原因 |
+| --- | --- |
+| `status_4xx`, `status_5xx` | 対象が 4xx または 5xx のステータスコードを返した |
+| `timeout` | `timeout` 以内にレスポンスがなかった |
+| `network` | 接続に失敗した |
+| `host_not_allowed` | ホストが `hosts` に含まれていない |
+| `script_error` | `run` で例外が発生した |

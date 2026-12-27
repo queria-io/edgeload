@@ -37,7 +37,7 @@ The results stay on your computer. Nothing is uploaded.
 npx edgeload https://api.example.com/v1/x --cloud --region weur --region apac
 ```
 
-This needs a Cloudflare account on the **Workers Paid** plan and a host that you own. The first time, edgeload shows the Worker it will create in your account and asks before it creates it. See [Send from several regions](https://edgeload.udus.dev/cloud).
+This needs a Cloudflare account on the **Workers Paid** plan and a host that you own. The first time, edgeload shows the Worker it will create in your account and asks before it creates it. See [Distributed load testing](https://edgeload.udus.dev/cloud).
 
 ## What You Can Do
 
@@ -47,7 +47,7 @@ This needs a Cloudflare account on the **Workers Paid** plan and a host that you
 - [Fail a build when responses get slower](https://edgeload.udus.dev/ci)
 - [Let an AI agent write and run the tests](https://edgeload.udus.dev/ai-agents): `npx skills add udus122/edgeload`
 
-See the [reference](https://edgeload.udus.dev/reference) for all commands and options, and [how it works](https://edgeload.udus.dev/how-it-works) for the regions, the limits and the cost.
+See the [reference](https://edgeload.udus.dev/cli) for all commands and options, and [how it works](https://edgeload.udus.dev/how-it-works) for the regions, the limits and the cost.
 
 ## Responsible Use
 

@@ -1,0 +1,103 @@
+---
+title: Sharing results
+description: Send results to Slack, comment on a pull request, or build your own HTML report
+---
+
+`run` and `report` can print their results for other commands. Use these examples as they are, or change them for your team.
+
+## Slack
+
+Set `SLACK_WEBHOOK_URL` to the URL of a Slack [incoming webhook](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/). You also need [jq](https://jqlang.org/).
+
+```bash
+set -o pipefail
+npx edgeload run --json \
+  | jq -s '{ text: map("\(.result) \(.scenario): p95 \(.latencyMs.p95 // 0 | round) ms, errors \(.errorRate * 10000 | round / 100)%") | join("\n") }' \
+  | curl --fail -H "Content-Type: application/json" --data-binary @- "$SLACK_WEBHOOK_URL"
+```
+
+The message has one line for each scenario:
+
+```text
+ok items: p95 212 ms, errors 0%
+failed search: p95 803 ms, errors 0%
+```
+
+## Pull request comment
+
+This GitHub Actions workflow posts the Markdown report as a comment, and updates the comment on later pushes. It keeps the results of `main` in the Actions cache, so the report compares each pull request with `main`.
+
+```yaml title=".github/workflows/load-test.yml"
+name: Load test
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  load-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - uses: actions/cache/restore@v6
+        with:
+          path: results
+          key: load-test-${{ github.run_id }}
+          restore-keys: load-test-
+      - run: npx edgeload run --note "$GITHUB_SHA" --md > report.md
+      - if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        run: gh pr comment "$PR" --body-file report.md --edit-last --create-if-none
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+      - if: ${{ !cancelled() && github.event_name == 'push' }}
+        uses: actions/cache/save@v6
+        with:
+          path: results
+          key: load-test-${{ github.run_id }}
+```
+
+If a scenario misses its limits, the comment is posted and the job fails. The first comparison appears after the workflow has run on `main`. For pull requests from forks, the token can't write, so the comment step fails.
+
+## HTML report
+
+This script makes an HTML table with the newest run first. It shows p95 next to the previous run with the same load, and marks failed runs in red.
+
+```js title="report.mjs"
+import { text } from "node:stream/consumers";
+
+const runs = (await text(process.stdin)).trim().split("\n").map((line) => JSON.parse(line));
+const escape = (value) => String(value).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+const p95 = (run) => run?.latencyMs ? `${Math.round(run.latencyMs.p95)} ms` : "-";
+const before = (run, index) =>
+  runs.slice(0, index).findLast(({ scenario, load }) => scenario === run.scenario && load === run.load);
+
+const row = (run, index) => `<tr class="${run.result}">
+  <td>${run.startedAt.slice(0, 16)}<td>${escape(run.scenario)}<td>${escape(run.note)}
+  <td>${p95(before(run, index))}<td>${p95(run)}
+  <td>${(run.errorRate * 100).toFixed(2)}%<td>${run.result}</tr>`;
+
+console.log(`<!doctype html><meta charset="utf-8"><title>${escape(runs[0].name)}</title>
+<style>
+  body { font: 16px sans-serif }
+  table { border-collapse: collapse }
+  td, th { padding: 8px 16px; text-align: left; border-bottom: 1px solid #ddd }
+  .failed { background: #fde8e8 }
+</style>
+<h1>${escape(runs[0].name)}</h1>
+<table><tr><th>Started<th>Scenario<th>Note<th>p95 before<th>p95<th>Errors<th>Result</tr>
+${runs.map(row).reverse().join("\n")}</table>`);
+```
+
+```bash
+npx edgeload report --json | node report.mjs > report.html
+```
+
+For the other fields, see the [reference](/result-fields).
