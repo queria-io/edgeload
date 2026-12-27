@@ -52,7 +52,7 @@ A test runs in parts of 5 seconds. After `Ctrl+C`, or when your computer loses i
 ## Limits
 
 - An iteration can take up to about 4 minutes. A longer one ends early.
-- A test needs at least twice as many concurrent functions in a region as it has runners there. New AWS accounts have a low limit. If it is too low, edgeload prints an error before the test starts.
+- A test needs at least twice as many concurrent functions in a region as it has runners there. New AWS accounts can have a limit of 10, which allows 5 runners, or 1,000 requests per second, in each region. If the limit is too low, edgeload prints an error before the test starts.
 
 ## Cost
 
