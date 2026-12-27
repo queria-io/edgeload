@@ -1,5 +1,6 @@
-import { outcome } from "../outcome";
+import { criteria, failure, outcome } from "../outcome";
 import type { Result } from "./history";
+import { loadText } from "./options";
 import { errorRate, headline, integer, ms, percent, time, type Compared, type Page } from "./page";
 
 type Cell = string | number;
@@ -9,7 +10,7 @@ const plain = (value: Cell) => String(value).replace(/\s+/g, " ").replace(/[\\|<
 const row = (cells: string[]) => `| ${cells.join(" | ")} |`;
 const table = (head: string[], rows: string[][]) => [row(head), row(head.map(() => "---")), ...rows.map(row)].join("\n");
 const latency = ({ status: { total } }: Result, key: "p50" | "p95" | "p99" | "max") => total.latencyMs ? ms(total.latencyMs[key]) : "–";
-const settings = ({ status: { options, regions } }: Result) => `${options.rate}/s for ${options.duration} from ${regions.map(({ region }) => region).join(", ")}`;
+const settings = ({ status: { options, regions } }: Result) => `${loadText(options)} from ${regions.map(({ region }) => region).join(", ")}`;
 
 function comparison({ result, previous }: Compared) {
   const line = (name: string, value: (run: Result) => string) => [name, value(result), ...(previous ? [value(previous)] : [])];
@@ -32,7 +33,8 @@ export function markdown(page: Page, base: string) {
 
 ${plain(headline(page))}.
 
-- Result: ${outcome(status)}
+- Result: ${outcome(status)}${failure(status) ? ` (${failure(status)})` : ""}
+- Criteria: ${criteria(status) || "none set"}
 - Started: ${time(startedAt)}
 - Load: ${settings(result)}
 ${note ? `- Note: ${plain(note)}\n` : ""}${errors ? `- Errors: ${errors}\n` : ""}- Raw data: ${base}${id}.json

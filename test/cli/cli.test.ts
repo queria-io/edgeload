@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { RunStatus } from "../../src/protocol";
+import type { Pass, RunStatus } from "../../src/protocol";
 import { failure } from "../../src/outcome";
 import { afterInit, parseCommand } from "../../src/cli/args";
 import { captureDeployUrl, deploy, fingerprint, isDeployed, parseAuthToken, waitUntilReady, wranglerConfig } from "../../src/cli/deploy";
@@ -106,6 +106,10 @@ describe("deployment", () => {
     expect(read({ ...get, run })).toThrow("Scenario a: Expected either url or run");
     expect(read({ rate, duration })).toThrow("Scenario a: Expected either url or run");
     expect(read({ ...get, duration: "soon" })).toThrow("Scenario a: Expected a positive duration");
+    expect(read({ ...get, stages: [get] })).toThrow("Expected either stages");
+    expect(read({ url: get.url, stages: [] })).toThrow("Invalid stages");
+    expect(read({ ...get, pass: { p59: "1s" } })).toThrow("Unknown pass.p59");
+    expect(read({ ...get, pass: { p95: 500 } })).toThrow("Expected a positive duration");
     expect(() => project.readConfig(undefined as never)).toThrow("default export");
   });
 
@@ -309,6 +313,12 @@ Run aborted: error rate threshold exceeded after 2.0s`);
     expect(failure(done)).toBeUndefined();
     expect(failure({ ...done, total: { ...totals, errors: { status_5xx: 30, timeout: 10 } } })).toBe("Every request failed");
     expect(failure({ ...done, total: { ...totals, requests: 0, errors: {} } })).toBe("No request completed");
+  });
+
+  it("fails a finished run that misses its criteria", () => {
+    const withPass = (pass: Pass) => failure({ ...sample, state: "done", options: { rate: 24, duration: "2m", pass } });
+    expect(withPass({ p95: "5ms", errorRate: 0.075 })).toBeUndefined();
+    expect(withPass({ p95: "4ms", max: "1s", errorRate: 0.05 })).toBe("p95 is 5 ms, more than 4ms; 7.5% of the requests failed, more than 5%");
   });
 
   it("suggests a rate per runner that suits the response time", () => {

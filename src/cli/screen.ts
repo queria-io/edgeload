@@ -1,8 +1,9 @@
 import { styleText } from "node:util";
+import { errorRate as rateOf } from "../outcome";
 import type { RunStatus, Totals } from "../protocol";
 
-const failed = ({ errors }: Totals) => Object.values(errors).reduce((sum, count) => sum + count, 0);
-const errorRate = (totals: Totals) => `${(totals.requests ? (100 * failed(totals)) / totals.requests : 0).toFixed(2)}%`;
+const errorCount = ({ errors }: Totals) => Object.values(errors).reduce((sum, count) => sum + count, 0);
+const errorRate = (totals: Totals) => `${(100 * rateOf(totals)).toFixed(2)}%`;
 const integer = (value: number) => Math.round(value).toLocaleString("en-US");
 const milliseconds = (value: number) => value < 10 ? value.toFixed(1) : integer(value);
 const seconds = (ms: number) => {
@@ -43,7 +44,7 @@ function table({ regions, total }: RunStatus) {
   const row = (name: string, totals: Totals) => [
     name, integer(totals.requests), totals.achievedRps.toFixed(1),
     ...COLUMNS.map((key) => totals.latencyMs ? milliseconds(totals.latencyMs[key]) : "-"),
-    integer(failed(totals)),
+    integer(errorCount(totals)),
   ];
   return align([
     ["region", "requests", "req/s", ...COLUMNS, "errors"],

@@ -1,7 +1,7 @@
 import config from "edgeload-config";
 import type { StartRunRequest } from "../protocol";
 import { type Env } from "./coordinator";
-import { validate } from "./options";
+import { override, validate } from "./options";
 import { markdown, sequenceMarkdown } from "./markdown";
 import { html, sequenceHtml } from "./page";
 
@@ -76,7 +76,7 @@ export default {
           throw new Error("Invalid run overrides");
         }
         const { url: _url, headers: _headers, run: _run, ...defaults } = scenario;
-        options = { ...defaults, ...overrides };
+        options = override(defaults, overrides ?? {});
         validate(options);
         labels = { title: label(body.title) || "edgeload", note: label(body.note), sequence: sequence ?? null };
       } catch (err) {

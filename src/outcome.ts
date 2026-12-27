@@ -1,11 +1,33 @@
-import type { RunStatus } from "./protocol";
+import type { RunStatus, Totals } from "./protocol";
+import { milliseconds } from "./worker/options";
+
+export function errorRate({ requests, errors }: Totals) {
+  return requests ? Object.values(errors).reduce((sum, count) => sum + count, 0) / requests : 0;
+}
+
+const percent = (value: number) => `${Number((100 * value).toFixed(2))}%`;
+const LATENCIES = ["p50", "p90", "p95", "p99", "max"] as const;
+
+/** What the run had to meet, such as "p95 up to 500ms". */
+export const criteria = ({ options: { pass = {} } }: RunStatus) => [
+  ...LATENCIES.flatMap((key) => pass[key] === undefined ? [] : `${key} up to ${pass[key]}`),
+  ...(pass.errorRate === undefined ? [] : [`errors up to ${percent(pass.errorRate)}`]),
+].join(", ");
 
 /** Why a run that reached its end still counts as failed. */
-export function failure({ state, total }: RunStatus) {
+export function failure({ state, total, options: { pass = {} } }: RunStatus) {
   if (state !== "done") return;
   if (!total.requests) return "No request completed";
-  const errors = Object.values(total.errors).reduce((sum, count) => sum + count, 0);
-  if (errors >= total.requests) return "Every request failed";
+  if (errorRate(total) === 1) return "Every request failed";
+  const exceeded = LATENCIES.flatMap((key) => {
+    const limit = pass[key];
+    const value = total.latencyMs?.[key] ?? 0;
+    return limit !== undefined && value > milliseconds(limit) ? `${key} is ${Math.ceil(value)} ms, more than ${limit}` : [];
+  });
+  if (pass.errorRate !== undefined && errorRate(total) > pass.errorRate) {
+    exceeded.push(`${percent(errorRate(total))} of the requests failed, more than ${percent(pass.errorRate)}`);
+  }
+  return exceeded.length ? exceeded.join("; ") : undefined;
 }
 
 /** The result of a run in one word. */

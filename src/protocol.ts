@@ -13,12 +13,32 @@ export type Region =
   | "afr"
   | "me";
 
-/** How a scenario runs. */
-export interface Options {
+export interface Stage {
   /** Scenario iterations started per second, summed over all regions. */
   rate: number;
-  /** Test length, e.g. "30s", "2m", "1h". */
+  /** Length, e.g. "30s", "2m", "1h". */
   duration: string;
+}
+
+/** What a run must meet to pass. */
+export interface Pass {
+  /** The longest response time allowed, e.g. "500ms". */
+  p50?: string;
+  p90?: string;
+  p95?: string;
+  p99?: string;
+  max?: string;
+  /** The highest share of failed requests allowed (0..1). */
+  errorRate?: number;
+}
+
+/** One rate for the whole test, or stages with a rate each, one after another. */
+type Load = Stage & { stages?: never } | { stages: Stage[]; rate?: never; duration?: never };
+
+/** How a scenario runs. */
+export type Options = Load & {
+  /** Without it, a run fails only when it ends early or when every request fails. */
+  pass?: Pass;
   /** Stop every runner when errors / requests exceeds this (0..1). */
   abortOnErrorRate?: number;
   /** Regions to place runners in. Default: chosen by the Worker. */
@@ -30,9 +50,12 @@ export interface Options {
    * in flight at most, so lower this for a target slower than about 120 ms: more runners share the rate.
    */
   ratePerRunner?: number;
-}
+};
 
-/** Minimal HTTP client passed to the scenario's default export. */
+/** Settings that the flags of the CLI replace. `rate` and `duration` also replace the stages. */
+export type Overrides = Partial<Stage & Pick<Options, "abortOnErrorRate" | "regions" | "ratePerRunner">>;
+
+/** Minimal HTTP client passed to the `run` of a scenario. */
 export interface Http {
   get(url: string, init?: RequestInit): Promise<Response>;
   post(url: string, body?: BodyInit | null, init?: RequestInit): Promise<Response>;
@@ -87,7 +110,7 @@ export interface StartRunRequest {
   /** What `setup` returned. Kept only while the run lasts. */
   values?: Record<string, unknown>;
   /** Overrides for the bundled options (e.g. from CLI flags). */
-  overrides?: Partial<Options>;
+  overrides?: Overrides;
   /** What is tested. Runs with the same title are compared on the result page. */
   title?: string;
   /** Shown on the result page. */

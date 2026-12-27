@@ -8,12 +8,14 @@ import { error, stats, type Stats } from "./stats";
 const TICK_MS = 100;
 const SLICE_MS = 10_000;
 
+interface RunnerStage { rate: number; durationMs: number }
+
 export interface RunnerConfig {
   /** Name of the scenario in the config. */
   scenario: string;
   /** What `setup` returned. Removed when the runner stops. */
   values: Record<string, unknown>;
-  rate: number;
+  stages: RunnerStage[];
   /** Fraction of an iteration (0..1) this runner starts later than the first one, so that runners take turns. */
   phase: number;
   stopAt: number;
@@ -21,7 +23,15 @@ export interface RunnerConfig {
 }
 
 /** Iterations a runner is due to start before a tick. */
-export const iterationsBefore = (tick: number, rate: number, phase: number) => Math.ceil(tick * rate / (1000 / TICK_MS) - phase);
+export function iterationsBefore(tick: number, stages: RunnerStage[], phase: number) {
+  let left = tick * TICK_MS;
+  let started = 0;
+  for (const { rate, durationMs } of stages) {
+    started += rate * Math.min(left, durationMs) / 1000;
+    left = Math.max(0, left - durationMs);
+  }
+  return Math.ceil(started - phase);
+}
 
 /** The values the scenario asked for by name, without the Worker's own bindings. */
 export function scenarioSecrets(env: WorkerVars): Record<string, string> {
@@ -82,7 +92,7 @@ export class Runner extends DurableObject<WorkerVars> {
   async alarm() {
     const p = this.#progress;
     if (!p || p.stopped) return;
-    const { rate, phase, stopAt, timeoutMs } = p.config;
+    const { stages, phase, stopAt, timeoutMs } = p.config;
     const values = { ...this.#secrets, ...p.config.values };
     const scenario = config.scenarios[p.config.scenario];
     // Only a deploy during the run can remove it.
@@ -90,7 +100,7 @@ export class Runner extends DurableObject<WorkerVars> {
     const sliceStart = Date.now();
     const firstTickAt = p.firstTickAt ??= sliceStart;
     const end = Math.min(stopAt, sliceStart + SLICE_MS);
-    const slots = (tick: number) => iterationsBefore(tick, rate, phase);
+    const slots = (tick: number) => iterationsBefore(tick, stages, phase);
     while (!p.stopped) {
       const now = Date.now();
       const tickAt = firstTickAt + p.tick * TICK_MS;

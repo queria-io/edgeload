@@ -1,5 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import type { RunStatus, WorkerVars } from "../protocol";
+import { loadText } from "./options";
 
 /** Response times and throughput between two moments of a run. */
 export interface Point {
@@ -25,7 +26,7 @@ const MAX_RESULTS = 1_000;
 const LISTED = 100;
 
 const settings = ({ status: { options, regions } }: Result) =>
-  JSON.stringify([options.rate, options.duration, regions.map(({ region }) => region)]);
+  JSON.stringify([loadText(options), regions.map(({ region }) => region)]);
 
 /** Keeps the results of the finished runs. One for the whole Worker. */
 export class History extends DurableObject<WorkerVars> {

@@ -1,19 +1,47 @@
-import type { Options, Region } from "../protocol";
+import type { Options, Overrides, Region, Stage } from "../protocol";
 
 const REGIONS: readonly Region[] = ["wnam", "enam", "sam", "weur", "eeur", "apac", "oc", "afr", "me"];
 const DEFAULT_REGIONS: Region[] = ["wnam", "weur", "apac"];
 const MAX_RATE_PER_RUNNER = 50;
 
-function milliseconds(value: string) {
+export function milliseconds(value: string) {
   const [, amount, unit] = typeof value === "string" ? /^(\d+(?:\.\d+)?)(ms|s|m|h)$/.exec(value) ?? [] : [];
   const ms = Number(amount) * (unit === "ms" ? 1 : unit === "s" ? 1_000 : unit === "m" ? 60_000 : 3_600_000);
   if (!Number.isSafeInteger(ms) || ms <= 0) throw new Error("Expected a positive duration such as 2m or 250ms");
   return ms;
 }
 
+const stagesOf = (options: Options): Stage[] => options.stages ?? [{ rate: options.rate, duration: options.duration }];
+
+/** Such as "10/s for 30s, then 200/s for 2m". */
+export const loadText = (options: Options) => stagesOf(options).map(({ rate, duration }) => `${rate}/s for ${duration}`).join(", then ");
+
+export function override(options: Options, { rate, duration, ...others }: Overrides): Options {
+  if (rate === undefined && duration === undefined) return { ...options, ...others };
+  const { stages, rate: oldRate, duration: oldDuration, ...rest } = options;
+  if (stages && (rate === undefined || duration === undefined)) throw new Error("Give both --rate and --duration to replace the stages");
+  return { ...rest, ...others, rate: rate ?? oldRate ?? NaN, duration: duration ?? oldDuration ?? "" };
+}
+
+function validatePass({ errorRate, ...latencies }: NonNullable<Options["pass"]>) {
+  if (errorRate !== undefined && !(errorRate >= 0 && errorRate <= 1)) throw new Error("Invalid pass.errorRate: expected 0 to 1");
+  for (const [name, limit] of Object.entries(latencies)) {
+    if (!["p50", "p90", "p95", "p99", "max"].includes(name)) throw new Error(`Unknown pass.${name}`);
+    milliseconds(limit);
+  }
+}
+
 export function validate(options: Options) {
-  const { rate, abortOnErrorRate, regions = DEFAULT_REGIONS, ratePerRunner = MAX_RATE_PER_RUNNER } = options;
-  if (!Number.isFinite(rate) || rate <= 0 || rate > Number.MAX_SAFE_INTEGER) throw new Error("Invalid rate");
+  const { pass, abortOnErrorRate, regions = DEFAULT_REGIONS, ratePerRunner = MAX_RATE_PER_RUNNER } = options;
+  if (options.stages !== undefined && (!Array.isArray(options.stages) || !options.stages.length)) throw new Error("Invalid stages");
+  if (options.stages && (options.rate !== undefined || options.duration !== undefined)) {
+    throw new Error("Expected either stages, or rate and duration");
+  }
+  const stages = stagesOf(options).map(({ rate, duration }) => {
+    if (!Number.isFinite(rate) || rate <= 0 || rate > Number.MAX_SAFE_INTEGER) throw new Error("Invalid rate");
+    return { rate, durationMs: milliseconds(duration) };
+  });
+  if (pass) validatePass(pass);
   if (!Number.isFinite(ratePerRunner) || ratePerRunner <= 0 || ratePerRunner > MAX_RATE_PER_RUNNER) {
     throw new Error(`Invalid ratePerRunner: expected more than 0 and at most ${MAX_RATE_PER_RUNNER}`);
   }
@@ -23,8 +51,8 @@ export function validate(options: Options) {
       (!Number.isFinite(abortOnErrorRate) || abortOnErrorRate < 0 || abortOnErrorRate > 1)) {
     throw new Error("Invalid abortOnErrorRate");
   }
-  const durationMs = milliseconds(options.duration);
+  const durationMs = stages.reduce((sum, stage) => sum + stage.durationMs, 0);
   const timeoutMs = milliseconds(options.timeout === undefined ? "30s" : options.timeout);
   if (!Number.isSafeInteger(Date.now() + durationMs) || timeoutMs > 2_147_483_647) throw new Error("Duration or timeout is too large");
-  return { regions, durationMs, timeoutMs, ratePerRunner };
+  return { stages, maxRate: Math.max(...stages.map(({ rate }) => rate)), regions, durationMs, timeoutMs, ratePerRunner };
 }

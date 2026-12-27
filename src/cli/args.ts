@@ -1,5 +1,5 @@
 import { parseArgs } from "node:util";
-import type { Options, Region } from "../protocol";
+import type { Overrides, Region } from "../protocol";
 
 export const help = `Usage:
   edgeload https://api.example.com/path [options]
@@ -33,7 +33,7 @@ export const afterInit = (dir?: string, url?: string) => [
 
 const regions: readonly Region[] = ["wnam", "enam", "sam", "weur", "eeur", "apac", "oc", "afr", "me"];
 
-export interface RunFlags { overrides: Partial<Options>; note?: string; json: boolean }
+export interface RunFlags { overrides: Overrides; note?: string; json: boolean }
 
 type Command = { command: "help" } | { command: "version" } | {
   command: "init"; path?: string; url?: string;
@@ -97,7 +97,7 @@ export function parseCommand(args: string[]): Command {
     throw new Error("Run flags are only available with a URL or edgeload run");
   }
   if (command === "deploy") return { command, config: values.config };
-  const overrides: Partial<Options> = {};
+  const overrides: Overrides = {};
   if (values.rate !== undefined) overrides.rate = positive("--rate", values.rate);
   if (values["rate-per-runner"] !== undefined) {
     overrides.ratePerRunner = positive("--rate-per-runner", values["rate-per-runner"]);

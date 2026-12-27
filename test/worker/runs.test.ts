@@ -1,7 +1,7 @@
 import { runInDurableObject, SELF } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { expect, it } from "vitest";
-import type { Options, RunStatus } from "../../src/protocol";
+import type { Overrides, RunStatus } from "../../src/protocol";
 import worker from "../../src/worker/index";
 import type { Env } from "../../src/worker/coordinator";
 import { iterationsBefore } from "../../src/worker/runner";
@@ -15,7 +15,7 @@ type WorkerEnv = Env;
 
 const headers = { Authorization: "Bearer local-test-token" };
 
-async function start(overrides?: Partial<Options>, mode = "ok") {
+async function start(overrides?: Overrides, mode = "ok") {
   await env.TARGET.fetch("https://target.test/mode", { method: "POST", body: mode });
   const response = await SELF.fetch("https://worker.test/runs", {
     method: "POST", headers, body: JSON.stringify({ scenario: "main", overrides }),
@@ -76,7 +76,7 @@ it("paces a short run and freezes its final totals", async () => {
 it("starts a late runner without counting startup time as dropped iterations", async () => {
   const runner = env.RUNNER.get(env.RUNNER.newUniqueId());
   const now = Date.now();
-  const config = { scenario: "main", values: {}, rate: 10, phase: 0, startAt: now - 1_000, stopAt: now + 2_000, timeoutMs: 100 };
+  const config = { scenario: "main", values: {}, stages: [{ rate: 10, durationMs: 3_000 }], phase: 0, startAt: now - 1_000, stopAt: now + 2_000, timeoutMs: 100 };
   await runner.start(config);
   try {
     await expect.poll(async () => (await runner.snapshot()).iterations).toBeGreaterThan(0);
@@ -103,7 +103,7 @@ it("divides the rate among more runners when ratePerRunner is lower", async () =
 
 it("keeps the total rate when each runner starts less than one iteration", async () => {
   const runners = 21;
-  const total = (tick: number) => Array.from({ length: runners }, (_, i) => iterationsBefore(tick, 10 / runners, i / runners))
+  const total = (tick: number) => Array.from({ length: runners }, (_, i) => iterationsBefore(tick, [{ rate: 10 / runners, durationMs: 60_000 }], i / runners))
     .reduce((a, b) => a + b, 0);
   // 10 per second is one per 100 ms tick.
   for (const tick of [0, 1, 7, 20, 100]) expect(Math.abs(total(tick) - tick)).toBeLessThanOrEqual(1);
@@ -237,4 +237,20 @@ it("passes what setup returned to the scenario and forgets it after the run", as
   const stored = await runInDurableObject(env.RUNNER.getByName(`${id}:wnam:0`), (_, state) => state.storage.get("progress"));
   expect(JSON.stringify(stored)).not.toContain("secret-value");
   expect(await (await SELF.fetch(`https://worker.test/r/${id}.json`)).text()).not.toContain("secret-value");
+}, 8_000);
+
+it("runs the stages one after another and checks what must pass", async () => {
+  const before = (tick: number) => iterationsBefore(tick, [{ rate: 10, durationMs: 1_000 }, { rate: 50, durationMs: 1_000 }], 0);
+  expect([5, 10, 11, 20, 30].map(before)).toEqual([5, 10, 15, 60, 60]);
+
+  await env.TARGET.fetch("https://target.test/mode", { method: "POST", body: "slow" });
+  const begin = (overrides: object) => SELF.fetch("https://worker.test/runs", { method: "POST", headers, body: JSON.stringify({ scenario: "stages", overrides }) });
+  expect((await begin({ rate: 5 })).status).toBe(400);
+  const { id } = await (await begin({})).json<RunStatus>();
+  const done = await finished(id, "done");
+  expect(done.total.iterations + done.total.droppedIterations).toBeGreaterThan(20);
+  const page = await (await SELF.fetch(`https://worker.test/r/${id}`)).text();
+  expect(page).toMatch(/<h1>p95 is \d+ ms, more than 100ms<\/h1>/);
+  expect(page).toContain("5/s for 1s, then 30/s for 1s");
+  expect(await (await SELF.fetch(`https://worker.test/r/${id}.md`)).text()).toContain("- Criteria: p95 up to 100ms, errors up to 1%");
 }, 8_000);

@@ -40,15 +40,15 @@ export class Coordinator extends DurableObject<Env> {
 
   async start(id: string, scenario: string, options: Options, labels: Labels, values: Record<string, unknown>) {
     return this.#serial(async () => {
-      const { regions, durationMs, timeoutMs, ratePerRunner } = validate(options);
+      const { stages, maxRate, regions, durationMs, timeoutMs, ratePerRunner } = validate(options);
       const startedAt = Date.now();
-      const runners = Math.max(1, Math.ceil(options.rate / regions.length / ratePerRunner));
+      const runners = Math.max(1, Math.ceil(maxRate / regions.length / ratePerRunner));
       const run: Run = { ...labels, id, scenario, options, regions, startedAt, stopAt: startedAt + durationMs, timeoutMs, runners };
       await Promise.all([this.ctx.storage.put("run", run), this.ctx.storage.setAlarm(Math.min(run.stopAt, startedAt + WATCH_MS))]);
       try {
         await this.#fanOut(run, (runner, region, i) => runner.start({
           scenario, values,
-          rate: options.rate / regions.length / runners, stopAt: run.stopAt, timeoutMs,
+          stages: stages.map((stage) => ({ ...stage, rate: stage.rate / regions.length / runners })), stopAt: run.stopAt, timeoutMs,
           phase: (i * regions.length + region) / (regions.length * runners),
         }));
       } catch (err) {

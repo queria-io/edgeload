@@ -27,7 +27,7 @@ export function droppedAdvice({ options, regions, total }: RunStatus) {
   if (!total.droppedIterations) return;
   const start = `${total.droppedIterations} iterations were skipped because the runners were busy.`;
   const runners = regions.reduce((sum, region) => sum + region.runners, 0);
-  const current = options.rate / runners;
+  const current = validate(options).maxRate / runners;
   // An iteration holds one of the runner's slots while its requests wait, one after another.
   const iterationSeconds = total.latencyMs && total.iterations
     ? (total.latencyMs.p95 / 1000) * Math.max(1, total.requests / total.iterations) : 0;

@@ -130,7 +130,7 @@ To send several requests in order, use an API key or keep your settings, write a
 
    When one scenario fails, the others still run. `Ctrl+C` stops the current one and does not start the rest. If the CLI loses its connection to the Worker, the test still ends at `duration`.
 
-   Flags such as `--rate` apply to every scenario of the command. With `--json`, each run is one line of JSON. Exit codes: `0` when every run completes, `1` when one is aborted or stopped early or when all of its requests failed, `2` on an error of the CLI.
+   Flags such as `--rate` apply to every scenario of the command. With `--json`, each run is one line of JSON. Exit codes: `0` when every run completes, `1` when one is aborted or stopped early when all of its requests failed or when it does not meet `pass`, `2` on an error of the CLI.
 
 4. When you no longer need it, delete the Worker from your account:
 
@@ -211,12 +211,30 @@ The returned values are sent to your Worker, kept while the run lasts, and are n
 | `url` | `string` | This or `run` | — | Send one GET request to this URL per iteration. |
 | `headers` | `object` or `(values) => object` | No | — | Headers to send to `url`. |
 | `run` | `(http, values) => Promise` | This or `url` | — | The steps of one iteration. |
-| `rate` | `number` | Yes | — | Iterations started per second, summed across all regions. |
-| `duration` | `string` | Yes | — | Test length as a positive integer with `s`, `m`, or `h` (e.g. `"30s"`, `"2m"`, `"1h"`). |
+| `rate` | `number` | Yes, or `stages` | — | Iterations started per second, summed across all regions. |
+| `duration` | `string` | Yes, or `stages` | — | Test length as a positive integer with `s`, `m`, or `h` (e.g. `"30s"`, `"2m"`, `"1h"`). |
+| `stages` | `{ rate, duration }[]` | No | — | Stages that run one after another, in place of `rate` and `duration`. |
+| `pass` | `object` | No | — | What the run must meet: `p50`, `p90`, `p95`, `p99` and `max` as `"500ms"`, and `errorRate` from `0` to `1`. |
 | `abortOnErrorRate` | `number` | No | — | Stop all Runners when `errors / requests` exceeds this ratio (`0`..`1`, checked once at least 100 requests complete). |
 | `regions` | `Region[]` | No | `["wnam", "weur", "apac"]` | Durable Object `locationHint` regions: `wnam`, `enam`, `sam`, `weur`, `eeur`, `apac`, `oc`, `afr`, `me`. |
 | `timeout` | `string` | No | `"30s"` | Per-request timeout (e.g. `"10s"`). |
 | `ratePerRunner` | `number` | No | `50` | Most iterations one Runner starts per second (up to 50). Lower it for slow targets, so that more Runners share the rate. |
+
+To find the rate at which responses slow down, raise it in steps. To fail the command when a run is too slow, for example in CI, set `pass`:
+
+```ts
+search: {
+  url: "https://api.example.com/search?q=a",
+  stages: [
+    { rate: 10, duration: "30s" },
+    { rate: 100, duration: "1m" },
+    { rate: 500, duration: "1m" },
+  ],
+  pass: { p95: "500ms", errorRate: 0.01 },
+},
+```
+
+`pass` applies to the whole run, checked at its end. `--rate` and `--duration` together replace the stages.
 
 ### `http` API
 

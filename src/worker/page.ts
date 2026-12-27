@@ -1,4 +1,5 @@
-import { outcome } from "../outcome";
+import { criteria, errorRate as rateOf, failure, outcome } from "../outcome";
+import { loadText } from "./options";
 import type { Point, Result } from "./history";
 
 export interface Compared {
@@ -19,8 +20,7 @@ const REGION_NAMES: Record<string, string> = {
 const escape = (value: string) => value.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 export const integer = (value: number) => Math.round(value).toLocaleString("en-US");
 export const ms = (value: number) => value < 10 ? value.toFixed(1) : integer(value);
-const errorCount = ({ status: { total } }: Result) => Object.values(total.errors).reduce((sum, count) => sum + count, 0);
-export const errorRate = (result: Result) => result.status.total.requests ? errorCount(result) / result.status.total.requests : 0;
+export const errorRate = ({ status }: Result) => rateOf(status.total);
 export const percent = (value: number) => `${(100 * value).toFixed(2)}%`;
 /** Such as "Dec 27, 08:40". */
 const shortTime = (at: number) => new Date(at).toLocaleString("en-US", { timeZone: "UTC", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
@@ -55,7 +55,7 @@ header .title{overflow-wrap:anywhere;color:var(--ink);font-weight:600;font-size:
 .dist .row{grid-template-columns:72px minmax(0,1fr);margin-top:6px}.dist .row>span{text-align:right;color:var(--sub)}
 .scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px;margin-top:8px}
 th{font-weight:500;color:var(--sub)}th,td{text-align:right;padding:10px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
-th:first-child,td:first-child,.note{text-align:left}td.note{white-space:normal;min-width:110px;overflow-wrap:anywhere}tr.on{background:var(--tint);font-weight:600}
+th:first-child,td:first-child,.note{text-align:left}td.note{white-space:normal;min-width:110px;overflow-wrap:anywhere}td.load{white-space:normal;min-width:110px}tr.on{background:var(--tint);font-weight:600}
 a{color:var(--now)}
 td small{display:block;font-size:12px;color:var(--sub);font-weight:400}
 footer{padding-bottom:40px;font-size:13px;color:var(--sub)}
@@ -65,6 +65,8 @@ footer{padding-bottom:40px;font-size:13px;color:var(--sub)}
 export function headline({ result, previous }: Compared) {
   const { state, reason, total } = result.status;
   if (state !== "done") return `The run was ${state}${reason ? `: ${reason}` : ""}`;
+  const failed = failure(result.status);
+  if (failed) return failed;
   if (!total.latencyMs) return "No request got a response";
   const now = `p95 is ${ms(total.latencyMs.p95)} ms`;
   const before = previous?.status.total.latencyMs?.p95;
@@ -143,9 +145,9 @@ function table({ result, runs }: Page) {
     const { id, startedAt, options, total } = run.status;
     const current = id === result.status.id;
     const latency = (["p50", "p99"] as const).map((key) => total.latencyMs ? ms(total.latencyMs[key]) : "–");
-    return `<tr${current ? ' class="on"' : ""}><td>${current ? shortTime(startedAt) : `<a href="${id}">${shortTime(startedAt)}</a>`}</td><td class="note">${escape(run.note)}</td><td>${total.latencyMs ? ms(total.latencyMs.p95) : "–"}</td><td>${percent(errorRate(run))}</td><td>${latency.join("</td><td>")}</td><td>${options.rate}</td><td>${options.duration}</td></tr>`;
+    return `<tr${current ? ' class="on"' : ""}><td>${current ? shortTime(startedAt) : `<a href="${id}">${shortTime(startedAt)}</a>`}</td><td class="note">${escape(run.note)}</td><td>${total.latencyMs ? ms(total.latencyMs.p95) : "–"}</td><td>${percent(errorRate(run))}</td><td>${latency.join("</td><td>")}</td><td class="load">${loadText(options)}</td></tr>`;
   };
-  return `<div class="scroll"><table><thead><tr><th>Date (UTC)</th><th class="note">Note</th><th>p95</th><th>Errors</th><th>p50</th><th>p99</th><th>Rate</th><th>Duration</th></tr></thead><tbody>${runs.map(row).join("")}</tbody></table></div>`;
+  return `<div class="scroll"><table><thead><tr><th>Date (UTC)</th><th class="note">Note</th><th>p95</th><th>Errors</th><th>p50</th><th>p99</th><th>Load</th></tr></thead><tbody>${runs.map(row).join("")}</tbody></table></div>`;
 }
 
 const document = (title: string, id: string, body: string) => `<!DOCTYPE html>
@@ -162,12 +164,12 @@ export function sequenceHtml(id: string, runs: Compared[]) {
     const { id: run, total, options } = result.status;
     const state = outcome(result.status);
     const p95 = total.latencyMs ? `${ms(total.latencyMs.p95)}${change(total.latencyMs.p95, previous?.status.total.latencyMs?.p95, ms)}` : "–";
-    return `<tr><td class="note"><a href="${run}">${escape(result.title)}</a></td><td class="${state === "ok" ? "good" : "bad"}">${state}</td><td>${p95}</td><td>${percent(errorRate(result))}${change(errorRate(result), previous ? errorRate(previous) : undefined, percent)}</td><td>${integer(total.requests)}</td><td>${total.achievedRps.toFixed(1)}</td><td>${options.rate}</td><td>${options.duration}</td></tr>`;
+    return `<tr><td class="note"><a href="${run}">${escape(result.title)}</a></td><td class="${state === "ok" ? "good" : "bad"}">${state}</td><td>${p95}</td><td>${percent(errorRate(result))}${change(errorRate(result), previous ? errorRate(previous) : undefined, percent)}</td><td>${integer(total.requests)}</td><td>${total.achievedRps.toFixed(1)}</td><td class="load">${loadText(options)}</td></tr>`;
   }).join("");
   return document("Scenarios", id, `<header><h1>${passed} of ${runs.length} scenarios ended without a failure</h1>
 <p>${first ? time(first.result.status.startedAt) : ""}${first?.result.note ? ` · ${escape(first.result.note)}` : ""}</p></header>
 <section><h2>Scenarios, in the order they ran</h2><p class="sub">Response times are in milliseconds. Changes are from the previous run with the same settings. Select a scenario for its details.</p>
-<div class="scroll"><table><thead><tr><th class="note">Scenario</th><th>Result</th><th>p95</th><th>Errors</th><th>Requests</th><th>Req/s</th><th>Rate</th><th>Duration</th></tr></thead><tbody>${rows}</tbody></table></div></section>`);
+<div class="scroll"><table><thead><tr><th class="note">Scenario</th><th>Result</th><th>p95</th><th>Errors</th><th>Requests</th><th>Req/s</th><th>Load</th></tr></thead><tbody>${rows}</tbody></table></div></section>`);
 }
 
 /** A page without scripts, so that a saved copy looks the same. */
@@ -176,7 +178,8 @@ export function html(page: Page) {
   const { options, startedAt, total } = status;
   const errors = Object.entries(total.errors).map(([kind, count]) => `${kind} ${integer(count)}`).join(", ");
   return document(title, status.id, `<header>${sequence ? `<p><a href="${sequence}">All scenarios</a></p>` : ""}<p class="title">${escape(title)}</p><h1>${escape(headline(page))}</h1>
-<p>${time(startedAt)} · ${options.rate}/s for ${options.duration} · from ${status.regions.map(({ region }) => region).join(", ")}${note ? ` · ${escape(note)}` : ""}</p>${keys(page)}
+<p>${time(startedAt)} · ${loadText(options)} · from ${status.regions.map(({ region }) => region).join(", ")}${note ? ` · ${escape(note)}` : ""}</p>${keys(page)}
+${criteria(status) ? `<p style="margin-top:12px">Criteria: ${escape(criteria(status))}</p>` : ""}
 ${errors ? `<p style="margin-top:12px">Errors: ${escape(errors)}</p>` : ""}</header>
 ${timeline(page)}
 <section class="two">${regions(page)}${status.distribution.length ? distribution(page) : ""}</section>
