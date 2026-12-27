@@ -26,6 +26,14 @@ export function merge(h: Histogram, other: Histogram) {
   h.max = Math.max(h.max, other.max);
 }
 
+/** What was recorded in `h` after `earlier`, a copy of it. A runner that restarts can have less than before. */
+export function since(h: Histogram, earlier: Histogram): Histogram {
+  return {
+    buckets: h.buckets.map((count, i) => Math.max(0, count - (earlier.buckets[i] ?? 0))),
+    count: Math.max(0, h.count - earlier.count), sum: h.sum - earlier.sum, min: h.min, max: h.max,
+  };
+}
+
 export function quantile(h: Histogram, q: number) {
   if (!h.count) return null;
   let rank = Math.max(1, Math.ceil(q * h.count));
@@ -37,6 +45,22 @@ export function quantile(h: Histogram, q: number) {
     }
   }
   return h.max;
+}
+
+/** The recorded values in at most `size` ranges, each the same factor wide. */
+export function distribution({ buckets, count, max }: Histogram, size = 10) {
+  if (!count) return [];
+  const first = buckets.findIndex(n => n > 0);
+  const last = buckets.reduce((found, n, i) => n > 0 ? i : found, first);
+  const step = Math.ceil((last - first + 1) / size);
+  return Array.from({ length: Math.ceil((last - first + 1) / step) }, (_, i) => {
+    const start = first + i * step;
+    const end = start + step - 1;
+    return {
+      upToMs: end >= last ? max : GROWTH ** end,
+      count: buckets.subarray(start, end + 1).reduce((sum, n) => sum + n, 0),
+    };
+  });
 }
 
 export function summarize(h: Histogram): LatencySummary | null {

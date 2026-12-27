@@ -1,30 +1,54 @@
 import { parseArgs } from "node:util";
-import type { Options, Region } from "../protocol";
+import type { Overrides, Region } from "../protocol";
 
 export const help = `Usage:
+  edgeload https://api.example.com/path [options]
+
+With scenarios in edgeload.config.ts:
   edgeload init [dir] [https://api.example.com/path]
-  edgeload deploy [scenario.js]
-  edgeload run [scenario.js] [--rate n] [--duration 2m] [--region weur --region apac] [--rate-per-runner n] [--json]
-  edgeload --version
+  edgeload run [name ...] [options]
+                       Runs these scenarios, or all of them, one after another
+  edgeload deploy
+  edgeload delete      Deletes the Worker and its result pages from your account
+
+Options:
+  -q, --rate n         Iterations started per second (default for a URL: 10)
+  -z, --duration 2m    Length of the test (default for a URL: 10s)
+  -H "Name: value"     Header to send, only with a URL; repeat for several
+  --region apac        Where to send from; repeat for several (default: wnam, weur, apac)
+                       One of wnam, enam, sam, weur, eeur, apac, oc, afr, me
+  --rate-per-runner n  Lower this when iterations are skipped
+  --note "text"        Shown with the result, to tell runs apart
+  --config file        Config to use (default: the nearest edgeload.config.ts)
+  --json               Print the result as JSON
+  --version, --help
 
 eload is a shorter name for the same command.`;
 
-/** The commands to type next, with the path the user gave: `run` checks and starts the scenario it is given. */
+/** The commands to type next. */
 export const afterInit = (dir?: string, url?: string) => [
   ...(dir ? [`cd ${dir}`] : []),
-  url ? "Edit the requests and the rate in scenario.js" : "Set your hostnames in edgeload.json and write your requests in scenario.js",
+  url ? "Edit the rate and the scenarios in edgeload.config.ts" : "Set your URL in edgeload.config.ts",
   "npx edgeload run",
 ].map((step, i) => `  ${i + 1}. ${step}`).join("\n");
 
-export const runCommand = (scenario?: string) => `npx edgeload run${scenario ? ` ${scenario}` : ""}`;
-
 const regions: readonly Region[] = ["wnam", "enam", "sam", "weur", "eeur", "apac", "oc", "afr", "me"];
+
+export interface RunFlags { overrides: Overrides; note?: string; json: boolean }
 
 type Command = { command: "help" } | { command: "version" } | {
   command: "init"; path?: string; url?: string;
 } | {
-  command: "deploy" | "run"; path?: string; overrides: Partial<Options>; json: boolean;
-};
+  command: "deploy"; config?: string;
+} | {
+  command: "delete"; config?: string;
+} | ({
+  command: "run"; names: string[]; config?: string;
+} & RunFlags) | ({
+  command: "url"; url: string; headers: Record<string, string>;
+} & RunFlags);
+
+const isUrl = (value: string) => /^https?:\/\//i.test(value);
 
 function positive(flag: string, value: string) {
   const number = Number(value);
@@ -34,33 +58,50 @@ function positive(flag: string, value: string) {
   return number;
 }
 
+function parseHeaders(lines: string[]) {
+  return Object.fromEntries(lines.map((line) => {
+    const [, name, value] = /^([\w!#$%&'*+.^`|~-]+):\s*(.*)$/.exec(line) ?? [];
+    // The value may be a token, so the message leaves it out.
+    if (name === undefined || value === undefined) throw new Error('Expected -H "Name: value"');
+    return [name, value];
+  }));
+}
+
 export function parseCommand(args: string[]): Command {
   const { values, positionals: [command, path, ...extra] } = parseArgs({
     args, allowPositionals: true,
     options: {
       help: { type: "boolean", short: "h" },
       version: { type: "boolean", short: "v" },
-      rate: { type: "string" },
+      rate: { type: "string", short: "q" },
       "rate-per-runner": { type: "string" },
-      duration: { type: "string" },
+      duration: { type: "string", short: "z" },
       region: { type: "string", multiple: true },
+      header: { type: "string", short: "H", multiple: true },
+      note: { type: "string" },
       json: { type: "boolean" },
+      config: { type: "string" },
     },
   });
   if (values.help) return { command: "help" };
   if (values.version) return { command: "version" };
   if (command === "init" && !Object.keys(values).length) {
     const given = [path, ...extra].filter((value) => value !== undefined);
-    const [url, ...otherUrls] = given.filter((value) => /^https?:\/\//i.test(value));
-    const [dir, ...otherDirs] = given.filter((value) => !/^https?:\/\//i.test(value));
+    const [url, ...otherUrls] = given.filter(isUrl);
+    const [dir, ...otherDirs] = given.filter((value) => !isUrl(value));
     if (otherUrls.length || otherDirs.length) throw new Error(help);
     return { command, path: dir, url };
   }
-  if (extra.length || (command !== "init" && command !== "deploy" && command !== "run")) throw new Error(help);
-  if (command === "init" || (command === "deploy" && Object.keys(values).length)) {
-    throw new Error("Run flags are only available with edgeload run");
+  const url = command !== undefined && isUrl(command) ? command : undefined;
+  const names = [path, ...extra].filter((value) => value !== undefined);
+  const bare = command === "deploy" || command === "delete";
+  if (url ? names.length || values.config !== undefined : (command !== "init" && !bare && command !== "run") || names.some(isUrl) || (bare && names.length > 0)) throw new Error(help);
+  if (!url && values.header) throw new Error("-H is only available with a URL. Set headers in your config");
+  if (command === "init" || (bare && Object.keys(values).some((flag) => flag !== "config"))) {
+    throw new Error("Run flags are only available with a URL or edgeload run");
   }
-  const overrides: Partial<Options> = {};
+  if (bare) return { command, config: values.config };
+  const overrides: Overrides = {};
   if (values.rate !== undefined) overrides.rate = positive("--rate", values.rate);
   if (values["rate-per-runner"] !== undefined) {
     overrides.ratePerRunner = positive("--rate-per-runner", values["rate-per-runner"]);
@@ -76,5 +117,6 @@ export function parseCommand(args: string[]): Command {
     if (!region) throw new Error(`Unknown region: ${value}`);
     return region;
   });
-  return { command, path, overrides, json: values.json ?? false };
+  const flags = { overrides, json: values.json ?? false, ...(values.note !== undefined && { note: values.note }) };
+  return url ? { command: "url", url: new URL(url).href, headers: parseHeaders(values.header ?? []), ...flags } : { command: "run", names, config: values.config, ...flags };
 }

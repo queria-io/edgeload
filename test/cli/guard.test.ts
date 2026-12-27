@@ -55,7 +55,7 @@ describe("verifyTargets", () => {
       { verifyToken: "tok", accountId: "acc-1", apiToken: "cf-tok" },
       fetchFn,
     );
-    expect(result).toEqual({ allowed: ["one.test", "api.two.test"], rejected: [] });
+    expect(result).toEqual({ allowed: ["one.test", "api.two.test"], rejected: [], accounts: [] });
     expect(fetchFn).toHaveBeenCalledTimes(2);
   });
 
@@ -65,7 +65,7 @@ describe("verifyTargets", () => {
       return Response.json({ success: true, result: [{ name: "one.test", status: "active" }], result_info: { total_pages: 1 } });
     });
     const result = await verifyTargets(["api.one.test"], { verifyToken: "tok", apiToken: "cf-tok" }, fetchFn);
-    expect(result).toEqual({ allowed: ["api.one.test"], rejected: [] });
+    expect(result).toEqual({ allowed: ["api.one.test"], rejected: [], accounts: [] });
   });
 
   it("verifies via a single non-redirecting .well-known GET and skips DoH on success", async () => {
@@ -77,7 +77,7 @@ describe("verifyTargets", () => {
     });
 
     const result = await verifyTargets(["api.example.com"], { verifyToken: "deadbeef" }, fetchFn);
-    expect(result).toEqual({ allowed: ["api.example.com"], rejected: [] });
+    expect(result).toEqual({ allowed: ["api.example.com"], rejected: [], accounts: [] });
     expect(fetchFn).toHaveBeenCalledTimes(1);
   });
 
@@ -123,7 +123,7 @@ describe("verifyTargets", () => {
       { verifyToken: "tok-xyz", accountId: "acc", apiToken: "bad" },
       fetchFn,
     );
-    expect(result).toEqual({ allowed: ["wk.test", "dns.test"], rejected: [] });
+    expect(result).toEqual({ allowed: ["wk.test", "dns.test"], rejected: [], accounts: [] });
   });
 
   it("checks methods in order: zone -> .well-known -> DNS TXT", async () => {
@@ -137,7 +137,7 @@ describe("verifyTargets", () => {
     });
 
     const result = await verifyTargets(["target.test"], { verifyToken: "ord", accountId: "acc", apiToken: "api" }, fetchFn);
-    expect(result).toEqual({ allowed: ["target.test"], rejected: [] });
+    expect(result).toEqual({ allowed: ["target.test"], rejected: [], accounts: [] });
     expect(order).toEqual([
       "api.cloudflare.com/client/v4/zones",
       "target.test/.well-known/edgeload-ord.txt",

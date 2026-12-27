@@ -1,120 +1,271 @@
 # edgeload
 
-edgeload is an open-source load-testing tool that runs on Cloudflare Workers and Durable Objects in your own Cloudflare account. You write a scenario in JavaScript, deploy it with one command, and send traffic from several regions at once. While the test runs, the CLI shows latency percentiles (`p50`/`p90`/`p95`/`p99`), throughput and errors for all regions combined.
+edgeload is an open-source load-testing tool. Give it a URL and it sends requests from several regions at once, using Cloudflare Workers and Durable Objects in your own Cloudflare account. There are no servers to set up.
 
 ## Quick Start
 
-Requirements: Node.js 22.19+, a Cloudflare account on the **Workers Paid** plan (the Workers Free limits are too low for load testing), and a Cloudflare login: run `npx wrangler login`, or set `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. There is nothing to install: `npx` downloads edgeload the first time you run it.
+You need Node.js 22.19+, a Cloudflare account on the **Workers Paid** plan (the Workers Free limits are too low for load testing), and a host you own.
 
-1. Create a project in the current directory with the URL to test (a directory path can come before it):
+```sh
+npx edgeload https://api.example.com/v1/x
+```
+
+This sends 10 requests per second for 10 seconds from North America, Europe and Asia. While it runs, the terminal shows the progress, the throughput and the response times. At the end, you get the results for each region:
+
+```
+https://api.example.com/v1/x
+
+region  requests  req/s  p50  p90  p95  p99  max  errors
+wnam          33    3.3   68   92  101  118  118       0
+weur          33    3.3   31   39   42   44   44       0
+apac          34    3.4   57   77   80   96   96       0
+total        100   10.0   48   82   92  101  118       0
+(response times in ms)
+
+Response time
+   24 ms   3  ■■■■
+   36 ms  31  ■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■
+   54 ms  22  ■■■■■■■■■■■■■■■■■■■■■■■■■■■■
+   81 ms  30  ■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■
+  118 ms  14  ■■■■■■■■■■■■■■■■■■
+```
+
+Change the rate, the length and the regions with flags:
+
+```sh
+npx edgeload https://api.example.com/v1/x --rate 1000 --duration 1m --region weur --region apac
+```
+
+Add headers with `-H`, for example for an API key. They are sent with the run and not saved:
+
+```sh
+npx edgeload https://api.example.com/v1/x -H "Authorization: Bearer $API_TOKEN"
+```
+
+The first run needs access to your Cloudflare account. It uses `CLOUDFLARE_API_TOKEN` if set, otherwise the login of [Wrangler](https://developers.cloudflare.com/workers/wrangler/), and opens the browser if you are not logged in. Wrangler is a download of more than 100 MB if it is not on your computer yet, so a token makes the first run faster. The run then checks that you own the host (see [Target Verification](#target-verification)) and deploys a Worker named `edgeload-url` to your account. Testing the same URL again does not deploy again. The files are in `~/.edgeload/url`. When you no longer need the Worker, delete it:
+
+```sh
+npx edgeload delete --config ~/.edgeload/url/edgeload.config.js
+```
+
+## Share the Results
+
+When a run ends, the CLI prints a link to its result page. The page is served by the Worker in your account, so there is nothing else to host:
+
+```sh
+npx edgeload https://api.example.com/v1/x --note "added an index"
+```
+
+The page shows the response times during the test, by region and as a chart. It compares them with the previous run that had the same rate, duration and regions, and lists the latest 100 runs of the same test with their `--note`. Runs belong to the same test when they have the same URL or scenario name.
+
+- For AI agents, the same link returns Markdown when they ask for it (`Accept: text/markdown`), or with `.md` at the end. `.json` returns the data.
+- When you [run several scenarios](#write-a-config), you get one link that lists all of them.
+- Anyone with the link can see the page and the other runs of the same test. The link cannot be guessed, and it cannot be used to start a run. To require a login, put [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/) in front of `/r/*`.
+- To keep a copy, save the page in your browser. It has no scripts or external files.
+- The Worker keeps the latest 1,000 results. Deleting the Worker deletes them, but not the [files](#query-the-results).
+
+## Use It with an AI Agent
+
+The [skill](skills/edgeload/SKILL.md) tells coding agents how to write scenarios, run them safely and read the results:
+
+```sh
+npx skills add queria-io/edgeload
+```
+
+## Query the Results
+
+Each run is also saved as a JSON file in `results/`, next to your config (for a URL, in `~/.edgeload/url/results`). The files need no server, and you can commit them. For example, [DuckDB](https://duckdb.org/) reads them as one table:
+
+```sql
+SELECT title, note, status.total.latencyMs.p95 AS p95
+FROM 'results/*.json'
+ORDER BY status.startedAt;
+```
+
+A file has the URL or the scenario name, your note, the settings and the numbers. It has no headers, response bodies or secrets, but check that the URL and the note have none before you share it.
+
+## Write a Config
+
+To send several requests in order, use an API key or keep your settings, write a config. In CI, log in by setting `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
+
+1. Create `edgeload.config.ts` in the current directory with the URL to test (a directory path can come before it):
 
    ```sh
    npx edgeload init https://api.example.com/v1/x
    ```
 
-   This creates `edgeload.json`, a starter `scenario.js`, and your personal verification token at `.edgeload/verify-token`. The CLI adds `.edgeload/` to `.gitignore`.
+   This also creates your personal verification token at `.edgeload/verify-token` and adds `.edgeload/` to `.gitignore`.
 
-2. `edgeload.json` holds your Worker name and target hostnames:
+2. List your scenarios. For one GET request, give its `url`. For anything else, write the steps in `run`:
 
-   ```json
-   {
-     "name": "edgeload",
-     "hosts": ["api.example.com"]
-   }
+   ```ts
+   import { defineConfig } from "edgeload";
+
+   export default defineConfig({
+     scenarios: {
+       search: { url: "https://api.example.com/search?q=a", rate: 100, duration: "1m" },
+       checkout: {
+         rate: 20,
+         duration: "2m",
+         run: async (http) => {
+           await http.get("https://api.example.com/cart");
+           await http.post("https://api.example.com/checkout");
+         },
+       },
+     },
+   });
    ```
 
-   Edit `scenario.js` with your test options and requests. See [Configuration](#configuration) for the account and API keys.
+   The CLI understands TypeScript and `import` without any setup. Install `edgeload` in the project (`npm install -D edgeload`) if you want your editor to complete and check the config. The config also runs inside the Worker, so it cannot use Node.js modules or `process.env`.
 
-3. Verify target ownership, bundle the Worker, and deploy it to your account:
-
-   ```sh
-   npx edgeload deploy
-   ```
-
-   You can pass an explicit scenario path (`npx edgeload deploy path/to/scenario.js`); then pass the same path to `edgeload run`. If you cloned a project, `edgeload deploy` generates your own verification token in `.edgeload/verify-token` and prints the proof to publish for any unverified host. The first deploy creates a separate bearer token and uploads it as the `EDGELOAD_TOKEN` Worker secret. The Worker URL and bearer token are stored in `.edgeload/credentials.json` (`0600`). The command returns once the Worker answers.
-
-4. Run the test. If `scenario.js`, `edgeload.json` or a secret changed since the last deploy, `edgeload run` deploys first:
+3. Run the scenarios. The first run, and any run after you change the config or a secret, verifies the hosts and deploys the Worker first:
 
    ```sh
-   npx edgeload run
-   ```
-
-   Override bundled scenario options or output raw JSON:
-
-   ```sh
+   npx edgeload run            # all of them, from top to bottom
+   npx edgeload run checkout   # only these
    npx edgeload run --rate 500 --duration 1m --region weur --region apac
    npx edgeload run --json
    ```
 
-   Press `Ctrl+C` at any time to stop all Runners cleanly (`DELETE /runs/:id`). If the CLI loses its connection to the Worker, the test still ends at `duration`. Exit codes: `0` when the run completes (`done`), `1` when it is aborted or stopped early or when every request failed, `2` on CLI error.
+   At the end you get one table and one link to share:
 
-5. When you no longer need it, delete the Worker from your account:
-
-   ```sh
-   npx wrangler delete -c .edgeload/wrangler.jsonc
+   ```
+   scenario  result  requests  req/s  p50  p95   errors
+   search    ok         6,000  100.0   41  120    0.00%
+   checkout  failed     4,800   40.0   12   30  100.00%
+   (response times in ms)
    ```
 
-To keep the command around, install it with `npm install -g edgeload` (or `npm install -D edgeload` in a project). `eload` is a shorter name for the same command.
+   When one scenario fails, the others still run. `Ctrl+C` stops the current one and does not start the rest. If the CLI loses its connection to the Worker, the test still ends at `duration`.
+
+   Flags such as `--rate` apply to every scenario of the command. With `--json`, each run is one line of JSON. Exit codes: `0` when every run completes, `1` when one is aborted or stopped early when all of its requests failed or when it does not meet `pass`, `2` on an error of the CLI.
+
+4. When you no longer need it, delete the Worker from your account:
+
+   ```sh
+   npx edgeload delete
+   ```
+
+A new version of the Worker takes a while to reach every region. A test starts once all of its regions have it, and fails if a region sent nothing.
+
+`edgeload deploy` only verifies and deploys. It uses the account set in `accountId` or `CLOUDFLARE_ACCOUNT_ID`, otherwise the one that has the zone of your hosts. The first deploy creates a bearer token, uploads it as the `EDGELOAD_TOKEN` Worker secret and stores it with the Worker URL in `.edgeload/credentials.json` (`0600`). If you cloned a project, your own verification token is generated, and the proof to publish is printed for any unverified host.
+
+To keep the command around, install it with `npm install -g edgeload`. `eload` is a shorter name for the same command.
 
 ## Configuration
 
-`edgeload.json`:
+The CLI reads the nearest `edgeload.config.ts` (or `.js`, `.mts`, `.mjs`) from the current directory up, or the file given with `--config`.
 
 | Key | Required | Description |
 | --- | --- | --- |
-| `name` | Yes | Worker name. |
-| `hosts` | Yes | Hostnames the scenario may send requests to. |
+| `scenarios` | Yes | The scenarios by name. They run in this order. |
+| `name` | No | Worker name. Default: `edgeload`. |
+| `hosts` | With `run` | Hostnames that `run` may send requests to. The host of each `url` is added. |
 | `accountId` | No | Cloudflare account to deploy to. Set it if your login can access several accounts; otherwise deploys from CI and scripts stop. Default: `CLOUDFLARE_ACCOUNT_ID`. |
-| `secrets` | No | Names of environment variables to pass to the scenario, such as API keys. |
+| `secrets` | No | Names of environment variables to pass to `run` and `headers`, such as API keys. |
+| `setup` | No | Function that runs on your computer before each scenario, for example to log in. |
 
-`edgeload` reads the values of `secrets` from your environment, uploads them as Worker secrets and passes them to the scenario as its second argument. The values are not saved in your project:
+### API Keys and Logins
 
-```json
-{ "name": "edgeload", "hosts": ["api.example.com"], "secrets": ["API_KEY"] }
-```
+`edgeload` reads the values of `secrets` from your environment, uploads them as Worker secrets and passes them to `headers`, and to `run` as its second argument. The values are not saved in your project:
 
-```js
-export default async (http, env) => {
-  await http.get("https://api.example.com/v1/x", { headers: { Authorization: `Bearer ${env.API_KEY}` } });
-};
+```ts
+export default defineConfig({
+  secrets: ["API_KEY"],
+  scenarios: {
+    items: {
+      rate: 100,
+      duration: "1m",
+      url: "https://api.example.com/items",
+      headers: ({ API_KEY }) => ({ Authorization: `Bearer ${API_KEY}` }),
+    },
+  },
+});
 ```
 
 ```sh
 API_KEY=... npx edgeload run
 ```
 
-## Scenario Format
+If you have to log in to get a token, do it in `setup`. It runs on your computer before each scenario, so its requests are not measured and can go to any host, such as an identity provider. `run` and `headers` get what it returns:
 
-A scenario is a JavaScript module that exports `options` and a `default` async function:
-
-```js
-export const options = {
-  rate: 1000,
-  duration: "2m",
-  abortOnErrorRate: 0.05,
-  regions: ["wnam", "weur", "apac"],
-  timeout: "10s",
-};
-
-export default async (http) => {
-  await http.get("https://api.example.com/v1/x?q=1");
-};
+```ts
+export default defineConfig({
+  hosts: ["api.example.com"],
+  setup: async (env) => {
+    const response = await fetch("https://login.example.com/oauth/token", {
+      method: "POST",
+      body: new URLSearchParams({ grant_type: "client_credentials", client_id: env.CLIENT_ID ?? "", client_secret: env.CLIENT_SECRET ?? "" }),
+    });
+    if (!response.ok) throw new Error(`Login failed: HTTP ${response.status}`);
+    return { token: (await response.json()).access_token };
+  },
+  scenarios: {
+    orders: {
+      rate: 100,
+      duration: "1m",
+      run: async (http, { token }) => {
+        await http.get("https://api.example.com/orders", { headers: { Authorization: `Bearer ${token}` } });
+      },
+    },
+  },
+});
 ```
 
-### Options
+The returned values are sent to your Worker, kept while the run lasts, and are not part of the results. They must be valid as JSON. To test with several users, return a list of tokens and pick one in `run`. The token has to last for the whole `duration`.
+
+### Scenario Options
 
 | Option | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `rate` | `number` | Yes | — | Scenario iterations started per second, summed across all regions. |
-| `duration` | `string` | Yes | — | Test length as a positive integer with `s`, `m`, or `h` (e.g. `"30s"`, `"2m"`, `"1h"`). |
+| `url` | `string` | This or `run` | — | Send one GET request to this URL per iteration. |
+| `headers` | `object` or `(values) => object` | No | — | Headers to send to `url`. |
+| `run` | `(http, values) => Promise` | This or `url` | — | The steps of one iteration. |
+| `rate` | `number` | Yes, or `stages` | — | Iterations started per second, summed across all regions. |
+| `duration` | `string` | Yes, or `stages` | — | Test length as a positive integer with `s`, `m`, or `h` (e.g. `"30s"`, `"2m"`, `"1h"`). |
+| `stages` | `{ rate, duration }[]` | No | — | Stages that run one after another, in place of `rate` and `duration`. |
+| `pass` | `object` | No | — | What the run must meet: `p50`, `p90`, `p95`, `p99` and `max` as `"500ms"`, and `errorRate` from `0` to `1`. |
 | `abortOnErrorRate` | `number` | No | — | Stop all Runners when `errors / requests` exceeds this ratio (`0`..`1`, checked once at least 100 requests complete). |
 | `regions` | `Region[]` | No | `["wnam", "weur", "apac"]` | Durable Object `locationHint` regions: `wnam`, `enam`, `sam`, `weur`, `eeur`, `apac`, `oc`, `afr`, `me`. |
 | `timeout` | `string` | No | `"30s"` | Per-request timeout (e.g. `"10s"`). |
 | `ratePerRunner` | `number` | No | `50` | Most iterations one Runner starts per second (up to 50). Lower it for slow targets, so that more Runners share the rate. |
 
+To find the rate at which responses slow down, raise it in steps. To fail the command when a run is too slow, for example in CI, set `pass`:
+
+```ts
+search: {
+  url: "https://api.example.com/search?q=a",
+  stages: [
+    { rate: 10, duration: "30s" },
+    { rate: 100, duration: "1m" },
+    { rate: 500, duration: "1m" },
+  ],
+  pass: { p95: "500ms", errorRate: 0.01 },
+},
+```
+
+`pass` applies to the whole run, checked at its end. `--rate` and `--duration` together replace the stages.
+
+### Pauses
+
+To behave like a user who reads a page, pause between the requests:
+
+```ts
+import { defineConfig, wait } from "edgeload";
+
+// In a scenario
+run: async (http) => {
+  await http.get("https://api.example.com/items");
+  await wait(1_000 + Math.random() * 29_000);
+  await http.get("https://api.example.com/items/1");
+},
+```
+
+Pauses do not use up the requests a Runner can have in flight, so they need no extra Runners. An iteration that is in a pause when `duration` ends does not go on. Add a last stage with a low rate if they should finish.
+
 ### `http` API
 
-The `default` function receives an `http` client whose requests are timed and counted automatically:
+`run` receives an `http` client whose requests are timed and counted automatically:
 
 - `http.get(url, init?)` — sends a `GET` request and returns `Promise<Response>`.
 - `http.post(url, body?, init?)` — sends a `POST` request and returns `Promise<Response>`.
@@ -126,13 +277,15 @@ Requests to hosts outside the verified `ALLOWED_HOSTS` list fail with error kind
 
 ### Coordinator
 
-Each run (`POST /runs`) gets its own Coordinator Durable Object. It splits `options.rate` across the regions, starts the Runners, and collects their results on every `GET /runs/:id` and every 2 seconds. It adds the results up into one `RunStatus`. It stops the Runners when `duration` ends, when `abortOnErrorRate` is exceeded, or when it receives `DELETE /runs/:id`.
+Each run (`POST /runs`) gets its own Coordinator Durable Object. It splits `options.rate` across the regions, starts the Runners, and collects their results on every `GET /runs/:id` and every 2 seconds. It adds the results up into one `RunStatus`. It ends the load when `duration` ends, and stops the Runners when `abortOnErrorRate` is exceeded, or when it receives `DELETE /runs/:id`.
 
 ### Runners
 
 Each region runs `N = max(1, ceil(regionRate / ratePerRunner))` Runners, so a Runner starts at most `ratePerRunner` (50 by default) iterations per second. Every run creates new Runners with new IDs (`${runId}:${region}:${i}`), because Cloudflare only looks at `locationHint` when a Durable Object is first created.
 
-A Runner works in 10-second slices, each started by an `alarm()`, so that long runs stay within Cloudflare's subrequest and CPU limits. Within a slice, it starts iterations every 100 ms. It runs at most 6 at a time, because Cloudflare allows 6 simultaneous outbound connections. When all 6 are busy, further iterations are not queued. They are skipped and counted as `droppedIterations`.
+A Runner works in 10-second slices, each started by an `alarm()`, so that long runs stay within Cloudflare's subrequest and CPU limits. Within a slice, it starts iterations every 100 ms. It has at most 6 requests in flight, because Cloudflare allows 6 simultaneous outbound connections. A pause inside `run` does not count. When all 6 are busy, further iterations are not queued. They are skipped and counted as `droppedIterations`.
+
+When `duration` ends, no request starts any more, and the run waits for the responses still due, up to `timeout`. Slow responses are therefore part of the result. A Runner saves its counts every 2 seconds. If Cloudflare restarts it, the run goes on, and the result says that a restart happened. No request is sent twice.
 
 ### Metrics
 
@@ -142,7 +295,7 @@ See [docs/design.md](docs/design.md) for the architecture and the Cloudflare lim
 
 ## Target Verification
 
-Before bundling or deploying, `edgeload deploy` verifies every hostname in `edgeload.json` (`hosts`) and writes the verified list into the Worker's `ALLOWED_HOSTS` environment variable. Empty names, `localhost` (`*.localhost`), and IP literals are always rejected.
+Before bundling or deploying, `edgeload deploy` verifies every hostname in the config and writes the verified list into the Worker's `ALLOWED_HOSTS` environment variable. Empty names, `localhost` (`*.localhost`), and IP literals are always rejected.
 
 The `.well-known` and DNS proofs use your personal token from the gitignored `.edgeload/verify-token` file. A fresh clone gets a new token. You need to publish a proof for that token unless the target is in a Cloudflare zone in your account.
 
@@ -191,7 +344,7 @@ Cloudflare may change these prices. Check the current ones on the [Cloudflare Wo
 
 - Latency looks better than it is for targets on Cloudflare. If the target is hosted on Cloudflare or behind its proxy, the traffic never leaves Cloudflare's network, so the numbers are lower than what your users see.
 - Cloudflare may not run a test in the region you ask for. `locationHint` is only a hint, and `sam`, `afr` and `me` currently fall back to nearby data centers.
-- Each Runner is limited to 50 iterations per second and 6 at a time. If the target takes longer than about 100–120 ms to respond, Runners can fall behind, and the iterations they skip are counted as `droppedIterations`. If there are any, `edgeload run` suggests what to change. You can lower `ratePerRunner` (`--rate-per-runner`): a Runner keeps up with about 6 ÷ the response time in seconds, so 5 per second suits a target that takes 1 second. More Runners use more Durable Object time.
+- Each Runner is limited to 50 iterations per second and 6 requests in flight. If the target takes longer than about 100–120 ms to respond, Runners can fall behind, and the iterations they skip are counted as `droppedIterations`. If there are any, `edgeload run` suggests what to change. You can lower `ratePerRunner` (`--rate-per-runner`): a Runner keeps up with about 6 ÷ the response time in seconds, so 5 per second suits a target that takes 1 second. More Runners use more Durable Object time.
 - Target verification is there to catch mistakes, such as a mistyped hostname. It is not a security control: the Worker runs in your account, so you could change its code or environment variables to get around it.
 
 ## Responsible Use

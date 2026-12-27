@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { histogram, merge, quantile, record, summarize } from "../../src/worker/histogram";
+import { distribution, histogram, merge, quantile, record, since, summarize } from "../../src/worker/histogram";
 
 it("merges bucket counts and exact scalar aggregates", () => {
   const a = histogram();
@@ -26,4 +26,31 @@ it("stores sub-millisecond and overflow values", () => {
   expect(quantile(h, 0.5)).toBe(0.5);
   expect(h.buckets.at(-1)).toBe(1);
   expect(h.max).toBe(90_000);
+});
+
+it("groups the recorded values into a few ranges", () => {
+  const h = histogram();
+  expect(distribution(h)).toEqual([]);
+  record(h, 20);
+  expect(distribution(h)).toEqual([{ upToMs: 20, count: 1 }]);
+  for (let i = 21; i <= 1000; i++) record(h, i);
+  const ranges = distribution(h);
+  expect(ranges).toHaveLength(10);
+  expect(ranges.at(-1)?.upToMs).toBe(1000);
+  expect(ranges.reduce((sum, { count }) => sum + count, 0)).toBe(981);
+  // The values below the end of each range are counted up to there, within a bucket.
+  let counted = 0;
+  for (const { upToMs, count } of ranges) {
+    counted += count;
+    expect(Math.abs(counted - (upToMs - 19)) / upToMs).toBeLessThan(0.04);
+  }
+});
+
+it("separates what was recorded after an earlier copy", () => {
+  const h = histogram();
+  record(h, 10);
+  const earlier = structuredClone(h);
+  record(h, 100);
+  expect(since(h, earlier).count).toBe(1);
+  expect(quantile(since(h, earlier), 0.5)).toBeGreaterThan(90);
 });

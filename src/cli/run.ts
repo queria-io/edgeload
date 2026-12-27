@@ -1,30 +1,24 @@
+import { randomUUID } from "node:crypto";
+import { mkdir, writeFile } from "node:fs/promises";
+import { homedir } from "node:os";
+import { join, relative, sep } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { MAX_IN_FLIGHT, type RunStatus, type StartRunRequest, type Totals } from "../protocol";
-import { readCredentials } from "./project";
+import { MAX_IN_FLIGHT, type RunStatus, type StartRunRequest } from "../protocol";
+import { validate } from "../worker/options";
+import { failure, outcome } from "../outcome";
+import { readCredentials, type Project } from "./project";
+import { color, comparison, painter, results, screen, type Ended } from "./screen";
 
-const progress = ({ elapsedMs, total }: RunStatus) => {
-  const errors = Object.values(total.errors).reduce((sum, count) => sum + count, 0);
-  const rate = total.requests ? (100 * errors) / total.requests : 0;
-  return `${(elapsedMs / 1000).toFixed(1)}s  ${total.requests} requests  ${total.achievedRps.toFixed(1)} rps  ${rate.toFixed(2)}% errors  p95=${total.latencyMs?.p95.toFixed(1) ?? "n/a"} ms`;
-};
-
-function summaryLine(label: string, total: Totals) {
-  const latency = total.latencyMs;
-  const timings = latency
-    ? (["min", "mean", "p50", "p90", "p95", "p99", "max"] as const)
-        .map((key) => `${key}=${latency[key].toFixed(1)} ms`).join("  ")
-    : "latency=n/a";
-  const errors = Object.entries(total.errors).sort().map(([kind, count]) => `${kind}=${count}`).join(", ");
-  return `${label}  ${total.requests} requests  ${total.achievedRps.toFixed(1)} rps  ${timings}  errors: ${errors || "none"}  dropped iterations: ${total.droppedIterations}`;
-}
-
-export function formatSummary(status: RunStatus) {
+export function formatSummary(status: RunStatus, title: string) {
   const advice = droppedAdvice(status);
   return [
-    ...status.regions.map((region) => summaryLine(region.region, region)),
-    summaryLine("total", status.total),
+    title,
+    "",
+    ...results(status),
+    "",
     ...(advice ? [advice] : []),
-    `Run ${status.state}${status.reason ? `: ${status.reason}` : ""}`,
+    ...(status.total.restarts ? [`Runners restarted ${status.total.restarts} times. Each time, the results of up to 2 seconds are missing.`] : []),
+    `Run ${status.state}${status.reason ? `: ${status.reason}` : ""} after ${(status.elapsedMs / 1000).toFixed(1)}s`,
   ].join("\n");
 }
 
@@ -35,7 +29,7 @@ export function droppedAdvice({ options, regions, total }: RunStatus) {
   if (!total.droppedIterations) return;
   const start = `${total.droppedIterations} iterations were skipped because the runners were busy.`;
   const runners = regions.reduce((sum, region) => sum + region.runners, 0);
-  const current = options.rate / runners;
+  const current = validate(options).maxRate / runners;
   // An iteration holds one of the runner's slots while its requests wait, one after another.
   const iterationSeconds = total.latencyMs && total.iterations
     ? (total.latencyMs.p95 / 1000) * Math.max(1, total.requests / total.iterations) : 0;
@@ -45,15 +39,10 @@ export function droppedAdvice({ options, regions, total }: RunStatus) {
     : `${start} Try a lower --rate or more regions.`;
 }
 
-/** Why a run that reached its end still counts as failed. */
-export function failure({ state, total }: RunStatus) {
-  if (state !== "done") return;
-  if (!total.requests) return "No request completed";
-  const errors = Object.values(total.errors).reduce((sum, count) => sum + count, 0);
-  if (errors >= total.requests) return "Every request failed";
-}
-
 const isFinal = ({ state }: RunStatus) => state === "done" || state === "aborted" || state === "stopped";
+
+/** The Worker did not start the run because of its options. */
+const isRejected = (error: unknown) => error instanceof HttpError && error.status === 400;
 
 class HttpError extends Error {
   constructor(message: string, readonly status: number) { super(message); }
@@ -67,11 +56,74 @@ async function errorDetail(response: Response) {
   } catch { return ""; }
 }
 
-const MAX_POLL_FAILURES = 5;
+const MAX_POLL_FAILURES = 10;
+/** How long a new version may take to reach every region. */
+const START_TIMEOUT_MS = 120_000;
 
-export async function run(dir: string, request: StartRunRequest, json: boolean) {
-  const { url, token } = await readCredentials(dir);
-  if (!url || !token) throw new Error("Nothing is deployed yet. Run edgeload deploy first");
+/** What answers while a new version is on its way: nothing, the previous one, or this one without some regions. */
+const isSpreading = (error: unknown) => error instanceof HttpError && (error.status === 404 || error.status >= 500);
+
+const home = (path: string) => path.startsWith(homedir() + sep) ? `~${path.slice(homedir().length)}` : path;
+
+/** The path from the current directory, unless the file is outside it. */
+const shown = (path: string) => {
+  const near = relative(process.cwd(), path);
+  return near.startsWith("..") ? home(path) : near;
+};
+
+/** Runs the scenarios one after another. A failed one does not keep the others from running; Ctrl+C does. */
+export async function runAll({ dir, setup }: Pick<Project, "dir" | "setup">, requests: StartRunRequest[], json: boolean) {
+  const sequence = requests.length > 1 ? randomUUID() : undefined;
+  const ended: Ended[] = [];
+  let page: URL | undefined;
+  let code = 0;
+  for (const [i, request] of requests.entries()) {
+    const title = request.title ?? request.scenario;
+    if (sequence) console.error(`${i ? "\n" : ""}Scenario ${i + 1} of ${requests.length}: ${title}`);
+    try {
+      const { status, api, interrupted } = await run(dir, { ...request, sequence, values: await setup?.(process.env) }, json);
+      page = new URL(`/r/${sequence ?? status.id}`, api);
+      await save(dir, request.scenario, status, api).catch((error) => {
+        console.error(`Could not save the result: ${error instanceof Error ? error.message : error}`);
+      });
+      const result = outcome(status);
+      ended.push({ title, result, status });
+      if (result !== "ok") code = Math.max(code, 1);
+      if (interrupted || status.state === "stopped") break;
+    } catch (error) {
+      if (!sequence) throw error;
+      console.error(error instanceof Error ? error.message : String(error));
+      ended.push({ title, result: "error" });
+      code = 2;
+      // A failed setup would fail again. After any other error the run may still be going on, and the next one would add to its load.
+      if (!isRejected(error)) break;
+    }
+  }
+  if (sequence) {
+    const skipped = requests.slice(ended.length).map(({ title, scenario }) => ({ title: title ?? scenario, result: "not run" }));
+    if (skipped.length) code = Math.max(code, 1);
+    // Standard output is left to the JSON.
+    (json ? console.error : console.log)(["", ...comparison([...ended, ...skipped]), "(response times in ms)"].join("\n"));
+  }
+  if (page) (json ? console.error : console.log)(`${sequence ? "\n" : ""}Results: ${page}`);
+  return code;
+}
+
+/** Keeps the result as a file, so that it outlives the Worker. */
+async function save(dir: string, scenario: string, { id, startedAt }: RunStatus, api: URL) {
+  const response = await fetch(new URL(`/r/${id}.json`, api), { redirect: "error", signal: AbortSignal.timeout(30_000) });
+  if (!response.ok) throw new Error(`the Worker returned HTTP ${response.status}`);
+  const result = JSON.stringify(await response.json(), null, 2);
+  const time = new Date(startedAt).toISOString().slice(0, 19).replaceAll(":", "-");
+  await mkdir(join(dir, "results"), { recursive: true });
+  const file = join(dir, "results", `${time}Z-${scenario.replace(/[^\w.-]+/g, "-")}.json`);
+  await writeFile(file, `${result}\n`);
+  console.error(`Saved ${shown(file)}`);
+}
+
+async function run(dir: string, request: StartRunRequest, json: boolean) {
+  const { url, token, deployed } = await readCredentials(dir);
+  if (!url || !token || !deployed) throw new Error("Nothing is deployed yet. Run edgeload deploy first");
   const api = new URL(url);
   async function call(method: string, path: string, body?: StartRunRequest): Promise<RunStatus> {
     const response = await fetch(new URL(path, api), {
@@ -83,39 +135,58 @@ export async function run(dir: string, request: StartRunRequest, json: boolean) 
     return response.json();
   }
 
+  async function start() {
+    const until = Date.now() + START_TIMEOUT_MS;
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await call("POST", `/deploys/${deployed}/runs`, request);
+      } catch (error) {
+        if (!isSpreading(error) || Date.now() >= until) throw error;
+        if (!attempt) console.error("Waiting for every region to have the new version");
+      }
+      await delay(1000, undefined, { signal: interrupt.signal }).catch(() => { throw new Error("Stopped before the test started"); });
+    }
+  }
+
   const interrupt = new AbortController();
   const onInterrupt = () => interrupt.abort();
   process.on("SIGINT", onInterrupt);
   const live = !json && process.stderr.isTTY;
+  const title = request.title ?? request.scenario;
+  const { draw, clear } = painter(process.stderr);
+  const rates: number[] = [];
   let status: RunStatus;
   try {
-    status = await call("POST", "/runs", request);
+    status = await start();
     const path = `/runs/${encodeURIComponent(status.id)}`;
     let stopSent = false;
     let failures = 0;
     while (!isFinal(status)) {
-      if (live) process.stderr.write(`\r\x1b[K${progress(status)}`);
-      await delay(2000, undefined, { signal: stopSent ? undefined : interrupt.signal }).catch((error) => {
+      if (live) draw(screen(status, title, validate(status.options).durationMs, rates));
+      await delay(live ? 1000 : 2000, undefined, { signal: stopSent ? undefined : interrupt.signal }).catch((error) => {
         if (error.name !== "AbortError") throw error;
       });
       const stop: boolean = interrupt.signal.aborted && !stopSent;
       try {
+        const previous: RunStatus = status;
         status = await call(stop ? "DELETE" : "GET", path);
+        const seconds = (status.elapsedMs - previous.elapsedMs) / 1000;
+        if (seconds > 0) rates.push(Math.max(0, status.total.requests - previous.total.requests) / seconds);
         failures = 0;
         stopSent ||= stop;
       } catch (error) {
         // The run goes on in the Worker, so a failed poll alone does not end it here.
-        const rejected = error instanceof HttpError && error.status < 500;
+        const rejected = error instanceof HttpError && !isSpreading(error);
         if (rejected || ++failures >= MAX_POLL_FAILURES) throw error;
         if (stop) await delay(1000);
       }
     }
   } finally {
-    if (live) process.stderr.write("\r\x1b[K");
+    if (live) clear();
     process.off("SIGINT", onInterrupt);
   }
-  console.log(json ? JSON.stringify(status) : formatSummary(status));
+  console.log(json ? JSON.stringify(status) : formatSummary(status, title).split("\n").map((line) => color(line, process.stdout)).join("\n"));
   const failed = failure(status);
   if (failed) console.error(failed);
-  return status.state === "done" && !failed ? 0 : 1;
+  return { status, api, interrupted: interrupt.signal.aborted };
 }

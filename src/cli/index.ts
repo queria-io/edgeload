@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-import { join, resolve } from "node:path";
+import { resolve } from "node:path";
 import { version } from "../../package.json";
-import { afterInit, help, parseCommand, runCommand } from "./args";
-import { deploy, isDeployed } from "./deploy";
-import { findProject, init } from "./project";
-import { run } from "./run";
+import { afterInit, help, parseCommand, type RunFlags } from "./args";
+import { deploy, isDeployed, undeploy } from "./deploy";
+import { init, openProject, urlProject, type Project } from "./project";
+import { runAll } from "./run";
 
 async function main(args: string[]) {
   const options = parseCommand(args);
@@ -13,20 +13,33 @@ async function main(args: string[]) {
   if (options.command === "init") {
     const dir = options.path ?? ".";
     await init(dir, options.url);
-    return console.log(`Created edgeload.json and scenario.js in ${resolve(dir)}\nNext:\n${afterInit(options.path, options.url)}`);
+    return console.log(`Created edgeload.config.ts in ${resolve(dir)}\nNext:\n${afterInit(options.path, options.url)}`);
   }
-  const { dir, config } = await findProject(options.path);
-  const scenario = options.path ? resolve(options.path) : join(dir, "scenario.js");
+  if (options.command === "url") {
+    const { headers } = options;
+    return deployAndRun({ ...await urlProject(options.url), setup: () => ({ headers }) }, options, [{ scenario: "url", title: options.url }]);
+  }
+  const project = await openProject(options.config);
   if (options.command === "deploy") {
-    await deploy(dir, config, scenario);
-    return console.log(`Ready. Start the test with: ${runCommand(options.path)}`);
+    await deploy(project);
+    return console.log("Ready. Start the test with: npx edgeload run");
   }
-  if (!await isDeployed(dir, config, scenario)) {
-    console.error("The scenario or its settings are not deployed yet. Deploying");
-    // Standard output is left to the result.
-    await deploy(dir, config, scenario, "stderr");
+  if (options.command === "delete") {
+    await undeploy(project);
+    return console.log(`Deleted the Worker ${project.settings.name} and its result pages. The files in results/ are still there`);
   }
-  return run(dir, { overrides: options.overrides }, options.json);
+  const unknown = options.names.find((name) => !project.scenarios.includes(name));
+  if (unknown !== undefined) throw new Error(`Unknown scenario ${unknown}. The config has: ${project.scenarios.join(", ")}`);
+  const names = options.names.length ? options.names : project.scenarios;
+  return deployAndRun(project, options, names.map((name) => ({ scenario: name, title: name })));
+}
+
+async function deployAndRun(project: Project, { overrides, note, json }: RunFlags, runs: { scenario: string; title: string }[]) {
+  if (!await isDeployed(project)) {
+    console.error("Deploying to your Cloudflare account");
+    await deploy(project);
+  }
+  return runAll(project, runs.map((run) => ({ ...run, overrides, note })), json);
 }
 
 main(process.argv.slice(2)).then((code) => {

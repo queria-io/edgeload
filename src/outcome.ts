@@ -1,0 +1,48 @@
+import type { RunStatus, Totals } from "./protocol";
+import { milliseconds, validate } from "./worker/options";
+
+export function errorRate({ requests, errors }: Totals) {
+  return requests ? Object.values(errors).reduce((sum, count) => sum + count, 0) / requests : 0;
+}
+
+const percent = (value: number) => `${Number((100 * value).toFixed(2))}%`;
+const LATENCIES = ["p50", "p90", "p95", "p99", "max"] as const;
+
+/** What the run had to meet, such as "p95 up to 500ms". */
+export const criteria = ({ options: { pass = {} } }: RunStatus) => [
+  ...LATENCIES.flatMap((key) => pass[key] === undefined ? [] : `${key} up to ${pass[key]}`),
+  ...(pass.errorRate === undefined ? [] : [`errors up to ${percent(pass.errorRate)}`]),
+].join(", ");
+
+/** Regions that should have sent something but did not, so that the result does not stand for them. */
+function silentRegions({ options, regions }: RunStatus) {
+  const { stages } = validate(options);
+  const expected = stages.reduce((sum, { rate, durationMs }) => sum + rate * durationMs / 1000, 0) / regions.length;
+  // With fewer iterations, some region may have none.
+  return expected < 2 ? [] : regions.filter(({ iterations, droppedIterations }) => !iterations && !droppedIterations);
+}
+
+/** Why a run that reached its end still counts as failed. */
+export function failure(status: RunStatus) {
+  const { state, total, options: { pass = {} } } = status;
+  if (state !== "done") return;
+  if (!total.requests) return "No request completed";
+  const silent = silentRegions(status).map(({ region }) => region);
+  if (silent.length) return `No requests were sent from ${silent.join(", ")}. Run the test again`;
+  if (errorRate(total) === 1) {
+    const unreachable = Object.keys(total.errors).every((kind) => kind === "timeout" || kind === "network");
+    return `Every request failed${unreachable ? ". Check that the host can be reached from the internet" : ""}`;
+  }
+  const exceeded = LATENCIES.flatMap((key) => {
+    const limit = pass[key];
+    const value = total.latencyMs?.[key] ?? 0;
+    return limit !== undefined && value > milliseconds(limit) ? `${key} is ${Number(value.toFixed(1))} ms, more than ${limit}` : [];
+  });
+  if (pass.errorRate !== undefined && errorRate(total) > pass.errorRate) {
+    exceeded.push(`${percent(errorRate(total))} of the requests failed, more than ${percent(pass.errorRate)}`);
+  }
+  return exceeded.length ? exceeded.join("; ") : undefined;
+}
+
+/** The result of a run in one word. */
+export const outcome = (status: RunStatus) => status.state === "done" ? failure(status) ? "failed" : "ok" : status.state;
