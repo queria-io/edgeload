@@ -4,6 +4,7 @@ import { expect, it } from "vitest";
 import type { Overrides, RunStatus } from "../../src/protocol";
 import worker from "../../src/worker/index";
 import type { Env } from "../../src/worker/coordinator";
+import type { Runner } from "../../src/worker/runner";
 import { iterationsBefore } from "../../src/worker/runner";
 
 declare global {
@@ -254,3 +255,34 @@ it("runs the stages one after another and checks what must pass", async () => {
   expect(page).toContain("5/s for 1s, then 30/s for 1s");
   expect(await (await SELF.fetch(`https://worker.test/r/${id}.md`)).text()).toContain("- Criteria: p95 up to 100ms, errors up to 1%");
 }, 8_000);
+
+it("does not count the pauses of a scenario against the requests a runner can have in flight", async () => {
+  await env.TARGET.fetch("https://target.test/mode", { method: "POST", body: "ok" });
+  const response = await SELF.fetch("https://worker.test/runs", { method: "POST", headers, body: JSON.stringify({ scenario: "pauses" }) });
+  const done = await finished((await response.json<RunStatus>()).id, "done");
+  expect(done.regions[0]?.runners).toBe(1);
+  expect(done.total.droppedIterations).toBe(0);
+  expect(done.total.iterations).toBeGreaterThanOrEqual(36);
+  expect(done.total.errors).toEqual({});
+}, 8_000);
+
+it("waits for the responses that are still due at the end", async () => {
+  const run = await start({ rate: 5, duration: "1s" }, "slower");
+  const done = await finished(run.id, "done");
+  expect(done.elapsedMs).toBe(1_000);
+  expect(done.total.requests).toBe(done.total.iterations);
+  expect(done.total.requests).toBeGreaterThan(0);
+  expect(done.total.latencyMs?.max).toBeGreaterThan(700);
+}, 8_000);
+
+it("keeps what it measured when a runner restarts, and says so", async () => {
+  const run = await start({ rate: 20, duration: "5s" });
+  const runner = () => env.RUNNER.getByName(`${run.id}:wnam:0`);
+  await scheduler.wait(3_200);
+  await runInDurableObject(runner(), (_: Runner, state) => state.abort("restart")).catch(() => undefined);
+  const done = await finished(run.id, "done");
+  expect(done.total.restarts).toBe(1);
+  expect(done.total.requests).toBeGreaterThanOrEqual(38);
+  expect(done.total.droppedIterations).toBeGreaterThan(0);
+  expect(done.total.iterations + done.total.droppedIterations).toBeGreaterThanOrEqual(95);
+}, 12_000);

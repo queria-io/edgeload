@@ -136,6 +136,8 @@ export interface Totals {
   iterations: number;
   /** Iterations that could not start on time because the runner was saturated. */
   droppedIterations: number;
+  /** Times a runner restarted. Each time, the results of up to 2 seconds before are missing. */
+  restarts: number;
   /** Failed requests by kind: "status_5xx", "status_4xx", "timeout", "network", "host_not_allowed", "script_error". */
   errors: Record<string, number>;
   /** Requests per second actually achieved over the elapsed time. */

@@ -1,4 +1,4 @@
-import { defineConfig } from "../../../src/config";
+import { defineConfig, wait } from "../../../src/config";
 
 export default defineConfig({
   scenarios: {
@@ -15,6 +15,13 @@ export default defineConfig({
     stages: {
       url: "https://target.test/", regions: ["wnam"], ratePerRunner: 10, pass: { p95: "100ms", errorRate: 0.01 },
       stages: [{ rate: 5, duration: "1s" }, { rate: 30, duration: "1s" }],
+    },
+    pauses: {
+      rate: 20, duration: "2s", regions: ["wnam"],
+      run: async (http) => {
+        await http.get("https://target.test/");
+        await wait(1_500);
+      },
     },
     broken: { rate: 10, duration: "1s", regions: ["wnam"], run: async () => { throw new Error("broken"); } },
   },

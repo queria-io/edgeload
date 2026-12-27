@@ -41,7 +41,7 @@ ${note ? `- Note: ${plain(note)}\n` : ""}${errors ? `- Errors: ${errors}\n` : ""
 ${sequence ? `- All scenarios of this command: ${base}${sequence}.md\n` : ""}
 ${comparison(page)}
 
-The previous run is the latest earlier one with the same scenario, rate, duration and regions.${total.droppedIterations ? "\n\nSome iterations were skipped because the runners were busy, so the target got less load than set. A lower `ratePerRunner` adds runners." : ""}
+The previous run is the latest earlier one with the same scenario, rate, duration and regions.${total.droppedIterations ? "\n\nSome iterations were skipped because the runners were busy, so the target got less load than set. A lower `ratePerRunner` adds runners." : ""}${total.restarts ? `\n\nRunners restarted ${total.restarts} times. Each time, the results of up to 2 seconds are missing.` : ""}
 
 ## Regions
 

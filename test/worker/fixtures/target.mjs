@@ -11,6 +11,7 @@ export default {
       return new Response(null, { status: 401 });
     }
     if (mode === "slow") await scheduler.wait(300);
+    if (mode === "slower") await scheduler.wait(800);
     if (mode === "redirect") return Response.redirect("https://blocked.test/");
     return new Response("local target", {
       status: mode === "error" ? 500 : 200,

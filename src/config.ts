@@ -36,5 +36,8 @@ export interface Config {
   scenarios: Record<string, Scenario>;
 }
 
+/** Pauses an iteration, like a user who reads a page. */
+export const wait = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); });
+
 /** Gives your editor the types of the config. */
 export const defineConfig = (config: Config) => config;

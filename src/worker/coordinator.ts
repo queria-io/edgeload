@@ -13,6 +13,8 @@ export interface Env extends WorkerVars {
 }
 
 const WATCH_MS = 2_000;
+/** How often to look for the last responses. */
+const DRAIN_MS = 1_000;
 const MIN_REQUESTS = 100;
 const BATCH_SIZE = 6;
 const MAX_POINTS = 60;
@@ -74,7 +76,14 @@ export class Coordinator extends DurableObject<Env> {
     const now = Date.now();
     if (run.ending) return this.#finish(run, run.ending.state);
     if (stop) return this.#finish(run, "stopped");
-    if (now >= run.stopAt) return this.#finish(run, "done");
+    if (now >= run.stopAt) {
+      const closed = await this.#fanOut(run, runner => runner.close());
+      const pending = closed.some((runner) => runner.pending > 0);
+      // Every request ends by its timeout, so the slow ones are in the result too.
+      if (!pending || now >= run.stopAt + run.timeoutMs + DRAIN_MS) return this.#finish(run, "done");
+      await this.ctx.storage.setAlarm(now + DRAIN_MS);
+      return this.#status(run, closed.map((runner) => runner.stats));
+    }
     if (!this.#cached || now - this.#cached.at >= 500) {
       this.#cached = { at: now, samples: await this.#fanOut(run, runner => runner.snapshot()) };
     }
@@ -124,7 +133,7 @@ export class Coordinator extends DurableObject<Env> {
     if (!last) return;
     const latency = since(all.latency, last.stats.latency);
     const point: Point = {
-      elapsedMs, rps: (all.requests - last.stats.requests) * 1000 / (elapsedMs - last.elapsedMs),
+      elapsedMs, rps: Math.max(0, all.requests - last.stats.requests) * 1000 / (elapsedMs - last.elapsedMs),
       p50: quantile(latency, .5), p95: quantile(latency, .95),
     };
     await this.ctx.storage.put("series", [...await this.ctx.storage.get<Point[]>("series") ?? [], point]);

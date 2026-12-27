@@ -179,6 +179,8 @@ export function html(page: Page) {
   const errors = Object.entries(total.errors).map(([kind, count]) => `${kind} ${integer(count)}`).join(", ");
   return document(title, status.id, `<header>${sequence ? `<p><a href="${sequence}">All scenarios</a></p>` : ""}<p class="title">${escape(title)}</p><h1>${escape(headline(page))}</h1>
 <p>${time(startedAt)} · ${loadText(options)} · from ${status.regions.map(({ region }) => region).join(", ")}${note ? ` · ${escape(note)}` : ""}</p>${keys(page)}
+${total.restarts ? `<p style="margin-top:12px">Runners restarted ${total.restarts} times. Each time, the results of up to 2 seconds are missing.</p>` : ""}
+${total.droppedIterations ? `<p style="margin-top:12px">${integer(total.droppedIterations)} iterations were skipped because the runners were busy, so the load was lower than set.</p>` : ""}
 ${criteria(status) ? `<p style="margin-top:12px">Criteria: ${escape(criteria(status))}</p>` : ""}
 ${errors ? `<p style="margin-top:12px">Errors: ${escape(errors)}</p>` : ""}</header>
 ${timeline(page)}

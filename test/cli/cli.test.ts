@@ -12,7 +12,7 @@ import { droppedAdvice, formatSummary, runAll } from "../../src/cli/run";
 import { painter, screen } from "../../src/cli/screen";
 
 const totals = {
-  requests: 40, iterations: 48, droppedIterations: 8, achievedRps: 20,
+  requests: 40, iterations: 48, droppedIterations: 8, restarts: 0, achievedRps: 20,
   latencyMs: { min: 1, mean: 3, p50: 2, p90: 4, p95: 5, p99: 7, max: 9 },
   errors: { timeout: 2, status_5xx: 1 },
 };
@@ -312,6 +312,7 @@ Run aborted: error rate threshold exceeded after 2.0s`);
     const done = { ...sample, state: "done" as const };
     expect(failure(done)).toBeUndefined();
     expect(failure({ ...done, total: { ...totals, errors: { status_5xx: 30, timeout: 10 } } })).toBe("Every request failed");
+    expect(failure({ ...done, total: { ...totals, errors: { network: 30, timeout: 10 } } })).toMatch(/reached from the internet$/);
     expect(failure({ ...done, total: { ...totals, requests: 0, errors: {} } })).toBe("No request completed");
   });
 

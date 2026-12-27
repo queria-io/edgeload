@@ -18,7 +18,10 @@ export const criteria = ({ options: { pass = {} } }: RunStatus) => [
 export function failure({ state, total, options: { pass = {} } }: RunStatus) {
   if (state !== "done") return;
   if (!total.requests) return "No request completed";
-  if (errorRate(total) === 1) return "Every request failed";
+  if (errorRate(total) === 1) {
+    const unreachable = Object.keys(total.errors).every((kind) => kind === "timeout" || kind === "network");
+    return `Every request failed${unreachable ? ". Check that the host can be reached from the internet" : ""}`;
+  }
   const exceeded = LATENCIES.flatMap((key) => {
     const limit = pass[key];
     const value = total.latencyMs?.[key] ?? 0;

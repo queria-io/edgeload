@@ -1,9 +1,10 @@
 import type { Http } from "../protocol";
 import { version } from "../../package.json";
 import { record } from "./histogram";
+import type { Slots } from "./slots";
 import { error, type Stats } from "./stats";
 
-export function client(s: Stats, allowed: Set<string>, timeoutMs: number, run: AbortSignal) {
+export function client(s: Stats, slots: Slots, allowed: Set<string>, timeoutMs: number, run: AbortSignal) {
   const bodies = new Set<ReadableStream>();
   const iteration = new AbortController();
   const active = AbortSignal.any([run, iteration.signal]);
@@ -18,6 +19,8 @@ export function client(s: Stats, allowed: Set<string>, timeoutMs: number, run: A
     }
 
     const headers = new Headers(init?.headers);
+    const slot = slots.take();
+    if (slot) await slot;
     headers.set("User-Agent", `edgeload/${version}`);
     const timeout = AbortSignal.timeout(timeoutMs);
     const signal = AbortSignal.any(init?.signal ? [active, timeout, init.signal] : [active, timeout]);
@@ -40,6 +43,8 @@ export function client(s: Stats, allowed: Set<string>, timeoutMs: number, run: A
         error(s, timeout.aborted ? "timeout" : "network");
       }
       return Response.error();
+    } finally {
+      slots.release();
     }
   };
 

@@ -236,6 +236,23 @@ search: {
 
 `pass` applies to the whole run, checked at its end. `--rate` and `--duration` together replace the stages.
 
+### Pauses
+
+To behave like a user who reads a page, pause between the requests:
+
+```ts
+import { defineConfig, wait } from "edgeload";
+
+// In a scenario
+run: async (http) => {
+  await http.get("https://api.example.com/items");
+  await wait(1_000 + Math.random() * 29_000);
+  await http.get("https://api.example.com/items/1");
+},
+```
+
+Pauses do not use up the requests a Runner can have in flight, so they need no extra Runners. An iteration that is in a pause when `duration` ends does not go on. Add a last stage with a low rate if they should finish.
+
 ### `http` API
 
 `run` receives an `http` client whose requests are timed and counted automatically:
@@ -250,13 +267,15 @@ Requests to hosts outside the verified `ALLOWED_HOSTS` list fail with error kind
 
 ### Coordinator
 
-Each run (`POST /runs`) gets its own Coordinator Durable Object. It splits `options.rate` across the regions, starts the Runners, and collects their results on every `GET /runs/:id` and every 2 seconds. It adds the results up into one `RunStatus`. It stops the Runners when `duration` ends, when `abortOnErrorRate` is exceeded, or when it receives `DELETE /runs/:id`.
+Each run (`POST /runs`) gets its own Coordinator Durable Object. It splits `options.rate` across the regions, starts the Runners, and collects their results on every `GET /runs/:id` and every 2 seconds. It adds the results up into one `RunStatus`. It ends the load when `duration` ends, and stops the Runners when `abortOnErrorRate` is exceeded, or when it receives `DELETE /runs/:id`.
 
 ### Runners
 
 Each region runs `N = max(1, ceil(regionRate / ratePerRunner))` Runners, so a Runner starts at most `ratePerRunner` (50 by default) iterations per second. Every run creates new Runners with new IDs (`${runId}:${region}:${i}`), because Cloudflare only looks at `locationHint` when a Durable Object is first created.
 
-A Runner works in 10-second slices, each started by an `alarm()`, so that long runs stay within Cloudflare's subrequest and CPU limits. Within a slice, it starts iterations every 100 ms. It runs at most 6 at a time, because Cloudflare allows 6 simultaneous outbound connections. When all 6 are busy, further iterations are not queued. They are skipped and counted as `droppedIterations`.
+A Runner works in 10-second slices, each started by an `alarm()`, so that long runs stay within Cloudflare's subrequest and CPU limits. Within a slice, it starts iterations every 100 ms. It has at most 6 requests in flight, because Cloudflare allows 6 simultaneous outbound connections. A pause inside `run` does not count. When all 6 are busy, further iterations are not queued. They are skipped and counted as `droppedIterations`.
+
+When `duration` ends, no request starts any more, and the run waits for the responses still due, up to `timeout`. Slow responses are therefore part of the result. A Runner saves its counts every 2 seconds. If Cloudflare restarts it, the run goes on, and the result says that a restart happened. No request is sent twice.
 
 ### Metrics
 
@@ -315,7 +334,7 @@ Cloudflare may change these prices. Check the current ones on the [Cloudflare Wo
 
 - Latency looks better than it is for targets on Cloudflare. If the target is hosted on Cloudflare or behind its proxy, the traffic never leaves Cloudflare's network, so the numbers are lower than what your users see.
 - Cloudflare may not run a test in the region you ask for. `locationHint` is only a hint, and `sam`, `afr` and `me` currently fall back to nearby data centers.
-- Each Runner is limited to 50 iterations per second and 6 at a time. If the target takes longer than about 100–120 ms to respond, Runners can fall behind, and the iterations they skip are counted as `droppedIterations`. If there are any, `edgeload run` suggests what to change. You can lower `ratePerRunner` (`--rate-per-runner`): a Runner keeps up with about 6 ÷ the response time in seconds, so 5 per second suits a target that takes 1 second. More Runners use more Durable Object time.
+- Each Runner is limited to 50 iterations per second and 6 requests in flight. If the target takes longer than about 100–120 ms to respond, Runners can fall behind, and the iterations they skip are counted as `droppedIterations`. If there are any, `edgeload run` suggests what to change. You can lower `ratePerRunner` (`--rate-per-runner`): a Runner keeps up with about 6 ÷ the response time in seconds, so 5 per second suits a target that takes 1 second. More Runners use more Durable Object time.
 - Target verification is there to catch mistakes, such as a mistyped hostname. It is not a security control: the Worker runs in your account, so you could change its code or environment variables to get around it.
 
 ## Responsible Use

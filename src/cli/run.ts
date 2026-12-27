@@ -16,6 +16,7 @@ export function formatSummary(status: RunStatus, title: string) {
     ...results(status),
     "",
     ...(advice ? [advice] : []),
+    ...(status.total.restarts ? [`Runners restarted ${status.total.restarts} times. Each time, the results of up to 2 seconds are missing.`] : []),
     `Run ${status.state}${status.reason ? `: ${status.reason}` : ""} after ${(status.elapsedMs / 1000).toFixed(1)}s`,
   ].join("\n");
 }
