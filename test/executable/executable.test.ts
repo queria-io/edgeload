@@ -40,8 +40,8 @@ it("prints its version", async () => {
 
 it("tests a URL, also when two start for the first time", async () => {
   const runs = await Promise.all(["a", "b"].map((path) => edgeload([`${origin}/${path}`, "-q", "20", "-z", "1s", "--json"])));
-  for (const { code, stdout } of runs) {
-    expect(code).toBe(0);
+  for (const { stdout, ...rest } of runs) {
+    expect(rest).toMatchObject({ code: 0 });
     expect(JSON.parse(stdout)).toMatchObject({ result: "ok", requests: 20 });
   }
 });

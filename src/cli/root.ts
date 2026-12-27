@@ -8,10 +8,11 @@ import vm from "node:vm";
 /** Writes the files in the executable to a directory, once for each version. */
 function unpack() {
   const parent = join(homedir(), ".edgeload", "app");
-  const root = join(parent, sea.getAsset("id", "utf8"));
+  const id = sea.getAsset("id", "utf8");
+  const root = join(parent, id);
   if (existsSync(root)) return root;
   mkdirSync(parent, { recursive: true });
-  const previous = readdirSync(parent).filter((name) => !name.startsWith("unpack-"));
+  const previous = readdirSync(parent).filter((name) => name !== id && !name.startsWith("unpack-"));
   const pending = mkdtempSync(join(parent, "unpack-"));
   for (const key of sea.getAssetKeys()) {
     const path = join(pending, key);

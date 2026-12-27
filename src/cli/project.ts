@@ -68,10 +68,12 @@ export async function findConfig(start = process.cwd()): Promise<string> {
   return findConfig(parent);
 }
 
-export async function openProject(path?: string): Promise<Project> {
+/** Reads the config from its file, or from `contents` if given. */
+export async function openProject(path?: string, contents?: string): Promise<Project> {
   const file = path ? resolve(path) : await findConfig();
+  const entry = contents === undefined ? { entryPoints: [file] } : { stdin: { contents, sourcefile: file, resolveDir: dirname(file) } };
   const { outputFiles } = await build({
-    ...BUNDLE, entryPoints: [file], write: false, logLevel: "silent",
+    ...BUNDLE, ...entry, write: false, logLevel: "silent",
     // Leaves out the comments with file paths, which differ between checkouts.
     minify: true, legalComments: "none",
   });
@@ -175,13 +177,15 @@ export async function urlProject(url: string, dir = join(homedir(), ".edgeload",
   const target = new URL(url);
   await mkdir(dir, { recursive: true });
   const file = join(dir, "edgeload.config.js");
-  await writeFile(file, `export default {
+  const contents = `export default {
   name: "edgeload-url",
   scenarios: {
     // The headers come with each run, so that no token is saved here.
     url: { url: ${JSON.stringify(target.href)}, headers: ({ headers }) => headers, rate: 10, duration: "10s" },
   },
 };
-`);
-  return { ...await openProject(file), name: target.hostname };
+`;
+  await writeFile(file, contents);
+  // Another run may write its URL to the file in the meantime.
+  return { ...await openProject(file, contents), name: target.hostname };
 }
