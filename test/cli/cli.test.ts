@@ -25,10 +25,10 @@ const projectWith = (dir: string, hosts: string[]): project.Project =>
 const sample: RunStatus = {
   id: "sample", state: "aborted", reason: "error rate threshold exceeded",
   options: { rate: 24, duration: "2m" }, startedAt: 100, elapsedMs: 2000,
-  total: totals, distribution: [{ upToMs: 3, count: 36 }, { upToMs: 9, count: 4 }], regions: [{ region: "weur", runners: 1, ...totals }],
+  total: totals, distribution: [{ upToMs: 3, count: 36 }, { upToMs: 9, count: 4 }], regions: [{ region: "weur", runners: 1, ...totals }], endpoints: [],
 };
 
-const plain = { labels: {}, failFast: false, yes: false };
+const plain = { labels: {}, send: [], failFast: false, yes: false };
 
 describe("edgeload <url>", () => {
   it("takes the same flags as run", () => {
@@ -36,6 +36,7 @@ describe("edgeload <url>", () => {
     expect(parseCommand([url])).toEqual({ command: "url", url, headers: {}, overrides: {}, ...plain });
     expect(parseCommand([url, "--on", "cloudflare", "--region", "weur", "--json"])).toEqual({ command: "url", url, headers: {}, overrides: { regions: ["weur"] }, ...plain, on: "cloudflare", format: "json" });
     expect(parseCommand([url, "-q", "20", "-z", "30s"])).toMatchObject({ overrides: { rate: 20, duration: "30s" } });
+    expect(parseCommand([url, "--ramp-to", "50"])).toMatchObject({ overrides: { rampTo: 50 } });
     expect(parseCommand([url, "-H", "Authorization: Bearer a:b", "-H", "X-A:1"])).toMatchObject({ headers: { Authorization: "Bearer a:b", "X-A": "1" } });
     expect(() => parseCommand([url, "-H", "secret"])).toThrow(/^Expected -H "Name: value"$/);
     expect(() => parseCommand(["run", "-H", "A: b"])).toThrow("only available with a URL");
@@ -65,7 +66,7 @@ describe("edgeload <url>", () => {
 describe("run flags", () => {
   it("parses duration, rate, repeated regions, and JSON alongside a scenario name", () => {
     expect(parseCommand(["run", "search", "--duration", "2m", "--rate", "10", "--rate-per-runner", "2.5", "--region", "weur", "--region", "apac", "--note", "after the fix", "--label", "version=1.2=b", "--fail-fast", "--csv", "--on", "cloudflare", "-y"]))
-      .toEqual({ command: "run", names: ["search"], overrides: { duration: "2m", rate: 10, ratePerRunner: 2.5, regions: ["weur", "apac"] }, note: "after the fix", labels: { version: "1.2=b" }, failFast: true, format: "csv", on: "cloudflare", yes: true });
+      .toEqual({ command: "run", names: ["search"], overrides: { duration: "2m", rate: 10, ratePerRunner: 2.5, regions: ["weur", "apac"] }, note: "after the fix", labels: { version: "1.2=b" }, send: [], failFast: true, format: "csv", on: "cloudflare", yes: true });
   });
 
   it.each([["--region", "weur"], ["--rate-per-runner", "5"], ["--yes"]])("needs --on for %s", (...flags) => {
@@ -73,8 +74,14 @@ describe("run flags", () => {
   });
 
   it("reads the arguments of report", () => {
-    expect(parseCommand(["report"])).toEqual({ command: "report", format: "md" });
-    expect(parseCommand(["report", "https://api.example.com/x", "--last", "2", "--csv"])).toEqual({ command: "report", format: "csv", url: "https://api.example.com/x", last: 2 });
+    expect(parseCommand(["report"])).toEqual({ command: "report", send: [] });
+    expect(parseCommand(["report", "https://api.example.com/x", "--last", "2", "--csv"])).toEqual({ command: "report", format: "csv", url: "https://api.example.com/x", last: 2, send: [] });
+    expect(parseCommand(["report", "--send", "slack"])).toEqual({ command: "report", last: 1, send: ["slack"] });
+    expect(parseCommand(["run", "--send", "slack", "--send", "github:12"])).toMatchObject({ send: ["slack", "github:12"] });
+    expect(parseCommand(["run", "--send", "list"])).toMatchObject({ names: ["list"], send: [""] });
+    expect(parseCommand(["report", "--send"])).toMatchObject({ send: [""], last: 1 });
+    expect(() => parseCommand(["run", "--send", "slack:12"])).toThrow("Unknown --send slack:12");
+    expect(() => parseCommand(["run", "--send=mail"])).toThrow("Unknown --send mail");
     expect(() => parseCommand(["report", "--rate", "1"])).toThrow("--rate is not available");
     expect(() => parseCommand(["report", "--last", "0"])).toThrow("positive integer");
     expect(() => parseCommand(["run", "--last", "1"])).toThrow("only available with edgeload report");
@@ -193,6 +200,9 @@ describe("deployment", () => {
     expect(read({ rate, duration })).toThrow("Scenario a: Expected either url or run");
     expect(read({ ...get, duration: "soon" })).toThrow("Scenario a: Expected a positive duration");
     expect(read({ ...get, stages: [get] })).toThrow("Expected either stages");
+    expect(read({ ...get, rampTo: -1 })).toThrow("Invalid rampTo");
+    expect(read({ ...get, check: "ok" })).toThrow("Expected check to be a function");
+    expect(read({ run: () => undefined, check: () => true, rate: 1, duration: "1s" })).toThrow("Set the check of each request in run");
     expect(read({ url: get.url, stages: [] })).toThrow("Invalid stages");
     expect(read({ ...get, pass: { p59: "1s" } })).toThrow("Unknown pass.p59");
     expect(read({ ...get, pass: { p95: 500 } })).toThrow("Expected a positive duration");

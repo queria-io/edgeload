@@ -21,6 +21,7 @@ description: Commands, flags and exit codes
 | Flag | Description |
 | --- | --- |
 | `-q`, `--rate` | Iterations started per second. Default for a URL: 10 |
+| `--ramp-to` | Changes the load evenly from `--rate` to this value over the duration |
 | `-z`, `--duration` | Length, such as `30s`, `2m` or `1h`. Default for a URL: `10s` |
 | `-H "Name: value"` | Header to send, only with a URL. Repeat it for several |
 | `--note` | Text shown with the result |
@@ -28,6 +29,7 @@ description: Commands, flags and exit codes
 | `--fail-fast` | Does not run the other scenarios after one fails |
 | `--config` | Config to use. Default: the nearest `edgeload.config.ts` in this directory or above |
 | `--md`, `--csv`, `--json` | Prints only the results, as Markdown, CSV or [JSON Lines](/results#other-tools) |
+| `--send` | Sends the results to `slack`, `github`, `github:<number>` or `datadog`. Without a name, to every destination in the config. See [Sharing results](/sharing). Repeat it for several |
 | `--last` | Number of the latest tests to print, only with `report` |
 | `--on cloudflare`, `--on lambda` | Sends the requests from [several regions](/cloud) instead of your computer |
 | `--region` | Region to send from, only with `--on`. Repeat it for several |

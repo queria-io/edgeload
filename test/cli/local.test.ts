@@ -109,10 +109,79 @@ it("waits for slow responses, and stops when too many requests fail", async () =
   expect(failing.first).toMatchObject({ result: "aborted", reason: "error rate 1 > 0.1" });
 });
 
+it("keeps the exit code when the results could not be sent", async () => {
+  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  vi.spyOn(console, "log").mockImplementation(() => {});
+  const scenarios = { a: { url: origin, rate: 10, duration: "300ms" }, b: { url: origin, rate: 10, duration: "300ms" } };
+  const send = vi.fn(async () => ["Could not send the results to slack: HTTP 404"]);
+  const code = await runAll(local({ config: { scenarios }, hosts: ["127.0.0.1"], secrets: {} }), { dir, name: "api", setup: undefined }, [{ scenario: "a" }, { scenario: "b" }], { send });
+  expect(code).toBe(0);
+  expect(send).toHaveBeenCalledExactlyOnceWith([expect.objectContaining({ scenario: "a" }), expect.objectContaining({ scenario: "b" })], expect.any(Array), []);
+  expect(error).toHaveBeenLastCalledWith("Could not send the results to slack: HTTP 404");
+});
+
+it("names the scenarios without a result in what it sends", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  vi.spyOn(console, "log").mockImplementation(() => {});
+  const get = { url: origin, rate: 10, duration: "300ms" };
+  const send = vi.fn(async () => []);
+  const setup = vi.fn(() => ({})).mockImplementationOnce(() => ({})).mockImplementationOnce(() => { throw new Error("no login"); });
+  const code = await runAll(local({ config: { scenarios: { a: get, b: get, c: get } }, hosts: ["127.0.0.1"], secrets: {} }), { dir, name: "api", setup }, [{ scenario: "a" }, { scenario: "b" }, { scenario: "c" }], { send });
+  expect(code).toBe(2);
+  expect(send).toHaveBeenCalledExactlyOnceWith([expect.objectContaining({ scenario: "a" })], expect.any(Array), ["b: error", "c: not run"]);
+});
+
 it("stops on Ctrl+C", async () => {
   setTimeout(() => process.emit("SIGINT", "SIGINT"), 300);
   const { code, first } = await run({ a: { url: origin, rate: 10, duration: "20s" }, b: { url: origin, rate: 10, duration: "20s" } });
   expect(code).toBe(1);
   expect(first.result).toBe("stopped");
   expect(first.elapsedMs).toBeLessThan(5_000);
+});
+
+it("measures each endpoint and checks the responses", async () => {
+  respond = (request, response) => { response.end(JSON.stringify({ items: request.url === "/empty" ? [] : [1] })); };
+  const seen: unknown[] = [];
+  const { code, first } = await run({
+    a: {
+      rate: 4, duration: "500ms", pass: { errorRate: 0.1 },
+      run: async (http) => {
+        const check = async (response: Response) => (await response.json()).items.length > 0;
+        const response = await http.get(`${origin}/items/${seen.length}?page=2`, { check });
+        seen.push(await response.json());
+        await http.post(`${origin}/empty`, "{}", { check, name: "Empty | list" });
+      },
+    },
+  });
+  expect(code).toBe(1);
+  expect(seen).toEqual([{ items: [1] }, { items: [1] }]);
+  expect(first).toMatchObject({ requests: 4, errors: { check_failed: 2 }, reason: expect.stringContaining("50% of the requests failed") });
+  expect(first.endpoints).toMatchObject([
+    { name: "GET /items/{id}", requests: 2, errors: {}, latencyMs: { p95: expect.any(Number) } },
+    { name: "Empty | list", requests: 2, errors: { check_failed: 2 } },
+  ]);
+  const report = await readFile(join(dir, "results/api/report.md"), "utf8");
+  expect(report).toMatch(/\| Endpoint \| Requests .*\n.*\n\| GET \/items\/\{id\} \| 2 \|.*\| 0 \|\n\| Empty \\\| list \| 2 \|.*\| 2 \|/);
+  // Runs of earlier versions have no endpoints.
+  expect(markdown([{ ...first, endpoints: undefined as never }], [])).not.toContain("Endpoint");
+});
+
+it("keeps keys out of the names of the endpoints", async () => {
+  const { first } = await run({
+    a: {
+      rate: 1, duration: "1s",
+      run: async (http, { KEY, VERSION }) => {
+        await http.get(`${origin}/${VERSION}/bot${KEY}/send`);
+        await http.get(`${origin}/x/${encodeURIComponent(KEY)}`, { name: `mine ${KEY}` });
+        await http.get(`${origin}/y/${encodeURIComponent(KEY)}`);
+      },
+    },
+  }, {}, { KEY: "12:se/cret$&", VERSION: "v2" });
+  expect(first.endpoints.map(({ name }) => name)).toEqual(["GET /v2/bot{KEY}/send", "mine {KEY}", "GET /y/{KEY}"]);
+  expect(await readFile(join(dir, "results/api/runs.jsonl"), "utf8")).not.toMatch(/se(\/|%2F)cret/);
+});
+
+it("raises the load evenly", async () => {
+  const { first } = await run({ a: { url: origin, rate: 10, rampTo: 90, duration: "2s" } }, { overrides: { duration: "1s" } });
+  expect(first).toMatchObject({ load: "10/s to 90/s over 1s", iterations: 50, droppedIterations: 0 });
 });

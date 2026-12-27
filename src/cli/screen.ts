@@ -2,7 +2,7 @@ import { styleText } from "node:util";
 import { errorRate as rateOf } from "../outcome";
 import type { RunStatus, Totals } from "../protocol";
 
-const errorCount = ({ errors }: Totals) => Object.values(errors).reduce((sum, count) => sum + count, 0);
+const errorCount = ({ errors }: Pick<Totals, "errors">) => Object.values(errors).reduce((sum, count) => sum + count, 0);
 const errorRate = (totals: Totals) => `${(100 * rateOf(totals)).toFixed(2)}%`;
 const integer = (value: number) => Math.round(value).toLocaleString("en-US");
 const milliseconds = (value: number) => value < 10 ? value.toFixed(1) : integer(value);
@@ -53,6 +53,17 @@ function table({ regions, total }: RunStatus) {
   ]);
 }
 
+/** Only with several endpoints, as the other tables have the numbers of a single one. */
+function endpointTable({ endpoints }: RunStatus) {
+  if (endpoints.length < 2) return [];
+  return ["", ...align([
+    ["endpoint", "requests", ...COLUMNS, "errors"],
+    ...endpoints.map(({ name, requests, latencyMs, errors }) => [
+      name, integer(requests), ...COLUMNS.map((key) => latencyMs ? milliseconds(latencyMs[key]) : "-"), integer(errorCount({ errors })),
+    ]),
+  ])];
+}
+
 export interface Ended { title: string; result: string; status?: RunStatus }
 
 /** One line for each scenario of a sequence. */
@@ -71,6 +82,7 @@ export function results(status: RunStatus) {
   const errors = Object.entries(total.errors).sort().map(([kind, count]) => `${kind} ${integer(count)}`).join(", ");
   return [
     ...table(status),
+    ...endpointTable(status),
     ...(total.latencyMs ? ["(response times in ms)"] : []),
     ...(errors ? ["", `Errors: ${errors}`] : []),
     // Last, so that a short terminal cuts off only this.

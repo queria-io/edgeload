@@ -20,7 +20,7 @@ New versions may add fields and columns. The existing ones keep their name, unit
 | `skipped_iterations` | `droppedIterations` | Iterations that could not start on time |
 | `result`, `reason` | `result`, `reason` | `ok`, `failed`, `aborted` or `stopped`, and why |
 
-The JSON also has the numbers of each region (`regions`), the course of the test (`series`) and the time the command started, which its scenarios share (`batch`).
+The JSON also has the numbers of each region (`regions`) and endpoint (`endpoints`), the course of the test (`series`) and the time the command started, which its scenarios share (`batch`).
 
 ## Kinds of errors
 
@@ -30,4 +30,5 @@ The JSON also has the numbers of each region (`regions`), the course of the test
 | `timeout` | No response within `timeout` |
 | `network` | The connection failed |
 | `host_not_allowed` | The host is not in `hosts` |
+| `check_failed` | `check` did not accept the response |
 | `script_error` | `run` threw an error |

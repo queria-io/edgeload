@@ -1,4 +1,5 @@
 import type { Options, RunStatus, Totals } from "./protocol";
+import { iterationsWithin } from "./worker/iteration";
 import { milliseconds, validate } from "./worker/options";
 
 export function errorRate({ requests, errors }: Totals) {
@@ -16,8 +17,8 @@ export const criteria = ({ pass = {} }: Options) => [
 
 /** Regions that should have sent something but did not, so that the result does not stand for them. */
 function silentRegions({ options, regions }: RunStatus) {
-  const { stages } = validate(options);
-  const expected = stages.reduce((sum, { rate, durationMs }) => sum + rate * durationMs / 1000, 0) / regions.length;
+  const { stages, durationMs } = validate(options);
+  const expected = iterationsWithin(durationMs, stages) / regions.length;
   // With fewer iterations, some region may have none.
   return expected < 2 ? [] : regions.filter(({ iterations, droppedIterations }) => !iterations && !droppedIterations);
 }

@@ -1,31 +1,69 @@
 ---
 title: Sharing results
-description: Send results to Slack, comment on a pull request, or build your own HTML report
+description: Send results to Slack, a pull request or Datadog, or build your own HTML report
 ---
 
-`run` and `report` can print their results for other commands. Use these examples as they are, or change them for your team.
+`--send` sends the results when all scenarios have ended:
+
+```bash
+npx edgeload run --send slack
+npx edgeload run --send github --send datadog
+npx edgeload report --send slack   # the last test, without running it again
+```
+
+| Destination | Environment variables |
+| --- | --- |
+| `slack` | `SLACK_WEBHOOK_URL` |
+| `github` | `GITHUB_TOKEN`, not needed if you are signed in with the [GitHub CLI](https://cli.github.com/) |
+| `datadog` | `DD_API_KEY`, and `DD_SITE` if it is not `datadoghq.com` |
+
+The keys are not saved. If a key is missing, the test does not start. If the results can't be sent, `run` prints a warning and keeps the [exit code](/ci#exit-codes) of the test.
+
+## Destinations in the config
+
+With `send` in the config, `--send` without a name sends to every destination in it:
+
+```ts title="edgeload.config.ts"
+export default defineConfig({
+  name: "search-api",
+  scenarios: { /* ... */ },
+  send: {
+    slack: { webhook: "SLACK_URL_PERF" },
+    github: {},
+    datadog: { site: "ap1.datadoghq.com" },
+  },
+});
+```
+
+```bash
+npx edgeload run --send
+```
+
+`webhook` is the name of the environment variable with the URL, not the URL itself. Without `--send`, nothing is sent.
 
 ## Slack
 
-Set `SLACK_WEBHOOK_URL` to the URL of a Slack [incoming webhook](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/). You also need [jq](https://jqlang.org/).
-
-```bash
-set -o pipefail
-npx edgeload run --json \
-  | jq -s '{ text: map("\(.result) \(.scenario): p95 \(.latencyMs.p95 // 0 | round) ms, errors \(.errorRate * 10000 | round / 100)%") | join("\n") }' \
-  | curl --fail -H "Content-Type: application/json" --data-binary @- "$SLACK_WEBHOOK_URL"
-```
-
-The message has one line for each scenario:
+Create an [incoming webhook](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/) and set `SLACK_WEBHOOK_URL` to its URL. You choose the channel when you create the webhook. For another channel, create another webhook and set the name of its environment variable in the [config](#destinations-in-the-config).
 
 ```text
-ok items: p95 212 ms, errors 0%
-failed search: p95 803 ms, errors 0%
+Load test of search-api (add an index)
+✅ items: p95 is 212 ms, 268 ms faster than before
+      50/s for 1m, 3,000 requests, p95 212 ms, errors 0.00%
 ```
+
+If a scenario has several endpoints, the 5 with the slowest p95 are listed too.
 
 ## Pull request comment
 
-This GitHub Actions workflow posts the Markdown report as a comment, and updates the comment on later pushes. It keeps the results of `main` in the Actions cache, so the report compares each pull request with `main`.
+`--send github` posts the result of each scenario as a comment, with the [report](/results#report) folded below it. Later runs update that comment.
+
+| Where it runs | Pull request |
+| --- | --- |
+| GitHub Actions | The one that started the workflow |
+| Your computer | The one of the current branch, found with the GitHub CLI |
+| `--send github:123` | Number 123 |
+
+This workflow keeps the results of `main` in the Actions cache, so the report compares each pull request with `main`.
 
 ```yaml title=".github/workflows/load-test.yml"
 name: Load test
@@ -51,12 +89,10 @@ jobs:
           path: results
           key: load-test-${{ github.run_id }}
           restore-keys: load-test-
-      - run: npx edgeload run --note "$GITHUB_SHA" --md > report.md
-      - if: ${{ !cancelled() && github.event_name == 'pull_request' }}
-        run: gh pr comment "$PR" --body-file report.md --edit-last --create-if-none
+      - run: npx edgeload run $SEND
         env:
-          GH_TOKEN: ${{ github.token }}
-          PR: ${{ github.event.pull_request.number }}
+          SEND: ${{ github.event_name == 'pull_request' && '--send github' || '' }}
+          GITHUB_TOKEN: ${{ github.token }}
       - if: ${{ !cancelled() && github.event_name == 'push' }}
         uses: actions/cache/save@v6
         with:
@@ -64,11 +100,29 @@ jobs:
           key: load-test-${{ github.run_id }}
 ```
 
-If a scenario misses its limits, the comment is posted and the job fails. The first comparison appears after the workflow has run on `main`. For pull requests from forks, the token can't write, so the comment step fails.
+If a scenario misses its limits, the comment is posted and the job fails. The first comparison appears after the workflow has run on `main`. For pull requests from forks, the token can't write, so there is no comment.
 
-## HTML report
+## Datadog
 
-This script makes an HTML table with the newest run first. It shows p95 next to the previous run with the same load, and marks failed runs in red.
+Set `DD_API_KEY` to an [API key](https://docs.datadoghq.com/account_management/api-app-keys/). For [sites](https://docs.datadoghq.com/getting_started/site/) other than `datadoghq.com`, set `DD_SITE` too, such as `ap1.datadoghq.com`.
+
+Each scenario sends one value for each metric, at the time it ended:
+
+| Metric | Description |
+| --- | --- |
+| `edgeload.response_time.p95` | Response time in milliseconds. Also `min`, `mean`, `p50`, `p75`, `p90`, `p99` and `max` |
+| `edgeload.endpoint.response_time.p95` | The same for each endpoint, with the tag `endpoint`, if there are several |
+| `edgeload.requests`, `edgeload.requests_per_second` | Number of requests, and requests per second |
+| `edgeload.errors` | Number of errors, with the tag `kind` |
+| `edgeload.error_rate` | Share of failed requests (0 to 1) |
+
+The tags are `test`, `scenario`, `result` and your `--label`s. Datadog does not take results older than one hour.
+
+## Other tools
+
+`--md`, `--csv` and `--json` print only the results, so you can [pipe them](/results#other-tools) to your own script.
+
+This example makes an HTML table with the newest run first. It shows p95 next to the previous run with the same load, and marks failed runs in red.
 
 ```js title="report.mjs"
 import { text } from "node:stream/consumers";

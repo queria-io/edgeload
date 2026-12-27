@@ -1,6 +1,6 @@
-import type { Http, Options } from "./protocol.js";
+import type { Check, Http, Options } from "./protocol.js";
 
-export type { Http, Options, Pass, Region, Stage } from "./protocol.js";
+export type { Check, Http, HttpInit, Options, Pass, Region, Stage } from "./protocol.js";
 
 /** The environment variables named by `secrets` and what `setup` returned. */
 export type Values = Record<string, any>;
@@ -9,11 +9,14 @@ export type Values = Record<string, any>;
 type Steps = {
   url: string;
   headers?: Record<string, string> | ((values: Values) => Record<string, string>);
+  /** Whether a response is right, for example `async (res) => (await res.json()).items.length > 0`. */
+  check?: Check;
   run?: never;
 } | {
   run: (http: Http, values: Values) => Promise<unknown>;
   url?: never;
   headers?: never;
+  check?: never;
 };
 
 export type Scenario = Options & Steps;
@@ -35,6 +38,15 @@ export interface Config {
    * returns, which must be valid as JSON. Its requests are not measured and can go to any host.
    */
   setup?: (env: Record<string, string | undefined>) => Values | Promise<Values>;
+  /** Where `--send` sends the results. Without `--send`, nothing is sent. */
+  send?: {
+    /** `webhook` is the environment variable with the URL. Default: SLACK_WEBHOOK_URL. */
+    slack?: { webhook?: string };
+    /** The pull request of the workflow or of the current branch. */
+    github?: Record<string, never>;
+    /** Default for `site`: DD_SITE, or datadoghq.com. */
+    datadog?: { site?: string };
+  };
   /** The scenarios by name. `edgeload run` runs them in this order. */
   scenarios: Record<string, Scenario>;
 }

@@ -1,8 +1,9 @@
-import type { Http } from "../protocol";
+import type { Values } from "../config";
+import type { Http, HttpInit } from "../protocol";
 import { version } from "../../package.json";
 import { record } from "./histogram";
 import type { Slots } from "./slots";
-import { error, type Stats } from "./stats";
+import { endpointOf, error, type Stats } from "./stats";
 
 export interface Client {
   slots: Slots;
@@ -13,13 +14,32 @@ export interface Client {
   run: AbortSignal;
   /** Reads the bodies that the scenario left. Without it, Node.js would open a new connection for every request. */
   drain?: boolean;
+  /** Secrets and what `setup` returned. The names of the endpoints are saved, so they leave these out. */
+  values?: Values;
 }
 
-export function client(s: Stats, { slots, allowed, timeoutMs, run, drain = false }: Client) {
+/** Shorter values, such as "v2", would also match other parts of a path. */
+const MIN_SECRET = 8;
+
+/** Puts the name of a value in its place, such as `/bot{API_KEY}/send`. */
+function hide(text: string, values: Values) {
+  return Object.entries(values)
+    .flatMap(([key, value]) => typeof value === "string" && value.length >= MIN_SECRET ? [value, encodeURIComponent(value)].map((part) => ({ key, part })) : [])
+    .sort((a, b) => b.part.length - a.part.length)
+    .reduce((hidden, { key, part }) => hidden.replaceAll(part, () => `{${key}}`), text);
+}
+
+/** Numbers, UUIDs and long hexadecimal IDs in a path, which would make an endpoint of every item. */
+const ID = /^(\d+|[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}|(?=.*\d)[0-9a-f]{16,})$/i;
+
+const endpointName = (method: string, { host, pathname }: URL, several: boolean, values: Values) =>
+  `${method.toUpperCase()} ${several ? host : ""}${hide(pathname, values).split("/").map((part) => ID.test(part) ? "{id}" : part).join("/")}`;
+
+export function client(s: Stats, { slots, allowed, timeoutMs, run, drain = false, values = {} }: Client) {
   const bodies = new Set<ReadableStream>();
   const iteration = new AbortController();
   const active = AbortSignal.any([run, iteration.signal]);
-  const request: Http["request"] = async (method, input, init) => {
+  const request: Http["request"] = async (method, input, { name, check, ...init }: HttpInit = {}) => {
     active.throwIfAborted();
     let url: URL | undefined;
     try { url = new URL(input); } catch { /* Invalid URLs also fail the target check. */ }
@@ -29,12 +49,15 @@ export function client(s: Stats, { slots, allowed, timeoutMs, run, drain = false
       return Response.error();
     }
 
-    const headers = new Headers(init?.headers);
+    const headers = new Headers(init.headers);
     const slot = slots.take();
     if (slot) await slot;
     headers.set("User-Agent", `edgeload/${version}`);
+    const endpoint = endpointOf(s, name === undefined ? endpointName(method, url, allowed.size > 1, values) : hide(name, values));
+    const both = [s, endpoint];
+    const fail = (kind: string) => { for (const one of both) error(one, kind); };
     const timeout = AbortSignal.timeout(timeoutMs);
-    const signal = AbortSignal.any(init?.signal ? [active, timeout, init.signal] : [active, timeout]);
+    const signal = AbortSignal.any(init.signal ? [active, timeout, init.signal] : [active, timeout]);
     const start = performance.now();
     try {
       const res = await fetch(url, { ...init, method, headers, signal, redirect: "manual" });
@@ -42,16 +65,25 @@ export function client(s: Stats, { slots, allowed, timeoutMs, run, drain = false
         if (res.body) cancel(res.body);
         return Response.error();
       }
-      s.requests++;
-      record(s.latency, performance.now() - start);
-      if (res.status >= 500) error(s, "status_5xx");
-      else if (res.status >= 400) error(s, "status_4xx");
+      const ms = performance.now() - start;
+      for (const one of both) {
+        one.requests++;
+        record(one.latency, ms);
+      }
+      if (res.status >= 500) fail("status_5xx");
+      else if (res.status >= 400) fail("status_4xx");
+      else if (check) {
+        const copy = res.clone();
+        const right = await Promise.resolve(copy).then(check).catch(() => false);
+        if (copy.body) bodies.add(copy.body);
+        if (!right && !active.aborted) fail(timeout.aborted ? "timeout" : "check_failed");
+      }
       if (res.body) bodies.add(res.body);
       return res;
     } catch {
       if (!active.aborted) {
-        s.requests++;
-        error(s, timeout.aborted ? "timeout" : "network");
+        for (const one of both) one.requests++;
+        fail(timeout.aborted ? "timeout" : "network");
       }
       return Response.error();
     } finally {

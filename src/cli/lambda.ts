@@ -11,7 +11,8 @@ import { CONFIG_MODULE, type AwsRegion, type Hint, type Region, type RunStatus }
 import { distribution } from "../worker/histogram";
 import { isHint, validate } from "../worker/options";
 import { point, seriesInterval, type Measured } from "../worker/series";
-import { add, stats, totals, type Stats } from "../worker/stats";
+import { share } from "../worker/iteration";
+import { add, endpoints, stats, totals, type Stats } from "../worker/stats";
 import { AwsError, zip, type Aws } from "./aws";
 import { confirm } from "./deploy";
 import { publicHosts } from "./guard";
@@ -232,7 +233,7 @@ export const lambda = (aws: Aws, { dir, config, settings }: Project): Sender => 
     const region = regions[place] ?? "";
     const part: Slice = {
       scenario: request.scenario, values, durationMs, timeoutMs,
-      stages: stages.map((stage) => ({ ...stage, rate: stage.rate / regions.length / runners })),
+      stages: share(stages, regions.length * runners),
       phase: (runner * regions.length + place) / (regions.length * runners),
       startedAt: startedAt + (offsets[place] ?? 0), fromMs: startOf(slice), toMs: startOf(slice + 1),
     };
@@ -278,6 +279,7 @@ export const lambda = (aws: Aws, { dir, config, settings }: Project): Sender => 
       elapsedMs: state === "running" ? Math.min(durationMs, Math.max(0, Date.now() - startedAt)) : measured,
       total: totals(all, measured), distribution: distribution(all.latency),
       regions: regions.map((region, i) => ({ region, runners, ...totals(byRegion[i] ?? stats(), measured) })),
+      endpoints: endpoints(all),
     };
   }
 

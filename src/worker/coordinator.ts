@@ -4,7 +4,8 @@ import type { Runner } from "./runner";
 import { isHint, validate } from "./options";
 import { distribution } from "./histogram";
 import { point, seriesInterval, type Measured } from "./series";
-import { add, stats, totals, type Stats } from "./stats";
+import { share } from "./iteration";
+import { add, endpoints, stats, totals, type Stats } from "./stats";
 
 export interface Env extends WorkerVars {
   COORDINATOR: DurableObjectNamespace<Coordinator>;
@@ -50,7 +51,7 @@ export function placement(options: Options) {
 
 export class Coordinator extends DurableObject<Env> {
   #queue: Promise<unknown> = Promise.resolve();
-  #cached?: { at: number; samples: Stats[] };
+  #cached?: { at: number; byRegion: Stats[] };
   /** Everything up to the last point of the series. Lost if the object restarts; the series then has a gap. */
   #measured?: Measured;
 
@@ -84,7 +85,7 @@ export class Coordinator extends DurableObject<Env> {
       try {
         await this.#fanOut(run, (runner, region, i) => runner.start({
           scenario, values,
-          stages: stages.map((stage) => ({ ...stage, rate: stage.rate / regions.length / runners })), startAt: startedAt, stopAt: run.stopAt, timeoutMs,
+          stages: share(stages, regions.length * runners), startAt: startedAt, stopAt: run.stopAt, timeoutMs,
           phase: (i * regions.length + region) / (regions.length * runners),
         }));
       } catch (err) {
@@ -123,18 +124,22 @@ export class Coordinator extends DurableObject<Env> {
     if (run.ending) return this.#finish(run, run.ending.state);
     if (stop) return this.#finish(run, "stopped");
     if (now >= run.stopAt) {
-      const closed = await this.#fanOut(run, runner => runner.close());
-      const pending = closed.some((runner) => runner.pending > 0);
+      let pending = false;
+      const byRegion = await this.#sum(run, async (runner) => {
+        const closed = await runner.close();
+        pending ||= closed.pending > 0;
+        return closed.stats;
+      });
       // Every request ends by its timeout, so the slow ones are in the result too.
       if (!pending || now >= run.stopAt + run.timeoutMs + DRAIN_MS) return this.#finish(run, "done");
       await this.ctx.storage.setAlarm(now + DRAIN_MS);
-      return this.#status(run, closed.map((runner) => runner.stats));
+      return this.#status(run, byRegion);
     }
     if (!this.#cached || now - this.#cached.at >= 500) {
-      this.#cached = { at: now, samples: await this.#fanOut(run, runner => runner.snapshot()) };
+      this.#cached = { at: now, byRegion: await this.#sum(run, (runner) => runner.snapshot()) };
     }
-    await this.#measure(run, this.#cached.samples, this.#cached.at - run.startedAt);
-    const status = this.#status(run, this.#cached.samples);
+    await this.#measure(run, this.#cached.byRegion, this.#cached.at - run.startedAt);
+    const status = this.#status(run, this.#cached.byRegion);
     const { requests, errors } = status.total;
     const threshold = run.options.abortOnErrorRate;
     if (threshold !== undefined && requests >= MIN_REQUESTS) {
@@ -152,26 +157,37 @@ export class Coordinator extends DurableObject<Env> {
       run.ending = { state, at: state === "done" ? run.stopAt : Date.now(), reason };
       await this.ctx.storage.put("run", run);
     }
-    const samples = await this.#fanOut(run, runner => runner.stop());
-    const status = this.#status(run, samples);
-    await this.#measure(run, samples, status.elapsedMs);
+    const byRegion = await this.#sum(run, (runner) => runner.stop());
+    const status = this.#status(run, byRegion);
+    await this.#measure(run, byRegion, status.elapsedMs);
     run.final = status;
     await Promise.all([this.ctx.storage.put("run", run), this.ctx.storage.setAlarm(Date.now() + KEEP_MS)]);
     return run.final;
   }
 
   /** Adds a point to the series when enough time has passed since the last one. */
-  async #measure(run: Run, samples: Stats[], elapsedMs: number) {
+  async #measure(run: Run, byRegion: Stats[], elapsedMs: number) {
     const last = this.#measured ?? (await this.ctx.storage.get("series") ? undefined : { elapsedMs: 0, stats: stats() });
     const interval = run.ending ? 500 : seriesInterval(run.stopAt - run.startedAt);
     // Alarms come a little early or late.
     if (last && elapsedMs - last.elapsedMs < 0.9 * interval) return;
     const all = stats();
-    for (const sample of samples) add(all, sample);
+    for (const region of byRegion) add(all, region);
     this.#measured = { elapsedMs, stats: all };
     if (!last) return;
     const added = point(this.#measured, last);
     await this.ctx.storage.put("series", [...await this.ctx.storage.get<Point[]>("series") ?? [], added]);
+  }
+
+  /** The stats of each region, added up as they arrive: those of all runners at once may not fit in the memory. */
+  async #sum(run: Run, read: (runner: DurableObjectStub<Runner>) => Promise<Stats>) {
+    const byRegion = run.regions.map(stats);
+    await this.#fanOut(run, async (runner, region) => {
+      const sample = await read(runner);
+      const sum = byRegion[region];
+      if (sum) add(sum, sample);
+    });
+    return byRegion;
   }
 
   async #fanOut<T>(run: Pick<Run, "id" | "regions" | "runners">, call: (runner: DurableObjectStub<Runner>, region: number, i: number) => Promise<T>) {
@@ -200,18 +216,17 @@ export class Coordinator extends DurableObject<Env> {
     return result;
   }
 
-  #status(run: Run, samples: Stats[]): RunStatus {
+  #status(run: Run, byRegion: Stats[]): RunStatus {
     const elapsedMs = Math.max(0, Math.min(run.stopAt, run.ending?.at ?? Date.now()) - run.startedAt);
     const all = stats();
     const regions = run.regions.map((region, i) => {
-      const summary = stats();
-      for (const sample of samples.slice(i * run.runners, (i + 1) * run.runners)) add(summary, sample);
+      const summary = byRegion[i] ?? stats();
       add(all, summary);
       return { region, runners: run.runners, ...totals(summary, elapsedMs) };
     });
     return {
       id: run.id, state: run.ending?.state ?? "running", reason: run.ending?.reason,
-      options: run.options, startedAt: run.startedAt, elapsedMs, total: totals(all, elapsedMs), distribution: distribution(all.latency), regions,
+      options: run.options, startedAt: run.startedAt, elapsedMs, total: totals(all, elapsedMs), distribution: distribution(all.latency), regions, endpoints: endpoints(all),
     };
   }
 }

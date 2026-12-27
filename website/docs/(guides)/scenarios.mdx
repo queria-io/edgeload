@@ -78,7 +78,60 @@ items: {
 },
 ```
 
-The [report](/results) shows how the response times changed during the test.
+To raise the load evenly, set `rampTo`. This goes from 10 to 500 iterations per second over 5 minutes:
+
+```ts
+items: { url: "https://api.example.com/items", rate: 10, rampTo: 500, duration: "5m" },
+```
+
+Stages can have `rampTo` too. For a single URL, use `--ramp-to`:
+
+```bash
+npx edgeload https://api.example.com/items -q 10 --ramp-to 500 -z 5m
+```
+
+The [report](/results) shows how the response times changed during the test, so you can see at which load they start to rise.
+
+## Checking responses
+
+A response with a 4xx or 5xx status counts as an error. To check the content as well, set `check`. If it returns `false` or throws, the request counts as the error `check_failed`.
+
+```ts
+items: {
+  url: "https://api.example.com/items",
+  check: async (res) => (await res.json()).items.length > 0,
+  rate: 100,
+  duration: "1m",
+},
+```
+
+In `run`, pass it with the request:
+
+```ts
+await http.get("https://api.example.com/cart", { check: async (res) => (await res.text()).includes("total") });
+```
+
+`check` gets a copy of the response, so you can still read the body after it. The time it takes is not part of the response time.
+
+## Response times by endpoint
+
+When a scenario sends requests to several endpoints, the result has a table with the response times of each:
+
+```text
+endpoint          requests  mean  p50  p75  p90  p95  p99  max  errors
+GET /cart             2400    18   17   20   24   28   41   66       0
+POST /orders          2400    62   58   71   88  104  151  203       3
+```
+
+Numbers, UUIDs and long hexadecimal IDs in the path become `{id}`, and the query is left out: `/items/1?page=2` and `/items/2` are both `GET /items/{id}`. For other paths, set the name yourself:
+
+```ts
+await http.get(`https://api.example.com/users/${user}`, { name: "GET /users/{user}" });
+```
+
+If a path contains a value from `secrets` or `setup` of 8 characters or more, the results show its name instead, such as `/bot{API_KEY}/send`.
+
+After 50 endpoints, the others are counted together as `other endpoints`.
 
 ## Pauses
 

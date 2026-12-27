@@ -13,6 +13,7 @@ description: Options of edgeload.config.ts and the http client
 | `accountId` | Cloudflare account for `--on cloudflare`. Default: `CLOUDFLARE_ACCOUNT_ID`, or the only account of your login |
 | `secrets` | Names of environment variables to pass to `run` and `headers` |
 | `setup` | Function that runs on your computer before each scenario |
+| `send` | Destinations for `--send`: `slack: { webhook }`, `github: {}`, `datadog: { site }`. See [Sharing results](/sharing#destinations-in-the-config) |
 
 ## Scenario
 
@@ -21,9 +22,11 @@ description: Options of edgeload.config.ts and the http client
 | `url` | | Sends one GET request to this URL. Set this or `run` |
 | `headers` | | Headers for `url`, as an object or a function that gets the values |
 | `run` | | Function `(http, values)` with the steps. Set this or `url` |
+| `check` | | Function `(response)` that checks the response of `url`. See [Checking responses](/scenarios#checking-responses) |
 | `rate` | | Iterations started per second, over all regions |
+| `rampTo` | | Changes the load evenly from `rate` to this value over `duration` |
 | `duration` | | Length, such as `30s`, `2m` or `1h` |
-| `stages` | | List of `{ rate, duration }`, in place of the two above |
+| `stages` | | List of `{ rate, rampTo?, duration }`, in place of the three above |
 | `pass` | | Limits for `p50`, `p75`, `p90`, `p95`, `p99`, `max` (such as `"500ms"`) and `errorRate` (0 to 1) |
 | `abortOnErrorRate` | | Stops the test when the share of failed requests is above this (0 to 1) |
 | `regions` | `wnam`, `weur`, `apac` | Regions to send from with `--on`, of [Cloudflare](/how-it-works#regions) or [AWS](/lambda#regions) |
@@ -38,4 +41,9 @@ description: Options of edgeload.config.ts and the http client
 | `http.post(url, body?, init?)` | Sends a POST request |
 | `http.request(method, url, init?)` | Sends a request with any method |
 
-`init` is the same as for `fetch`, and each method returns the `Response`.
+`init` is the same as for `fetch`, with two more keys. Each method returns the `Response`.
+
+| Key | Description |
+| --- | --- |
+| `name` | Name of the endpoint in the results. Default: the method and the path |
+| `check` | Function `(response)` that checks the response |

@@ -1,31 +1,69 @@
 ---
 title: 結果の共有
-description: Slack への通知、プルリクエストへのコメント、HTML レポートの作成例
+description: Slack への通知、プルリクエストへのコメント、Datadog への送信、HTML レポートの作成例
 ---
 
-`run` と `report` の出力をパイプで渡すと、結果をチームのツールに送信できます。このページの例は、そのまま、または変更して使用できます。
+`--send` を指定すると、すべてのシナリオの終了後に結果を送信します。
+
+```bash
+npx edgeload run --send slack
+npx edgeload run --send github --send datadog
+npx edgeload report --send slack   # 最新のテストの結果を送信（テストは実行しない）
+```
+
+| 送信先 | 環境変数 |
+| --- | --- |
+| `slack` | `SLACK_WEBHOOK_URL` |
+| `github` | `GITHUB_TOKEN`。[GitHub CLI](https://cli.github.com/) でログイン済みの場合は不要 |
+| `datadog` | `DD_API_KEY`。`datadoghq.com` 以外のサイトでは `DD_SITE` も指定 |
+
+キーは保存されません。環境変数が設定されていない場合、テストは開始されません。`run` で送信に失敗した場合は警告が表示され、[終了コード](/ja/ci#終了コード)はテストの結果のままです。
+
+## 設定ファイルでの送信先の指定
+
+設定ファイルの `send` に送信先を記述すると、`--send` だけですべての送信先に送信されます。
+
+```ts title="edgeload.config.ts"
+export default defineConfig({
+  name: "search-api",
+  scenarios: { /* ... */ },
+  send: {
+    slack: { webhook: "SLACK_URL_PERF" },
+    github: {},
+    datadog: { site: "ap1.datadoghq.com" },
+  },
+});
+```
+
+```bash
+npx edgeload run --send
+```
+
+`webhook` には、URL ではなく環境変数の名前を指定します。`--send` を指定しない場合、結果は送信されません。
 
 ## Slack への通知
 
-Slack の [Incoming Webhook](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/) の URL を環境変数 `SLACK_WEBHOOK_URL` に設定します。[jq](https://jqlang.org/) が必要です。
-
-```bash
-set -o pipefail
-npx edgeload run --json \
-  | jq -s '{ text: map("\(.result) \(.scenario): p95 \(.latencyMs.p95 // 0 | round) ms, errors \(.errorRate * 10000 | round / 100)%") | join("\n") }' \
-  | curl --fail -H "Content-Type: application/json" --data-binary @- "$SLACK_WEBHOOK_URL"
-```
-
-シナリオごとに 1 行のメッセージが送信されます。
+[Incoming Webhook](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/) を作成し、URL を環境変数 `SLACK_WEBHOOK_URL` に設定します。送信先のチャンネルは、Webhook の作成時に選択します。テストごとにチャンネルを分ける場合は、チャンネルごとに Webhook を作成し、環境変数の名前を[設定ファイル](#設定ファイルでの送信先の指定)に指定します。
 
 ```text
-ok items: p95 212 ms, errors 0%
-failed search: p95 803 ms, errors 0%
+Load test of search-api (インデックスを追加)
+✅ items: p95 is 212 ms, 268 ms faster than before
+      50/s for 1m, 3,000 requests, p95 212 ms, errors 0.00%
 ```
+
+シナリオに複数のエンドポイントがある場合は、p95 が大きい順に 5 件まで表示されます。
 
 ## プルリクエストへのコメント
 
-GitHub Actions から、プルリクエストに Markdown のレポートをコメントします。2 回目以降の push では、同じコメントを更新します。`main` の結果を Actions のキャッシュに保存し、プルリクエストの結果と比較します。
+`--send github` は、シナリオごとの結果をプルリクエストにコメントします。詳細な[レポート](/ja/results#レポートの内容)は折りたたんで表示されます。2 回目以降は、同じコメントを更新します。
+
+| 実行方法 | コメント先のプルリクエスト |
+| --- | --- |
+| GitHub Actions | ワークフローを起動したプルリクエスト |
+| ローカル PC | 現在のブランチのプルリクエスト（GitHub CLI で検索） |
+| `--send github:123` を指定 | 123 番のプルリクエスト |
+
+次のワークフローは、`main` の結果を Actions のキャッシュに保存し、プルリクエストの結果と比較します。
 
 ```yaml title=".github/workflows/load-test.yml"
 name: Load test
@@ -51,12 +89,10 @@ jobs:
           path: results
           key: load-test-${{ github.run_id }}
           restore-keys: load-test-
-      - run: npx edgeload run --note "$GITHUB_SHA" --md > report.md
-      - if: ${{ !cancelled() && github.event_name == 'pull_request' }}
-        run: gh pr comment "$PR" --body-file report.md --edit-last --create-if-none
+      - run: npx edgeload run $SEND
         env:
-          GH_TOKEN: ${{ github.token }}
-          PR: ${{ github.event.pull_request.number }}
+          SEND: ${{ github.event_name == 'pull_request' && '--send github' || '' }}
+          GITHUB_TOKEN: ${{ github.token }}
       - if: ${{ !cancelled() && github.event_name == 'push' }}
         uses: actions/cache/save@v6
         with:
@@ -64,11 +100,29 @@ jobs:
           key: load-test-${{ github.run_id }}
 ```
 
-合格条件を満たさない場合は、コメントを投稿したうえでジョブが失敗します。比較は、`main` でワークフローを 1 回実行した後から表示されます。フォークからのプルリクエストでは、トークンに書き込み権限がないため、コメントのステップが失敗します。
+合格条件を満たさない場合は、コメントを投稿したうえでジョブが失敗します。比較は、`main` でワークフローを 1 回実行した後から表示されます。フォークからのプルリクエストでは、トークンに書き込み権限がないため、コメントは投稿されません。
 
-## HTML レポート
+## Datadog への送信
 
-新しい順に結果を並べた HTML の表を作成するスクリプトです。同じ負荷の前回の p95 を並べて表示し、不合格の行に色を付けます。
+[API キー](https://docs.datadoghq.com/account_management/api-app-keys/)を環境変数 `DD_API_KEY` に設定します。`datadoghq.com` 以外の[サイト](https://docs.datadoghq.com/getting_started/site/)では、`DD_SITE` に `ap1.datadoghq.com` などを設定します。
+
+シナリオごとに、終了時刻の値として次のメトリクスを送信します。
+
+| メトリクス | 説明 |
+| --- | --- |
+| `edgeload.response_time.p95` | レスポンスタイム（ミリ秒）。`min`、`mean`、`p50`、`p75`、`p90`、`p99`、`max` も送信 |
+| `edgeload.endpoint.response_time.p95` | エンドポイント別のレスポンスタイム。エンドポイントが複数ある場合に、`endpoint` タグを付けて送信 |
+| `edgeload.requests`、`edgeload.requests_per_second` | リクエスト数と、1 秒あたりのリクエスト数 |
+| `edgeload.errors` | エラーの件数。`kind` タグ付き |
+| `edgeload.error_rate` | 失敗したリクエストの割合（0〜1） |
+
+タグは `test`、`scenario`、`result` と、`--label` で指定したラベルです。終了から 1 時間を過ぎた結果は、Datadog に送信できません。
+
+## その他のツール
+
+`--md`、`--csv`、`--json` を指定すると、結果だけが標準出力に出力されます。[パイプ](/ja/results#他のツールとの連携)で自作のスクリプトに渡せます。
+
+次の例は、新しい順に結果を並べた HTML の表を作成します。同じ負荷の前回の p95 を並べて表示し、不合格の行に色を付けます。
 
 ```js title="report.mjs"
 import { text } from "node:stream/consumers";

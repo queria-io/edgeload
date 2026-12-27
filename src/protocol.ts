@@ -21,6 +21,8 @@ export type Region = Hint | AwsRegion;
 export interface Stage {
   /** Scenario iterations started per second, summed over all regions. */
   rate: number;
+  /** Raises or lowers the rate evenly from `rate` to this over the duration. */
+  rampTo?: number;
   /** Length, e.g. "30s", "2m", "1h". */
   duration: string;
 }
@@ -39,7 +41,7 @@ export interface Pass {
 }
 
 /** One rate for the whole test, or stages with a rate each, one after another. */
-type Load = Stage & { stages?: never } | { stages: Stage[]; rate?: never; duration?: never };
+type Load = Stage & { stages?: never } | { stages: Stage[]; rate?: never; rampTo?: never; duration?: never };
 
 /** How a scenario runs. */
 export type Options = Load & {
@@ -59,14 +61,24 @@ export type Options = Load & {
   ratePerRunner?: number;
 };
 
-/** Settings that the flags of the CLI replace. `rate` and `duration` also replace the stages. */
+/** Settings that the flags of the CLI replace. `rate` and `duration` also replace the stages, and `rate` a ramp. */
 export type Overrides = Partial<Stage & Pick<Options, "abortOnErrorRate" | "regions" | "ratePerRunner">>;
+
+/** Whether a response is right. It gets a copy, so the scenario can still read the body. */
+export type Check = (response: Response) => boolean | Promise<boolean>;
+
+export interface HttpInit extends RequestInit {
+  /** What the result calls the endpoint. Default: the method and the path, with `{id}` for numbers and UUIDs. */
+  name?: string;
+  /** Without a truthy answer, the request counts as failed. Not called for a 4xx or 5xx status, which already does. */
+  check?: Check;
+}
 
 /** Minimal HTTP client passed to the `run` of a scenario. */
 export interface Http {
-  get(url: string, init?: RequestInit): Promise<Response>;
-  post(url: string, body?: BodyInit | null, init?: RequestInit): Promise<Response>;
-  request(method: string, url: string, init?: RequestInit): Promise<Response>;
+  get(url: string, init?: HttpInit): Promise<Response>;
+  post(url: string, body?: BodyInit | null, init?: HttpInit): Promise<Response>;
+  request(method: string, url: string, init?: HttpInit): Promise<Response>;
 }
 
 /** Module specifier the Worker uses to import the user's config. The CLI maps it to the file; tests map it to a fixture. */
@@ -137,7 +149,7 @@ export interface Totals {
   droppedIterations: number;
   /** Times a runner restarted. Each time, the results of up to 2 seconds before are missing. */
   restarts: number;
-  /** Failed requests by kind: "status_5xx", "status_4xx", "timeout", "network", "host_not_allowed", "script_error". */
+  /** Failed requests by kind: "status_5xx", "status_4xx", "timeout", "network", "host_not_allowed", "check_failed", "script_error". */
   errors: Record<string, number>;
   /** Requests per second actually achieved over the elapsed time. */
   achievedRps: number;
@@ -145,6 +157,12 @@ export interface Totals {
   latencyMs: LatencySummary | null;
   /** Responses by response time, counted exactly. */
   responses: { under800ms: number; from800To1200ms: number; from1200ms: number };
+}
+
+/** The requests to one endpoint, from all regions. */
+export interface EndpointStatus extends Pick<Totals, "requests" | "errors" | "latencyMs"> {
+  /** Such as "GET /items/{id}". */
+  name: string;
 }
 
 export interface RegionStatus extends Totals {
@@ -165,6 +183,8 @@ export interface RunStatus {
   /** Responses by response time, fastest first. `upToMs` is the upper end of each range. */
   distribution: { upToMs: number; count: number }[];
   regions: RegionStatus[];
+  /** In the order of their first requests. */
+  endpoints: EndpointStatus[];
 }
 
 /** Response times and throughput between two moments of a run. */
