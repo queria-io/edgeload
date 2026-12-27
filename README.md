@@ -1,4 +1,4 @@
-# edgeload
+# <picture><source media="(prefers-color-scheme: dark)" srcset="https://edgeload.udus.dev/wordmark-dark.svg"><img src="https://edgeload.udus.dev/wordmark-light.svg" alt="edgeload" height="48"></picture>
 
 edgeload is an open-source load-testing tool. Give it a URL and it sends requests from several regions at once, using Cloudflare Workers and Durable Objects in your own Cloudflare account. There are no servers to set up.
 
@@ -50,7 +50,7 @@ npx edgeload delete --config ~/.edgeload/url/edgeload.config.js
 - [Test APIs that need a key or a login](https://edgeload.udus.dev/logins)
 - [Share the results](https://edgeload.udus.dev/results) with a link, and query them as JSON files
 - [Fail a build when responses get slower](https://edgeload.udus.dev/ci)
-- [Let an AI agent write and run the tests](https://edgeload.udus.dev/ai-agents): `npx skills add queria-io/edgeload`
+- [Let an AI agent write and run the tests](https://edgeload.udus.dev/ai-agents): `npx skills add udus122/edgeload`
 
 See the [reference](https://edgeload.udus.dev/reference) for all commands and options, and [how it works](https://edgeload.udus.dev/how-it-works) for the regions, the limits and the cost.
 

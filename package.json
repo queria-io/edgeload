@@ -6,7 +6,7 @@
   "type": "module",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/queria-io/edgeload.git"
+    "url": "git+https://github.com/udus122/edgeload.git"
   },
   "bin": {
     "edgeload": "dist/cli.js",
