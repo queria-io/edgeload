@@ -21,6 +21,7 @@
   },
   "files": [
     "dist",
+    "skills",
     "src/worker/*.ts",
     "src/config.ts",
     "src/outcome.ts",

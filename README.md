@@ -64,6 +64,14 @@ The page shows the response times during the test, by region and as a chart. It 
 - To keep a copy, save the page in your browser. It has no scripts or external files.
 - The Worker keeps the latest 1,000 results. Deleting the Worker deletes them, but not the [files](#query-the-results).
 
+## Use It with an AI Agent
+
+The [skill](skills/edgeload/SKILL.md) tells coding agents how to write scenarios, run them safely and read the results:
+
+```sh
+npx skills add queria-io/edgeload
+```
+
 ## Query the Results
 
 Each run is also saved as a JSON file in `results/`, next to your config (for a URL, in `~/.edgeload/url/results`). The files need no server, and you can commit them. For example, [DuckDB](https://duckdb.org/) reads them as one table:
