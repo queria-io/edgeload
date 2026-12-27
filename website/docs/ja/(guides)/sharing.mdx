@@ -55,7 +55,7 @@ Load test of search-api (インデックスを追加)
 
 ## プルリクエストへのコメント
 
-`--send github` は、テストの[レポート](/ja/results#レポートの内容)をプルリクエストにコメントします。2 回目以降は、同じコメントを更新します。
+`--send github` は、シナリオごとの結果をプルリクエストにコメントします。詳細な[レポート](/ja/results#レポートの内容)は折りたたんで表示されます。2 回目以降は、同じコメントを更新します。
 
 | 実行方法 | コメント先のプルリクエスト |
 | --- | --- |
@@ -89,7 +89,7 @@ jobs:
           path: results
           key: load-test-${{ github.run_id }}
           restore-keys: load-test-
-      - run: npx edgeload run --note "$GITHUB_SHA" $SEND
+      - run: npx edgeload run $SEND
         env:
           SEND: ${{ github.event_name == 'pull_request' && '--send github' || '' }}
           GITHUB_TOKEN: ${{ github.token }}

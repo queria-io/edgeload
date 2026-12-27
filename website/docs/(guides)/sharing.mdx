@@ -55,7 +55,7 @@ If a scenario has several endpoints, the 5 with the slowest p95 are listed too.
 
 ## Pull request comment
 
-`--send github` posts the [report](/results#report) of the test as a comment, and updates that comment on later runs.
+`--send github` posts the result of each scenario as a comment, with the [report](/results#report) folded below it. Later runs update that comment.
 
 | Where it runs | Pull request |
 | --- | --- |
@@ -89,7 +89,7 @@ jobs:
           path: results
           key: load-test-${{ github.run_id }}
           restore-keys: load-test-
-      - run: npx edgeload run --note "$GITHUB_SHA" $SEND
+      - run: npx edgeload run $SEND
         env:
           SEND: ${{ github.event_name == 'pull_request' && '--send github' || '' }}
           GITHUB_TOKEN: ${{ github.token }}

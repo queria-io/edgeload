@@ -33,7 +33,7 @@ async function steps(scenario: Scenario, http: Http, values: Values) {
 export async function iterate(scenario: Scenario, values: Values, s: Stats, options: Client) {
   s.iterations++;
   const signal = options.run;
-  const { http, close } = client(s, options);
+  const { http, close } = client(s, { ...options, values });
   let abort: () => void = () => undefined;
   const aborted = new Promise<void>(resolve => {
     abort = resolve;

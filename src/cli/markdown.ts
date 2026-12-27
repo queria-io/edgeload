@@ -59,13 +59,24 @@ function details(run: RunRecord) {
   return [`### ${plain(run.scenario)}`, facts.map((fact) => `- ${fact}`).join("\n"), ...(isLocal(run) ? [] : [regions]), ...(endpoints.length ? [byEndpoint] : []), ...(run.series.length ? [course] : [])];
 }
 
+const title = ({ name }: RunRecord) => `# Load test of ${plain(name)}`;
+const BEFORE = "\"Before\" is the previous run of the same scenario with the same load and regions.";
+
+const tables = (shown: RunRecord[], latest: RunRecord[]) => [
+  "## Runs",
+  "Response times are in milliseconds. The oldest run is first.",
+  runsTable(shown),
+  "## Details of the latest test",
+  ...latest.flatMap(details),
+];
+
 /** The report of a test. `shown` are the runs in it; the previous run of each comes from all `runs`. Both are oldest first. */
 export function markdown(shown: RunRecord[], runs: RunRecord[]) {
   const latest = lastBatches(shown, 1);
   const [first] = latest;
   if (!first) return "";
   return [
-    `# Load test of ${plain(first.name)}`,
+    title(first),
     `Latest test: ${time(first.startedAt)} UTC${first.note ? `, ${plain(first.note)}` : ""}`,
     table(["Scenario", "Result", "p95 (ms)", "Before", "Errors", "Before"], latest.map((run) => {
       const previous = previousRun(run, runs);
@@ -74,11 +85,35 @@ export function markdown(shown: RunRecord[], runs: RunRecord[]) {
         percent(run.errorRate), previous ? percent(previous.errorRate) : "–",
       ];
     })),
-    "\"Before\" is the previous run of the same scenario with the same load and regions.",
-    "## Runs",
-    "Response times are in milliseconds. The oldest run is first.",
-    runsTable(shown),
-    "## Details of the latest test",
-    ...latest.flatMap(details),
+    BEFORE,
+    ...tables(shown, latest),
   ].join("\n\n");
+}
+
+/** Cuts at the end of a line. */
+const shorten = (text: string, limit: number) => text.length <= limit ? text
+  : `${text.slice(0, text.lastIndexOf("\n", limit))}\n\nThe rest is left out because the report is too long for a comment.`;
+
+/** The result in a few lines, with everything else folded. `facts` are lines above the table. */
+export function comment(shown: RunRecord[], runs: RunRecord[], facts: string[], limit: number) {
+  const [first] = shown;
+  if (!first) return "";
+  const compared = shown.map((run) => ({ run, previous: previousRun(run, runs) }));
+  const before = compared.some(({ previous }) => previous);
+  const summary = [
+    title(first).replace("#", "###"),
+    ...(first.note ? [plain(first.note)] : []),
+    ...facts,
+    table(["Scenario", "Result", "p95 (ms)", ...(before ? ["Before"] : []), "Errors", "Requests"], compared.map(({ run, previous }) => [
+      plain(run.scenario), run.result === "ok" ? "✅ ok" : `❌ ${plain(run.result + (run.reason ? `: ${run.reason}` : ""))}`,
+      ms(run.latencyMs?.p95), ...(before ? [ms(previous?.latencyMs?.p95)] : []), percent(run.errorRate), integer(run.requests),
+    ])),
+    ...(before ? [BEFORE] : []),
+  ].join("\n\n");
+  const start = "\n\n<details>\n<summary>Details</summary>\n\n";
+  const end = "\n\n</details>";
+  const top = shorten(summary, limit);
+  // A little less than the limit, for the sentence about what is left out.
+  const rest = limit - top.length - start.length - end.length - 200;
+  return rest > 1_000 ? `${top}${start}${shorten(tables(shown, shown).join("\n\n"), rest)}${end}` : top;
 }

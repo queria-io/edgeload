@@ -129,6 +129,8 @@ Numbers, UUIDs and long hexadecimal IDs in the path become `{id}`, and the query
 await http.get(`https://api.example.com/users/${user}`, { name: "GET /users/{user}" });
 ```
 
+If a path contains a value from `secrets` or `setup` of 8 characters or more, the results show its name instead, such as `/bot{API_KEY}/send`.
+
 After 50 endpoints, the others are counted together as `other endpoints`.
 
 ## Pauses

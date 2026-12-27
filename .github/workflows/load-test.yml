@@ -1,6 +1,6 @@
 name: Load test
 
-# Runs this version of edgeload against the target in target/, with 100 requests.
+# Runs this version of edgeload against the target in target/, with 50 requests.
 on:
   push:
     branches: [main]
@@ -10,11 +10,18 @@ permissions:
   contents: read
   pull-requests: write
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   load-test:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v5
         with:
@@ -27,7 +34,7 @@ jobs:
           path: target/results
           key: load-test-${{ github.run_id }}
           restore-keys: load-test-
-      - run: node dist/cli.js run --config target/edgeload.config.ts --note "$GITHUB_SHA" $SEND
+      - run: node dist/cli.js run --config target/edgeload.config.ts $SEND
         env:
           SEND: ${{ github.event_name == 'pull_request' && '--send github' || '' }}
           GITHUB_TOKEN: ${{ github.token }}

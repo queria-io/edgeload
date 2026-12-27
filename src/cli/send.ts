@@ -1,7 +1,8 @@
 import { execFile } from "node:child_process";
+import { readFile } from "node:fs/promises";
 import { promisify } from "node:util";
 import type { Config } from "../config";
-import { headline, integer, markdown, ms, percent, plain } from "./markdown";
+import { comment, headline, integer, ms, percent, plain } from "./markdown";
 import { endpointsOf, previousRun, type RunRecord } from "./record";
 
 export const DESTINATIONS = ["slack", "github", "datadog"] as const;
@@ -77,13 +78,15 @@ async function request(url: string, { method = "POST", headers = {}, body }: { m
 const mrkdwn = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\s+/g, " ");
 
 const SLOWEST = 5;
+/** An endpoint that never answered comes before the slow ones. */
+const p95Of = ({ latencyMs }: Pick<RunRecord, "latencyMs">) => latencyMs?.p95 ?? Number.MAX_VALUE;
 
 export function slackText(shown: RunRecord[], runs: RunRecord[], missing: string[] = []) {
   const [first] = shown;
   return [
     `*Load test of ${mrkdwn(first?.name ?? "")}*${first?.note ? ` (${mrkdwn(first.note)})` : ""}`,
     ...shown.flatMap((run) => {
-      const endpoints = [...endpointsOf(run)].sort((a, b) => (b.latencyMs?.p95 ?? 0) - (a.latencyMs?.p95 ?? 0));
+      const endpoints = [...endpointsOf(run)].sort((a, b) => p95Of(b) - p95Of(a));
       return [
         `${run.result === "ok" ? ":white_check_mark:" : ":x:"} *${mrkdwn(run.scenario)}*: ${mrkdwn(headline(run, previousRun(run, runs)))}`,
         `      ${run.load}, ${integer(run.requests)} requests, p95 ${ms(run.latencyMs?.p95)} ms, errors ${percent(run.errorRate)}`,
@@ -104,11 +107,6 @@ function slack(env: Env, { webhook = "SLACK_WEBHOOK_URL" } = {}): Post {
 /** GitHub takes 65,536 characters. */
 const COMMENT_LIMIT = 65_000;
 
-function shorten(text: string) {
-  if (text.length <= COMMENT_LIMIT) return text;
-  return `${text.slice(0, text.lastIndexOf("\n", COMMENT_LIMIT))}\n\nThe rest is left out because the report is too long for a comment.`;
-}
-
 /** The output of the GitHub CLI, or nothing when it is missing, signed out or finds nothing. */
 const gh = (args: string[]) => promisify(execFile)("gh", args, { timeout: 10_000 }).then(({ stdout }) => stdout.trim(), () => "");
 
@@ -121,6 +119,20 @@ async function pullRequest(env: Env, given?: string) {
   return repository && found ? { repository, number: found } : undefined;
 }
 
+const COMMENTS = `query ($owner: String!, $name: String!, $number: Int!, $after: String) {
+  repository(owner: $owner, name: $name) { pullRequest(number: $number) { comments(first: 100, after: $after) {
+    nodes { fullDatabaseId body viewerDidAuthor }
+    pageInfo { hasNextPage endCursor }
+  } } }
+}`;
+
+/** The commit that started the workflow. GITHUB_SHA is a temporary merge in a pull request. */
+async function headCommit({ GITHUB_EVENT_PATH: path, GITHUB_SERVER_URL: server = "https://github.com" }: Env, repository: string) {
+  if (!path) return [];
+  const sha: unknown = await readFile(path, "utf8").then((event) => JSON.parse(event).pull_request?.head?.sha).catch(() => undefined);
+  return typeof sha === "string" ? [`Commit: [${sha.slice(0, 7)}](${server}/${repository}/commit/${sha})`] : [];
+}
+
 async function github(env: Env, given?: string): Promise<Post> {
   const token = env.GITHUB_TOKEN || (env.GITHUB_ACTIONS ? "" : await gh(["auth", "token"]));
   if (!token) throw new Error("Set GITHUB_TOKEN in your environment for --send github, or sign in with gh auth login");
@@ -129,20 +141,27 @@ async function github(env: Env, given?: string): Promise<Post> {
   // The same command can then also run for a branch without a pull request.
   if (!pull) return async () => { throw new Error("there is no pull request for this run. Set its number with --send github:123"); };
   const issues = `${env.GITHUB_API_URL || "https://api.github.com"}/repos/${pull.repository}/issues`;
-  const comments = `${issues}/${pull.number}/comments`;
   const headers = { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json" };
+  const [owner, name] = pull.repository.split("/");
 
-  /** The comment of an earlier run of the same test. */
-  async function earlier(marker: string, page = 1): Promise<number | undefined> {
-    const found: { id: number; body?: string }[] = JSON.parse(await request(`${comments}?per_page=100&page=${page}`, { method: "GET", headers }));
-    return found.find(({ body }) => body?.startsWith(marker))?.id ?? (found.length === 100 ? earlier(marker, page + 1) : undefined);
+  /** The comment of an earlier run of the same test. Anyone can write the marker, so only a comment of this token counts. */
+  async function earlier(marker: string, after?: string): Promise<string | undefined> {
+    const { data, errors } = JSON.parse(await request(env.GITHUB_GRAPHQL_URL || "https://api.github.com/graphql", {
+      headers, body: { query: COMMENTS, variables: { owner, name, number: Number(pull?.number), after } },
+    }));
+    if (errors?.length) throw new Error(String(errors[0].message));
+    const { nodes, pageInfo } = data.repository.pullRequest.comments;
+    const found = nodes.find(({ body, viewerDidAuthor }: { body: string; viewerDidAuthor: boolean }) => viewerDidAuthor && body.startsWith(marker));
+    return found?.fullDatabaseId ?? (pageInfo.hasNextPage ? earlier(marker, pageInfo.endCursor) : undefined);
   }
 
+  const commit = await headCommit(env, pull.repository);
   return async (shown, runs, missing) => {
-    const marker = `<!-- edgeload ${encodeURIComponent(shown[0]?.name ?? "")} -->`;
-    const body = shorten([marker, ...(missing.length ? [`**Without a result:** ${plain(missing.join(", "))}\n`] : []), markdown(shown, runs)].join("\n"));
-    const id = await earlier(marker);
-    await (id === undefined ? request(comments, { headers, body: { body } }) : request(`${issues}/comments/${id}`, { method: "PATCH", headers, body: { body } }));
+    const marker = `<!-- edgeload ${encodeURIComponent(shown[0]?.name ?? "")} -->\n`;
+    const facts = [...commit, ...(missing.length ? [`❌ Without a result: ${plain(missing.join(", "))}`] : [])];
+    const body = marker + comment(shown, runs, facts, COMMENT_LIMIT);
+    const id = await earlier(marker.trim());
+    await request(id === undefined ? `${issues}/${pull.number}/comments` : `${issues}/comments/${id}`, { method: id === undefined ? "POST" : "PATCH", headers, body: { body } });
   };
 }
 

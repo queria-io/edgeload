@@ -166,6 +166,21 @@ it("measures each endpoint and checks the responses", async () => {
   expect(markdown([{ ...first, endpoints: undefined as never }], [])).not.toContain("Endpoint");
 });
 
+it("keeps keys out of the names of the endpoints", async () => {
+  const { first } = await run({
+    a: {
+      rate: 1, duration: "1s",
+      run: async (http, { KEY, VERSION }) => {
+        await http.get(`${origin}/${VERSION}/bot${KEY}/send`);
+        await http.get(`${origin}/x/${encodeURIComponent(KEY)}`, { name: `mine ${KEY}` });
+        await http.get(`${origin}/y/${encodeURIComponent(KEY)}`);
+      },
+    },
+  }, {}, { KEY: "12:se/cret$&", VERSION: "v2" });
+  expect(first.endpoints.map(({ name }) => name)).toEqual(["GET /v2/bot{KEY}/send", "mine {KEY}", "GET /y/{KEY}"]);
+  expect(await readFile(join(dir, "results/api/runs.jsonl"), "utf8")).not.toMatch(/se(\/|%2F)cret/);
+});
+
 it("raises the load evenly", async () => {
   const { first } = await run({ a: { url: origin, rate: 10, rampTo: 90, duration: "2s" } }, { overrides: { duration: "1s" } });
   expect(first).toMatchObject({ load: "10/s to 90/s over 1s", iterations: 50, droppedIterations: 0 });

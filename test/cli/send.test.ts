@@ -48,45 +48,81 @@ it("sends a summary to Slack", async () => {
 
 const actions = { GITHUB_ACTIONS: "true", GITHUB_TOKEN: "secret", GITHUB_REPOSITORY: "acme/api", GITHUB_REF: "refs/pull/7/merge" };
 
-it("comments on the pull request once and updates the comment", async () => {
-  const comments = Array.from({ length: 100 }, (_, id) => ({ id, body: "hello" }));
+/** Keeps the comments of a pull request, 100 to a page. */
+function gitHub(comments: { fullDatabaseId: string; body: string; viewerDidAuthor: boolean }[] = []) {
   const calls = server((url, { method, body }) => {
-    if (method === "GET") return Response.json(comments.slice(url.endsWith("page=2") ? 100 : 0, url.endsWith("page=2") ? 200 : 100));
-    if (method === "POST") comments.push({ id: 500, body: JSON.parse(String(body)).body });
-    return Response.json({}, { status: method === "POST" ? 201 : 200 });
+    if (!url.endsWith("/graphql")) {
+      const comment = { fullDatabaseId: "8111592734", body: JSON.parse(String(body)).body, viewerDidAuthor: true };
+      if (url.endsWith("/comments")) comments.push(comment);
+      return Response.json({});
+    }
+    const start = Number(JSON.parse(String(body)).variables.after ?? 0);
+    const pageInfo = { hasNextPage: comments.length > start + 100, endCursor: String(start + 100) };
+    return Response.json({ data: { repository: { pullRequest: { comments: { nodes: comments.slice(start, start + 100), pageInfo } } } } });
   });
+  return { calls, writes: () => calls.filter(({ url }) => !url.endsWith("/graphql")).map(({ method, url }) => `${method} ${url.replace("https://api.github.com/repos/acme/", "")}`) };
+}
+
+it("comments on the pull request once and updates only its own comment", async () => {
+  const others = Array.from({ length: 101 }, (_, id) => ({ fullDatabaseId: String(id), body: "<!-- edgeload search-api --> not yours", viewerDidAuthor: false }));
+  const { calls, writes } = gitHub(others);
   const send = await sendTo(["github"], undefined, actions);
   expect(await send([before], [before])).toEqual([]);
+  expect(calls.at(-1)?.body.body).toBe([
+    "<!-- edgeload search-api -->", "### Load test of search-api", "",
+    "| Scenario | Result | p95 (ms) | Errors | Requests |", "| --- | --- | --- | --- | --- |", "| items | ✅ ok | 480 | 0.00% | 1,200 |", "",
+    "<details>", "<summary>Details</summary>", "", "## Runs",
+  ].join("\n") + calls.at(-1)?.body.body.split("## Runs")[1]);
+  expect(calls.at(-1)?.body.body).toMatch(/\| GET \/items\/\{id\} \|[^]*\n\n<\/details>$/);
   expect(await send([after], [before, after])).toEqual([]);
-  expect(calls.map(({ method, url }) => `${method} ${url.replace("https://api.github.com/repos/acme/api/issues/", "")}`)).toEqual([
-    "GET 7/comments?per_page=100&page=1", "GET 7/comments?per_page=100&page=2", "POST 7/comments",
-    "GET 7/comments?per_page=100&page=1", "GET 7/comments?per_page=100&page=2", "PATCH comments/500",
-  ]);
+  expect(calls.at(-1)?.body.body).toContain("| items | ✅ ok | 212 | 480 | 0.00% | 1,200 |");
+  expect(writes()).toEqual(["POST api/issues/7/comments", "PATCH api/issues/comments/8111592734"]);
   expect(calls.every(({ headers }) => headers.Authorization === "Bearer secret")).toBe(true);
-  expect(calls.at(-1)?.body.body).toMatch(/^<!-- edgeload search-api -->\n# Load test of search-api\n[^]*268 ms faster than before/);
-  const long = Array.from({ length: 400 }, (_, i) => run("2026-01-02T00:00:00.000Z", 1, { scenario: `s${i}` }));
-  await send(long, long);
-  expect(calls.at(-1)?.body.body.length).toBeLessThan(65_536);
-  expect(calls.at(-1)?.body.body).toMatch(/too long for a comment\.$/);
+});
+
+it.each([20, 400, 3_000])("fits %i scenarios in a comment", async (count) => {
+  const { calls } = gitHub();
+  const long = Array.from({ length: count }, (_, i) => run("2026-01-02T00:00:00.000Z", 1, { scenario: `s${i}` }));
+  await (await sendTo(["github"], undefined, actions))(long, long);
+  const { body } = calls.at(-1)?.body;
+  expect(body.length).toBeLessThan(65_536);
+  expect(body).toMatch(count > 20 ? /too long for a comment\./ : /<\/details>$/);
+  expect(body.includes("<details>")).toBe(body.endsWith("</details>"));
+});
+
+it("links the commit of the pull request", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "edgeload-event-"));
+  try {
+    const GITHUB_EVENT_PATH = join(dir, "event.json");
+    await writeFile(GITHUB_EVENT_PATH, JSON.stringify({ pull_request: { head: { sha: "0123456789abcdef" } } }));
+    const { calls } = gitHub();
+    await (await sendTo(["github"], undefined, { ...actions, GITHUB_EVENT_PATH }))([after], [after]);
+    expect(calls.at(-1)?.body.body).toContain("Commit: [0123456](https://github.com/acme/api/commit/0123456789abcdef)");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });
 
 it("says which scenarios have no result", async () => {
-  const calls = server((_, { method }) => Response.json(method === "GET" ? [] : {}));
+  const { calls } = gitHub();
   const send = await sendTo(["slack", "github"], undefined, { ...actions, SLACK_WEBHOOK_URL: "https://hooks.test/secret" });
-  expect(await send([after], [after], ["cart: error", "a_b: not run"])).toEqual([]);
+  await send([after], [after], ["cart: error", "a_b: not run"]);
   expect(calls[0]?.body.text).toMatch(/\n:x: cart: error\n:x: a_b: not run$/);
-  expect(calls.at(-1)?.body.body).toMatch(/^<!-- edgeload search-api -->\n\*\*Without a result:\*\* cart: error, a\\_b: not run\n\n# Load test/);
+  expect(calls.at(-1)?.body.body).toContain("❌ Without a result: cart: error, a\\_b: not run");
+});
+
+it("shows an endpoint without a response first in Slack", async () => {
+  const calls = server(() => new Response("ok"));
+  const [first] = after.endpoints;
+  const endpoints = [...Array.from({ length: 6 }, (_, i) => ({ ...first!, name: `GET /${i}` })), { ...first!, name: "GET /down", latencyMs: null }];
+  await (await sendTo(["slack"], undefined, { SLACK_WEBHOOK_URL: "https://hooks.test/secret" }))([{ ...after, endpoints }], []);
+  expect(calls[0]?.body.text).toMatch(/errors 0\.00%\n      GET \/down: p95 – ms\n/);
 });
 
 it("writes one comment when two destinations are the same pull request", async () => {
-  const comments: { id: number; body: string }[] = [];
-  const calls = server((_, { method, body }) => {
-    if (method === "GET") return Response.json([...comments]);
-    if (method === "POST") comments.push({ id: 500, body: JSON.parse(String(body)).body });
-    return Response.json({});
-  });
+  const { writes } = gitHub();
   expect(await (await sendTo(["", "github:7"], { github: {} }, actions))([after], [after])).toEqual([]);
-  expect(calls.map(({ method }) => method)).toEqual(["GET", "POST", "GET", "PATCH"]);
+  expect(writes()).toEqual(["POST api/issues/7/comments", "PATCH api/issues/comments/8111592734"]);
 });
 
 it("sends metrics to Datadog, unless they are too old for it", async () => {
@@ -132,7 +168,7 @@ it("needs the keys before the test", async () => {
 });
 
 it("only warns without a pull request, and takes its number", async () => {
-  const calls = server((_, { method }) => Response.json(method === "GET" ? [] : {}));
+  const { calls } = gitHub();
   const push = { ...actions, GITHUB_REF: "refs/heads/main" };
   expect(await (await sendTo(["github"], undefined, push))([after], [after])).toEqual([expect.stringContaining("there is no pull request for this run")]);
   expect(calls).toEqual([]);
@@ -146,7 +182,7 @@ it("finds the pull request of the branch with the GitHub CLI", async () => {
   try {
     await writeFile(join(bin, "gh"), '#!/bin/sh\n[ "$1" = auth ] && echo from-gh || echo https://github.com/acme/web/pull/34\n', { mode: 0o755 });
     process.env.PATH = `${bin}:${path}`;
-    const calls = server((_, { method }) => Response.json(method === "GET" ? [] : {}));
+    const { calls } = gitHub();
     expect(await (await sendTo(["github"], undefined, {}))([after], [after])).toEqual([]);
     expect(calls.at(-1)).toMatchObject({ url: "https://api.github.com/repos/acme/web/issues/34/comments", headers: { Authorization: "Bearer from-gh" } });
   } finally {
