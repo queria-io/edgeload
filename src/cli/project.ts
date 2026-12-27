@@ -44,6 +44,7 @@ export interface Project {
   settings: Settings;
   /** Names of the scenarios, in the order of the config. */
   scenarios: string[];
+  setup: Config["setup"];
   /** The bundled config, to tell whether it has changed. */
   code: string;
 }
@@ -78,8 +79,8 @@ export async function openProject(path?: string): Promise<Project> {
   return { dir: dirname(file), file, code, ...readConfig(config) };
 }
 
-export function readConfig(config: Config): Pick<Project, "settings" | "scenarios"> {
-  const { name = "edgeload", hosts = [], accountId, secrets = [], scenarios } = config ?? {};
+export function readConfig(config: Config): Pick<Project, "settings" | "scenarios" | "setup"> {
+  const { setup, name = "edgeload", hosts = [], accountId, secrets = [], scenarios } = config ?? {};
   if (typeof name !== "string" || !/^[a-z0-9][a-z0-9-]*$/.test(name)) {
     throw new Error("Expected name to be a Worker name: lowercase letters, digits and hyphens");
   }
@@ -93,13 +94,15 @@ export function readConfig(config: Config): Pick<Project, "settings" | "scenario
     typeof secret === "string" && /^[A-Za-z_]\w*$/.test(secret) && !RESERVED.includes(secret))) {
     throw new Error(`Expected secrets to be names of environment variables, other than ${RESERVED.join(", ")}`);
   }
+  if (setup !== undefined && typeof setup !== "function") throw new Error("Expected setup to be a function");
   if (!scenarios || typeof scenarios !== "object" || !Object.keys(scenarios).length) {
     throw new Error("Expected the config to export scenarios as its default export");
   }
-  const urlHosts = Object.entries(scenarios).flatMap(([scenario, { url, run, ...options }]) => {
+  const urlHosts = Object.entries(scenarios).flatMap(([scenario, { url, headers, run, ...options }]) => {
     try {
       validate(options);
       if ((url === undefined) === (run === undefined)) throw new Error("Expected either url or run");
+      if (run && headers) throw new Error("Set the headers of each request in run");
       if (run !== undefined && typeof run !== "function") throw new Error("Expected run to be a function");
       return url === undefined ? [] : [new URL(url).hostname];
     } catch (error) {
@@ -108,7 +111,7 @@ export function readConfig(config: Config): Pick<Project, "settings" | "scenario
   });
   const allHosts = [...new Set([...hosts, ...urlHosts])];
   if (!allHosts.length) throw new Error("Expected hosts to list the hostnames that run sends requests to");
-  return { settings: { name, hosts: allHosts, accountId, secrets }, scenarios: Object.keys(scenarios) };
+  return { settings: { name, hosts: allHosts, accountId, secrets }, setup, scenarios: Object.keys(scenarios) };
 }
 
 export function readSecrets({ secrets }: Pick<Settings, "secrets">, env: NodeJS.ProcessEnv = process.env): Record<string, string> {
@@ -187,9 +190,16 @@ export default defineConfig({
 
 /** The project behind `edgeload <url>`. One for all URLs, so that only one Worker is left in the account. */
 export async function urlProject(url: string, dir = join(homedir(), ".edgeload", "url")) {
-  const config: Config = { name: "edgeload-url", scenarios: { url: { url: targetUrl(url), rate: 10, duration: "10s" } } };
+  const target = targetUrl(url);
   await mkdir(dir, { recursive: true });
   const file = join(dir, "edgeload.config.js");
-  await writeFile(file, `export default ${JSON.stringify(config, null, 2)};\n`);
+  await writeFile(file, `export default {
+  name: "edgeload-url",
+  scenarios: {
+    // The headers come with each run, so that no token is saved here.
+    url: { url: ${JSON.stringify(target)}, headers: ({ headers }) => headers, rate: 10, duration: "10s" },
+  },
+};
+`);
   return openProject(file);
 }

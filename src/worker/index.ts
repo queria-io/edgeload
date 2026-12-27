@@ -61,10 +61,13 @@ export default {
       let options;
       let labels;
       let name;
+      let values;
       try {
         const body = await request.json<StartRunRequest>();
         if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error("Invalid start request");
         const { overrides, sequence } = body;
+        values = body.values ?? {};
+        if (typeof values !== "object" || Array.isArray(values)) throw new Error("Invalid values: expected setup to return an object");
         name = body.scenario;
         const scenario = Object.hasOwn(config.scenarios, name) ? config.scenarios[name] : undefined;
         if (!scenario) throw new Error("Unknown scenario");
@@ -72,7 +75,7 @@ export default {
         if (overrides !== undefined && (!overrides || typeof overrides !== "object" || Array.isArray(overrides))) {
           throw new Error("Invalid run overrides");
         }
-        const { url: _url, run: _run, ...defaults } = scenario;
+        const { url: _url, headers: _headers, run: _run, ...defaults } = scenario;
         options = { ...defaults, ...overrides };
         validate(options);
         labels = { title: label(body.title) || "edgeload", note: label(body.note), sequence: sequence ?? null };
@@ -80,7 +83,7 @@ export default {
         return Response.json({ error: err instanceof Error ? err.message : "Invalid run options" }, { status: 400 });
       }
       const id = crypto.randomUUID();
-      return Response.json(await env.COORDINATOR.getByName(id).start(id, name, options, labels), { status: 201 });
+      return Response.json(await env.COORDINATOR.getByName(id).start(id, name, options, labels, values), { status: 201 });
     }
     const id = /^\/runs\/([0-9a-f-]{36})$/.exec(path)?.[1];
     if (id && (request.method === "GET" || request.method === "DELETE")) {

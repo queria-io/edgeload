@@ -5,7 +5,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { MAX_IN_FLIGHT, type RunStatus, type StartRunRequest } from "../protocol";
 import { validate } from "../worker/options";
 import { failure, outcome } from "../outcome";
-import { readCredentials } from "./project";
+import { readCredentials, type Project } from "./project";
 import { color, comparison, painter, results, screen, type Ended } from "./screen";
 
 export function formatSummary(status: RunStatus, title: string) {
@@ -57,7 +57,7 @@ async function errorDetail(response: Response) {
 const MAX_POLL_FAILURES = 5;
 
 /** Runs the scenarios one after another. A failed one does not keep the others from running; Ctrl+C does. */
-export async function runAll(dir: string, requests: StartRunRequest[], json: boolean) {
+export async function runAll({ dir, setup }: Pick<Project, "dir" | "setup">, requests: StartRunRequest[], json: boolean) {
   const sequence = requests.length > 1 ? randomUUID() : undefined;
   const ended: Ended[] = [];
   let page: URL | undefined;
@@ -66,7 +66,7 @@ export async function runAll(dir: string, requests: StartRunRequest[], json: boo
     const title = request.title ?? request.scenario;
     if (sequence) console.error(`${i ? "\n" : ""}Scenario ${i + 1} of ${requests.length}: ${title}`);
     try {
-      const { status, api, interrupted } = await run(dir, { ...request, sequence }, json);
+      const { status, api, interrupted } = await run(dir, { ...request, sequence, values: await setup?.(process.env) }, json);
       page = new URL(`/r/${sequence ?? status.id}`, api);
       await save(dir, request.scenario, status, api).catch((error) => {
         console.error(`Could not save the result: ${error instanceof Error ? error.message : error}`);
@@ -80,7 +80,7 @@ export async function runAll(dir: string, requests: StartRunRequest[], json: boo
       console.error(error instanceof Error ? error.message : String(error));
       ended.push({ title, result: "error" });
       code = 2;
-      // After any other error the run may still be going on, and the next one would add to its load.
+      // A failed setup would fail again. After any other error the run may still be going on, and the next one would add to its load.
       if (!isRejected(error)) break;
     }
   }

@@ -1,7 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import config from "edgeload-config";
-import type { Scenario } from "../config";
-import { MAX_IN_FLIGHT, type WorkerVars } from "../protocol";
+import type { Scenario, Values } from "../config";
+import { MAX_IN_FLIGHT, type Http, type WorkerVars } from "../protocol";
 import { client } from "./http";
 import { error, stats, type Stats } from "./stats";
 
@@ -11,6 +11,8 @@ const SLICE_MS = 10_000;
 export interface RunnerConfig {
   /** Name of the scenario in the config. */
   scenario: string;
+  /** What `setup` returned. Removed when the runner stops. */
+  values: Record<string, unknown>;
   rate: number;
   /** Fraction of an iteration (0..1) this runner starts later than the first one, so that runners take turns. */
   phase: number;
@@ -26,6 +28,12 @@ export function scenarioSecrets(env: WorkerVars): Record<string, string> {
   const values = new Map<string, unknown>(Object.entries(env));
   return Object.fromEntries((env.SCENARIO_SECRETS ?? "").split(",").filter(Boolean)
     .map(name => [name, String(values.get(name) ?? "")]));
+}
+
+async function steps(scenario: Scenario, http: Http, values: Values) {
+  if (scenario.run) return scenario.run(http, values);
+  const { url, headers } = scenario;
+  return http.get(url, { headers: typeof headers === "function" ? headers(values) : headers });
 }
 
 interface Progress {
@@ -64,6 +72,7 @@ export class Runner extends DurableObject<WorkerVars> {
     const p = this.#progress;
     if (p && !p.stopped) {
       p.stopped = true;
+      p.config.values = {};
       this.#stop.abort();
       await Promise.all([this.ctx.storage.put("progress", p), this.ctx.storage.deleteAlarm()]);
     }
@@ -74,6 +83,7 @@ export class Runner extends DurableObject<WorkerVars> {
     const p = this.#progress;
     if (!p || p.stopped) return;
     const { rate, phase, stopAt, timeoutMs } = p.config;
+    const values = { ...this.#secrets, ...p.config.values };
     const scenario = config.scenarios[p.config.scenario];
     // Only a deploy during the run can remove it.
     if (!scenario) return void await this.stop();
@@ -96,7 +106,7 @@ export class Runner extends DurableObject<WorkerVars> {
       const start = Math.min(count, MAX_IN_FLIGHT - this.#inFlight);
       p.tick = current + 1;
       p.stats.droppedIterations += count - start;
-      for (let i = 0; i < start; i++) this.ctx.waitUntil(this.#iteration(scenario, p.stats, timeoutMs));
+      for (let i = 0; i < start; i++) this.ctx.waitUntil(this.#iteration(scenario, values, p.stats, timeoutMs));
     }
     if (p.stopped) return;
     const next = Math.min(stopAt, firstTickAt + p.tick * TICK_MS);
@@ -104,7 +114,7 @@ export class Runner extends DurableObject<WorkerVars> {
     else await Promise.all([this.ctx.storage.put("progress", p), this.ctx.storage.setAlarm(next)]);
   }
 
-  async #iteration(scenario: Scenario, s: Stats, timeoutMs: number) {
+  async #iteration(scenario: Scenario, values: Values, s: Stats, timeoutMs: number) {
     s.iterations++;
     this.#inFlight++;
     const signal = this.#stop.signal;
@@ -116,7 +126,7 @@ export class Runner extends DurableObject<WorkerVars> {
           abort = resolve;
           signal.addEventListener("abort", abort, { once: true });
         }),
-        scenario.run ? scenario.run(http, this.#secrets) : http.get(scenario.url),
+        steps(scenario, http, values),
       ]);
     } catch {
       if (!signal.aborted) {

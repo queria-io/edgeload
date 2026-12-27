@@ -38,7 +38,7 @@ export class Coordinator extends DurableObject<Env> {
   /** Everything up to the last point of the series. Lost if the object restarts; the series then has a gap. */
   #measured?: { elapsedMs: number; stats: Stats };
 
-  async start(id: string, scenario: string, options: Options, labels: Labels) {
+  async start(id: string, scenario: string, options: Options, labels: Labels, values: Record<string, unknown>) {
     return this.#serial(async () => {
       const { regions, durationMs, timeoutMs, ratePerRunner } = validate(options);
       const startedAt = Date.now();
@@ -47,7 +47,7 @@ export class Coordinator extends DurableObject<Env> {
       await Promise.all([this.ctx.storage.put("run", run), this.ctx.storage.setAlarm(Math.min(run.stopAt, startedAt + WATCH_MS))]);
       try {
         await this.#fanOut(run, (runner, region, i) => runner.start({
-          scenario,
+          scenario, values,
           rate: options.rate / regions.length / runners, stopAt: run.stopAt, timeoutMs,
           phase: (i * regions.length + region) / (regions.length * runners),
         }));

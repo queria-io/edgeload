@@ -36,6 +36,12 @@ Change the rate, the length and the regions with flags:
 npx edgeload https://api.example.com/v1/x --rate 1000 --duration 1m --region weur --region apac
 ```
 
+Add headers with `-H`, for example for an API key. They are sent with the run and not saved:
+
+```sh
+npx edgeload https://api.example.com/v1/x -H "Authorization: Bearer $API_TOKEN"
+```
+
 The first run opens the browser if you are not logged in to Cloudflare. It then checks that you own the host (see [Target Verification](#target-verification)) and deploys a Worker named `edgeload-url` to your account. Testing the same URL again does not deploy again. The files are in `~/.edgeload/url`. When you no longer need the Worker, delete it:
 
 ```sh
@@ -146,21 +152,22 @@ The CLI reads the nearest `edgeload.config.ts` (or `.js`, `.mts`, `.mjs`) from t
 | `name` | No | Worker name. Default: `edgeload`. |
 | `hosts` | With `run` | Hostnames that `run` may send requests to. The host of each `url` is added. |
 | `accountId` | No | Cloudflare account to deploy to. Set it if your login can access several accounts; otherwise deploys from CI and scripts stop. Default: `CLOUDFLARE_ACCOUNT_ID`. |
-| `secrets` | No | Names of environment variables to pass to `run`, such as API keys. |
+| `secrets` | No | Names of environment variables to pass to `run` and `headers`, such as API keys. |
+| `setup` | No | Function that runs on your computer before each scenario, for example to log in. |
 
-`edgeload` reads the values of `secrets` from your environment, uploads them as Worker secrets and passes them to `run` as its second argument. The values are not saved in your project:
+### API Keys and Logins
+
+`edgeload` reads the values of `secrets` from your environment, uploads them as Worker secrets and passes them to `headers`, and to `run` as its second argument. The values are not saved in your project:
 
 ```ts
 export default defineConfig({
-  hosts: ["api.example.com"],
   secrets: ["API_KEY"],
   scenarios: {
     items: {
       rate: 100,
       duration: "1m",
-      run: async (http, env) => {
-        await http.get("https://api.example.com/items", { headers: { Authorization: `Bearer ${env.API_KEY}` } });
-      },
+      url: "https://api.example.com/items",
+      headers: ({ API_KEY }) => ({ Authorization: `Bearer ${API_KEY}` }),
     },
   },
 });
@@ -170,12 +177,40 @@ export default defineConfig({
 API_KEY=... npx edgeload run
 ```
 
+If you have to log in to get a token, do it in `setup`. It runs on your computer before each scenario, so its requests are not measured and can go to any host, such as an identity provider. `run` and `headers` get what it returns:
+
+```ts
+export default defineConfig({
+  hosts: ["api.example.com"],
+  setup: async (env) => {
+    const response = await fetch("https://login.example.com/oauth/token", {
+      method: "POST",
+      body: new URLSearchParams({ grant_type: "client_credentials", client_id: env.CLIENT_ID ?? "", client_secret: env.CLIENT_SECRET ?? "" }),
+    });
+    if (!response.ok) throw new Error(`Login failed: HTTP ${response.status}`);
+    return { token: (await response.json()).access_token };
+  },
+  scenarios: {
+    orders: {
+      rate: 100,
+      duration: "1m",
+      run: async (http, { token }) => {
+        await http.get("https://api.example.com/orders", { headers: { Authorization: `Bearer ${token}` } });
+      },
+    },
+  },
+});
+```
+
+The returned values are sent to your Worker, kept while the run lasts, and are not part of the results. They must be valid as JSON. To test with several users, return a list of tokens and pick one in `run`. The token has to last for the whole `duration`.
+
 ### Scenario Options
 
 | Option | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `url` | `string` | This or `run` | — | Send one GET request to this URL per iteration. |
-| `run` | `(http, env) => Promise` | This or `url` | — | The steps of one iteration. |
+| `headers` | `object` or `(values) => object` | No | — | Headers to send to `url`. |
+| `run` | `(http, values) => Promise` | This or `url` | — | The steps of one iteration. |
 | `rate` | `number` | Yes | — | Iterations started per second, summed across all regions. |
 | `duration` | `string` | Yes | — | Test length as a positive integer with `s`, `m`, or `h` (e.g. `"30s"`, `"2m"`, `"1h"`). |
 | `abortOnErrorRate` | `number` | No | — | Stop all Runners when `errors / requests` exceeds this ratio (`0`..`1`, checked once at least 100 requests complete). |

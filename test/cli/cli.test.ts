@@ -18,7 +18,7 @@ const totals = {
 };
 const get = { url: "https://api.example.com/", rate: 1, duration: "1s" };
 const projectWith = (dir: string, hosts: string[]): project.Project =>
-  ({ dir, file: "/missing/edgeload.config.ts", code: "", scenarios: ["a"], settings: { name: "load-test", hosts, secrets: [] } });
+  ({ dir, file: "/missing/edgeload.config.ts", code: "", setup: undefined, scenarios: ["a"], settings: { name: "load-test", hosts, secrets: [] } });
 const sample: RunStatus = {
   id: "sample", state: "aborted", reason: "error rate threshold exceeded",
   options: { rate: 24, duration: "2m" }, startedAt: 100, elapsedMs: 2000,
@@ -28,9 +28,12 @@ const sample: RunStatus = {
 describe("edgeload <url>", () => {
   it("takes the same flags as run", () => {
     const url = "https://api.example.com/x";
-    expect(parseCommand([url])).toEqual({ command: "url", url, overrides: {}, json: false });
-    expect(parseCommand([url, "--region", "weur", "--json"])).toEqual({ command: "url", url, overrides: { regions: ["weur"] }, json: true });
+    expect(parseCommand([url])).toEqual({ command: "url", url, headers: {}, overrides: {}, json: false });
+    expect(parseCommand([url, "--region", "weur", "--json"])).toEqual({ command: "url", url, headers: {}, overrides: { regions: ["weur"] }, json: true });
     expect(parseCommand([url, "-q", "20", "-z", "30s"])).toMatchObject({ overrides: { rate: 20, duration: "30s" } });
+    expect(parseCommand([url, "-H", "Authorization: Bearer a:b", "-H", "X-A:1"])).toMatchObject({ headers: { Authorization: "Bearer a:b", "X-A": "1" } });
+    expect(() => parseCommand([url, "-H", "secret"])).toThrow(/^Expected -H "Name: value"$/);
+    expect(() => parseCommand(["run", "-H", "A: b"])).toThrow("only available with a URL");
     expect(() => parseCommand([url, "extra"])).toThrow("Usage");
     expect(() => parseCommand(["ftp://api.example.com/"])).toThrow("Usage");
   });
@@ -97,7 +100,7 @@ describe("deployment", () => {
     const run = async () => {};
     const { rate, duration } = get;
     expect(project.readConfig({ hosts: ["www.example.com"], scenarios: { b: get, a: { run, rate, duration } } }))
-      .toEqual({ settings: { name: "edgeload", hosts: ["www.example.com", "api.example.com"], secrets: [] }, scenarios: ["b", "a"] });
+      .toMatchObject({ settings: { name: "edgeload", hosts: ["www.example.com", "api.example.com"], secrets: [] }, scenarios: ["b", "a"] });
     const read = (scenario: object) => () => project.readConfig({ scenarios: { a: scenario as typeof get } });
     expect(read({ run, rate, duration })).toThrow("Expected hosts");
     expect(read({ ...get, run })).toThrow("Scenario a: Expected either url or run");
@@ -329,7 +332,7 @@ Run aborted: error rate threshold exceeded after 2.0s`);
       .mockResolvedValueOnce(Response.json(stopped));
     stubWorker(fetch);
     try {
-      await expect(runAll(dir, [{ scenario: "scenario.js", overrides: { rate: 24 } }], true)).resolves.toBe(1);
+      await expect(runAll({ dir, setup: undefined }, [{ scenario: "scenario.js", overrides: { rate: 24 } }], true)).resolves.toBe(1);
       expect(fetch.mock.calls.map(([url, init]) => [String(url), init?.method])).toEqual([
         ["http://localhost/runs", "POST"], ["http://localhost/runs/sample", "DELETE"],
       ]);
@@ -353,8 +356,8 @@ Run aborted: error rate threshold exceeded after 2.0s`);
       .mockResolvedValueOnce(Response.json({ error: "Invalid regions" }, { status: 400 }));
     stubWorker(fetch);
     try {
-      await expect(runAll(dir, [{ scenario: "scenario.js" }], true)).resolves.toBe(0);
-      await expect(runAll(dir, [{ scenario: "scenario.js" }], true)).rejects.toThrow("POST /runs returned HTTP 400: Invalid regions");
+      await expect(runAll({ dir, setup: undefined }, [{ scenario: "scenario.js" }], true)).resolves.toBe(0);
+      await expect(runAll({ dir, setup: undefined }, [{ scenario: "scenario.js" }], true)).rejects.toThrow("POST /runs returned HTTP 400: Invalid regions");
     } finally {
       vi.unstubAllGlobals();
       credentials.mockRestore();
@@ -364,6 +367,7 @@ Run aborted: error rate threshold exceeded after 2.0s`);
 
   describe("of several scenarios", () => {
     const requests = ["a.js", "b.js", "c.js"].map((scenario) => ({ scenario }));
+    let logins = 0;
     const ok = { ...sample, state: "done", reason: undefined };
 
     async function runWith(...responses: (() => Promise<Response>)[]) {
@@ -374,7 +378,7 @@ Run aborted: error rate threshold exceeded after 2.0s`);
       for (const response of responses) fetch.mockImplementationOnce(response);
       stubWorker(fetch);
       try {
-        const code = await runAll(dir, requests, false);
+        const code = await runAll({ dir, setup: async () => ({ token: `token ${++logins}` }) }, requests, false);
         const bodies = fetch.mock.calls.map(([, init]) => JSON.parse(String(init?.body ?? "{}")));
         return { code, bodies, output: log.mock.calls.flat().join("\n") };
       } finally {
@@ -392,6 +396,7 @@ Run aborted: error rate threshold exceeded after 2.0s`);
       expect(code).toBe(2);
       expect(bodies.map(({ scenario }) => scenario)).toEqual(["a.js", "b.js", "c.js"]);
       expect(new Set(bodies.map(({ sequence }) => sequence)).size).toBe(1);
+      expect(bodies.map(({ values }) => values.token)).toEqual(["token 1", "token 2", "token 3"]);
       expect(output).toContain(`
 scenario  result   requests  req/s  p50  p95  errors
 a.js      aborted        40   20.0  2.0  5.0   7.50%

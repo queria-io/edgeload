@@ -16,7 +16,8 @@ async function main(args: string[]) {
     return console.log(`Created edgeload.config.ts in ${resolve(dir)}\nNext:\n${afterInit(options.path, options.url)}`);
   }
   if (options.command === "url") {
-    return deployAndRun(await urlProject(options.url), options, [{ scenario: "url", title: options.url }]);
+    const { headers } = options;
+    return deployAndRun({ ...await urlProject(options.url), setup: () => ({ headers }) }, options, [{ scenario: "url", title: options.url }]);
   }
   const project = await openProject(options.config);
   if (options.command === "deploy") {
@@ -34,7 +35,7 @@ async function deployAndRun(project: Project, { overrides, note, json }: RunFlag
     console.error("Deploying to your Cloudflare account");
     await deploy(project, { quiet: true });
   }
-  return runAll(project.dir, runs.map((run) => ({ ...run, overrides, note })), json);
+  return runAll(project, runs.map((run) => ({ ...run, overrides, note })), json);
 }
 
 main(process.argv.slice(2)).then((code) => {

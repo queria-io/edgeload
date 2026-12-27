@@ -13,6 +13,7 @@ With scenarios in edgeload.config.ts:
 Options:
   -q, --rate n         Iterations started per second (default for a URL: 10)
   -z, --duration 2m    Length of the test (default for a URL: 10s)
+  -H "Name: value"     Header to send, only with a URL; repeat for several
   --region apac        Where to send from; repeat for several (default: wnam, weur, apac)
                        One of wnam, enam, sam, weur, eeur, apac, oc, afr, me
   --rate-per-runner n  Lower this when iterations are skipped
@@ -41,7 +42,7 @@ type Command = { command: "help" } | { command: "version" } | {
 } | ({
   command: "run"; names: string[]; config?: string;
 } & RunFlags) | ({
-  command: "url"; url: string;
+  command: "url"; url: string; headers: Record<string, string>;
 } & RunFlags);
 
 const isUrl = (value: string) => /^https?:\/\//i.test(value);
@@ -54,6 +55,15 @@ function positive(flag: string, value: string) {
   return number;
 }
 
+function parseHeaders(lines: string[]) {
+  return Object.fromEntries(lines.map((line) => {
+    const [, name, value] = /^([\w!#$%&'*+.^`|~-]+):\s*(.*)$/.exec(line) ?? [];
+    // The value may be a token, so the message leaves it out.
+    if (name === undefined || value === undefined) throw new Error('Expected -H "Name: value"');
+    return [name, value];
+  }));
+}
+
 export function parseCommand(args: string[]): Command {
   const { values, positionals: [command, path, ...extra] } = parseArgs({
     args, allowPositionals: true,
@@ -64,6 +74,7 @@ export function parseCommand(args: string[]): Command {
       "rate-per-runner": { type: "string" },
       duration: { type: "string", short: "z" },
       region: { type: "string", multiple: true },
+      header: { type: "string", short: "H", multiple: true },
       note: { type: "string" },
       json: { type: "boolean" },
       config: { type: "string" },
@@ -81,6 +92,7 @@ export function parseCommand(args: string[]): Command {
   const url = command !== undefined && isUrl(command) ? command : undefined;
   const names = [path, ...extra].filter((value) => value !== undefined);
   if (url ? names.length || values.config !== undefined : ( command !== "init" && command !== "deploy" && command !== "run") || names.some(isUrl) || (command === "deploy" && names.length > 0)) throw new Error(help);
+  if (!url && values.header) throw new Error("-H is only available with a URL. Set headers in your config");
   if (command === "init" || (command === "deploy" && Object.keys(values).some((flag) => flag !== "config"))) {
     throw new Error("Run flags are only available with a URL or edgeload run");
   }
@@ -102,5 +114,5 @@ export function parseCommand(args: string[]): Command {
     return region;
   });
   const flags = { overrides, json: values.json ?? false, ...(values.note !== undefined && { note: values.note }) };
-  return url ? { command: "url", url: new URL(url).href, ...flags } : { command: "run", names, config: values.config, ...flags };
+  return url ? { command: "url", url: new URL(url).href, headers: parseHeaders(values.header ?? []), ...flags } : { command: "run", names, config: values.config, ...flags };
 }

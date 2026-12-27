@@ -1,4 +1,4 @@
-import { SELF } from "cloudflare:test";
+import { runInDurableObject, SELF } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { expect, it } from "vitest";
 import type { Options, RunStatus } from "../../src/protocol";
@@ -76,7 +76,7 @@ it("paces a short run and freezes its final totals", async () => {
 it("starts a late runner without counting startup time as dropped iterations", async () => {
   const runner = env.RUNNER.get(env.RUNNER.newUniqueId());
   const now = Date.now();
-  const config = { scenario: "main", rate: 10, phase: 0, startAt: now - 1_000, stopAt: now + 2_000, timeoutMs: 100 };
+  const config = { scenario: "main", values: {}, rate: 10, phase: 0, startAt: now - 1_000, stopAt: now + 2_000, timeoutMs: 100 };
   await runner.start(config);
   try {
     await expect.poll(async () => (await runner.snapshot()).iterations).toBeGreaterThan(0);
@@ -224,4 +224,17 @@ it("sends a GET request to the url of a scenario", async () => {
   expect(done.options).toEqual({ rate: 20, duration: "1s", regions: ["wnam"] });
   expect(done.total.requests).toBeGreaterThan(0);
   expect(done.total.errors).toEqual({});
+}, 8_000);
+
+it("passes what setup returned to the scenario and forgets it after the run", async () => {
+  await env.TARGET.fetch("https://target.test/mode", { method: "POST", body: "key" });
+  const begin = (values?: unknown) => SELF.fetch("https://worker.test/runs", { method: "POST", headers, body: JSON.stringify({ scenario: "login", values }) });
+  expect((await begin("token")).status).toBe(400);
+  const { id } = await (await begin({ token: "secret-value" })).json<RunStatus>();
+  const done = await finished(id, "done");
+  expect(done.total.requests).toBeGreaterThan(0);
+  expect(done.total.errors).toEqual({});
+  const stored = await runInDurableObject(env.RUNNER.getByName(`${id}:wnam:0`), (_, state) => state.storage.get("progress"));
+  expect(JSON.stringify(stored)).not.toContain("secret-value");
+  expect(await (await SELF.fetch(`https://worker.test/r/${id}.json`)).text()).not.toContain("secret-value");
 }, 8_000);

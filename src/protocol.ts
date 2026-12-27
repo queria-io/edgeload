@@ -84,6 +84,8 @@ export interface StartRunRequest {
   scenario: string;
   /** Random UUID shared by the runs of one command. Its result page lists them all. */
   sequence?: string;
+  /** What `setup` returned. Kept only while the run lasts. */
+  values?: Record<string, unknown>;
   /** Overrides for the bundled options (e.g. from CLI flags). */
   overrides?: Partial<Options>;
   /** What is tested. Runs with the same title are compared on the result page. */
