@@ -31,7 +31,7 @@ export function failure(status: RunStatus) {
   if (silent.length) return `No requests were sent from ${silent.join(", ")}. Run the test again`;
   if (errorRate(total) === 1) {
     const unreachable = Object.keys(total.errors).every((kind) => kind === "timeout" || kind === "network");
-    return `Every request failed${unreachable ? ". Check that the host can be reached from the internet" : ""}`;
+    return `Every request failed${unreachable ? `. Check that the host can be reached${status.regions.some(({ region }) => region === "local") ? "" : " from the internet"}` : ""}`;
   }
   const exceeded = LATENCIES.flatMap((key) => {
     const limit = pass[key];

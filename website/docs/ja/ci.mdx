@@ -30,13 +30,9 @@ items: {
 
 ## GitHub Actions で実行する
 
-[Cloudflare の API トークン](https://developers.cloudflare.com/fundamentals/api/get-started/create-token/)を作成します。必要な権限は、アカウントの Workers の編集と、送信先のゾーンの読み取りです。トークンとアカウント ID を、リポジトリのシークレットに保存します。
-
 ```yaml title=".github/workflows/load-test.yml"
 name: Load test
 on: workflow_dispatch
-
-concurrency: load-test
 
 jobs:
   load-test:
@@ -47,11 +43,26 @@ jobs:
         with:
           node-version: 22
       - run: npx edgeload run --note "$GITHUB_SHA"
+      - if: always()
+        run: cat results/*.md >> "$GITHUB_STEP_SUMMARY"
+```
+
+最後の手順で、ワークフローの実行結果のページにレポートを表示します。リポジトリを読める人は、レポートも読めます。`results/` をコミットしている場合は、`results/*.md` の代わりに、新しいファイルを指定してください。
+
+リクエストは GitHub のランナーから送られます。ランナーの性能と場所は毎回変わるので、合格条件には余裕を持たせてください。
+
+### 複数の地域から送る
+
+[`--cloud`](/ja/cloud) を使う場合は、[Cloudflare の API トークン](https://developers.cloudflare.com/fundamentals/api/get-started/create-token/)を作成します。必要な権限は、アカウントの Workers の編集と、送信先のゾーンの読み取りです。トークンとアカウント ID を、リポジトリのシークレットに保存します。
+
+```yaml
+concurrency: load-test
+
+# steps の中
+      - run: npx edgeload run --cloud --yes --note "$GITHUB_SHA"
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 ```
 
-`concurrency` は、2 つのワークフローが同時に動いて、互いの Worker を置き換えるのを防ぎます。PC からも試験する場合は、同じ理由で、CI で使う設定の `name` を別の名前にしてください。
-
-CI の試験は毎回同じ Worker を使うので、結果のページで前回と比較できます。
+`concurrency` は、2 つのワークフローが同時に動いて、互いの Worker を置き換えるのを防ぎます。`--yes` は、確認せずに Worker を作成する指定です。PC からも `--cloud` で試験する場合は、CI で使う設定の `name` を別の名前にしてください。

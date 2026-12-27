@@ -1,5 +1,7 @@
 # edgeload Design Notes
 
+These notes are about `--cloud`. Without it, `src/cli/local.ts` sends the requests from Node.js, with the same steps, histogram and options as a Runner.
+
 Architecture decisions derived from Cloudflare Workers / Durable Objects platform limits and `workerd` runtime behavior. Values marked **estimate (unmeasured)** have not been benchmarked against production Cloudflare infrastructure. All types and HTTP endpoints match [`src/protocol.ts`](../src/protocol.ts).
 
 ## 1. Durable Object Throughput & Sharding
@@ -74,14 +76,14 @@ Runners maintain a fixed-bucket geometric log histogram paired with exact scalar
   1. Every Runner checks `Date.now() >= stopAt` locally so runs always terminate even if the Coordinator is never polled again.
   2. On each 2 s watchdog alarm (and on `GET /runs/:id`), the Coordinator merges Runner snapshots. If `Date.now() >= stopAt` → state `"done"`; if `abortOnErrorRate` is set, `total.requests >= 100`, and `totalErrors / total.requests > abortOnErrorRate` → state `"aborted"` with `reason`.
   3. At `stopAt`, the Coordinator calls `runner.close()`: no request starts any more. It finishes the run when no response is due, at the latest after `timeout`, so that slow responses are not left out.
-  4. On transition to `"done"`, `"aborted"`, or `"stopped"` (`DELETE /runs/:id`), Coordinator fans out idempotent `runner.stop()` (batches of 6), persists the final frozen `RunStatus`, and deletes its alarm. Subsequent `GET /runs/:id` serves the cached `RunStatus` without waking Runners.
+  4. On transition to `"done"`, `"aborted"`, or `"stopped"` (`DELETE /runs/:id`), Coordinator fans out idempotent `runner.stop()` (batches of 6), persists the final frozen `RunStatus`, and sets an alarm that deletes it a day later. Subsequent `GET /runs/:id` serves the cached `RunStatus` without waking Runners.
 
 ### Starting after a deploy
 
 A deploy does not reach all regions at the same time. For some seconds, a region may have the previous version or no Worker at all, and a Durable Object that started with the previous version restarts when the new one arrives.
 
 - The CLI starts a run with `POST /deploys/<deployed>/runs`. Any other version answers `404`, and the CLI asks again.
-- The Coordinator then asks each Runner of the run, and the History object, for its version. The run starts when all of them have the version of the Coordinator. After 15 seconds, it answers `503`, and the CLI asks again for up to 2 minutes.
+- The Coordinator then asks each Runner of the run for its version. The run starts when all of them have the version of the Coordinator. After 15 seconds, it answers `503`, and the CLI asks again for up to 2 minutes.
 - All Runners begin at the same moment, 0.3 seconds per batch of 6 after the start. What a late Runner missed counts as skipped.
 - A finished run fails if a region started no iteration and skipped none.
 

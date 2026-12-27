@@ -3,7 +3,10 @@ import { isIP } from "node:net";
 export interface GuardContext { verifyToken: string; accountId?: string; apiToken?: string }
 export interface GuardResult {
   allowed: string[];
+  /** Not a hostname that can be tested. */
   rejected: { host: string; reason: string }[];
+  /** Valid, but without a proof that you own them. */
+  unverified: string[];
   /** The Cloudflare accounts that have the zones of the hosts. */
   accounts: string[];
 }
@@ -49,10 +52,28 @@ export const hasVerifyTxtRecord = (body: unknown, token: string) => {
   return Answer.some((a) => a?.type === 16 && typeof a.data === "string" && parseTxtData(a.data).split(/[\s;]+/).includes(expected));
 };
 
-const rejectionReason = (host: string, token: string) =>
-  `ownership not verified — log in with "npx wrangler login" if ${host} is in your Cloudflare account, ` +
-  `serve "${token}" at https://${host}/.well-known/edgeload-${encodeURIComponent(token)}.txt, ` +
-  `or add TXT record _edgeload.${host} = "edgeload-verify=${token}"`;
+/** Domains reserved for examples, as in the documentation. Nobody can own them. */
+export const isExample = (host: string) => matchesZone(host, ["example.com", "example.net", "example.org", "example"]);
+
+export const ownershipHelp = (hosts: string[], token: string, loggedIn: boolean) => [
+  `Could not confirm that you own ${hosts.join(", ")}. With --cloud, edgeload only sends to hosts of your own.`,
+  "Without --cloud, the requests come from this computer and need no proof.",
+  "",
+  "If the domain is in your Cloudflare account:",
+  loggedIn
+    ? "  Your current login has no access to it. Log in to the account that has it: npx wrangler login"
+    : "  Log in: npx wrangler login",
+  "",
+  "If it is not on Cloudflare, do one of these:",
+  "  Serve a file that contains only this text",
+  `    ${token}`,
+  "  at",
+  ...hosts.map((host) => `    https://${host}/.well-known/edgeload-${encodeURIComponent(token)}.txt`),
+  "  or add a DNS record",
+  ...hosts.map((host) => `    _edgeload.${host} TXT "edgeload-verify=${token}"`),
+  "",
+  "More: https://edgeload.udus.dev/how-it-works/#allowed-targets",
+].join("\n");
 
 async function listAccountZones(accountId: string | undefined, apiToken: string, fetchFn: typeof fetch): Promise<Zone[]> {
   const zones: Zone[] = [];
@@ -103,6 +124,7 @@ export const verifyTargets: (hosts: string[], ctx: GuardContext, fetchFn?: typeo
   async (hosts, ctx, fetchFn = globalThis.fetch) => {
     const allowed: string[] = [];
     const rejected: { host: string; reason: string }[] = [];
+    const unverified: string[] = [];
     const accounts: string[] = [];
     const valid: string[] = [];
     for (const raw of hosts) {
@@ -110,7 +132,7 @@ export const verifyTargets: (hosts: string[], ctx: GuardContext, fetchFn?: typeo
       if (v.ok) valid.push(v.host);
       else rejected.push({ host: raw, reason: v.reason });
     }
-    if (!valid.length) return { allowed, rejected, accounts };
+    if (!valid.length) return { allowed, rejected, unverified, accounts };
 
     const token = ctx.verifyToken.trim();
     const zones = ctx.apiToken ? await listAccountZones(ctx.accountId, ctx.apiToken, fetchFn) : [];
@@ -120,8 +142,8 @@ export const verifyTargets: (hosts: string[], ctx: GuardContext, fetchFn?: typeo
       if (zone || (token && (await checkWellKnown(host, token, fetchFn) || await checkDnsTxt(host, token, fetchFn)))) {
         allowed.push(host);
       } else {
-        rejected.push({ host, reason: rejectionReason(host, token) });
+        unverified.push(host);
       }
     }
-    return { allowed, rejected, accounts };
+    return { allowed, rejected, unverified, accounts };
   };

@@ -1,0 +1,64 @@
+---
+title: Send from several regions
+description: Run the same test from Cloudflare Workers in your own account
+---
+
+With `--cloud`, the requests come from several regions at once. It takes the same config, the same flags and gives the same report.
+
+## What you need
+
+- A Cloudflare account on the Workers Paid plan. The limits of the free plan are too low for load tests.
+- A host you own. If its domain is in your Cloudflare account, there is nothing to set up. Otherwise, [prove that you own it](/how-it-works#allowed-targets) with a file or a DNS record.
+
+## Run it
+
+```bash
+npx edgeload https://api.example.com/items --cloud
+npx edgeload run --cloud
+```
+
+edgeload uses the API token in `CLOUDFLARE_API_TOKEN`. If you haven't set one, it uses your Wrangler login and opens the browser if you are signed out. When Wrangler isn't on your computer yet, npx downloads it once.
+
+The first time, edgeload shows what it will create and waits for your answer:
+
+```text
+This creates a Worker in your Cloudflare account:
+  Account:  Example
+  Worker:   edgeload-url
+  Sends to: api.example.com
+It publishes no results. It stays in the account until you run edgeload delete.
+Continue? (y/N)
+```
+
+Nothing is created unless you answer `y`. Where nobody can answer, such as in CI, the command stops unless you add `--yes`. Later runs use the same Worker and update it when your config has changed.
+
+## Read the result
+
+```text
+region  requests  req/s  p50  p90  p95  p99  max  errors
+wnam          33    3.3   68   92  101  118  118       0
+weur          33    3.3   31   39   42   44   44       0
+apac          34    3.4   57   77   80   96   96       0
+total        100   10.0   48   82   92  101  118       0
+(response times in ms)
+```
+
+These numbers are only an example. Regions are named after [Cloudflare's location hints](/how-it-works#regions): `wnam` is western North America, `weur` is western Europe and `apac` is Asia-Pacific. Use `--region` to choose others.
+
+The Worker answers only with a token that is on your computer. It keeps a result for a day, and edgeload saves it on your computer right after the test.
+
+## Delete the Worker
+
+When you no longer need the Worker, delete it:
+
+```bash
+npx edgeload delete
+```
+
+After a test of a single URL, its config is in your home directory:
+
+```bash
+npx edgeload delete --config ~/.edgeload/url/edgeload.config.js
+```
+
+The [result files](/results) on your computer stay.

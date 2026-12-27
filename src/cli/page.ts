@@ -1,12 +1,16 @@
 import { criteria, errorRate as rateOf, failure, outcome } from "../outcome";
-import { loadText } from "./options";
-import type { Point, Result } from "./history";
+import type { Point, RunStatus } from "../protocol";
+import { loadText } from "../worker/options";
+import type { Result } from "./result";
 
 export interface Compared {
   result: Result;
   /** The latest earlier run with the same settings. */
   previous: Result | null;
 }
+
+/** The file name of a run or a sequence, without the extension. */
+export type FileOf = (id: string) => string;
 
 export interface Page extends Compared {
   runs: Result[];
@@ -20,6 +24,8 @@ const REGION_NAMES: Record<string, string> = {
 const escape = (value: string) => value.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 export const integer = (value: number) => Math.round(value).toLocaleString("en-US");
 export const ms = (value: number) => value < 10 ? value.toFixed(1) : integer(value);
+export const isLocal = ({ regions }: RunStatus) => regions.every(({ region }) => region === "local");
+export const sentFrom = (status: RunStatus) => isLocal(status) ? "one computer" : status.regions.map(({ region }) => region).join(", ");
 export const errorRate = ({ status }: Result) => rateOf(status.total);
 export const percent = (value: number) => `${(100 * value).toFixed(2)}%`;
 /** Such as "Dec 27, 08:40". */
@@ -140,50 +146,50 @@ function distribution({ result: { status } }: Page) {
 ${status.distribution.map(({ upToMs, count }) => `<div class="row"><span>${ms(upToMs)} ms</span>${bar(count, max, "now", integer(count))}</div>`).join("")}</div>`;
 }
 
-function table({ result, runs }: Page) {
+function table({ result, runs }: Page, file: FileOf) {
   const row = (run: Result) => {
     const { id, startedAt, options, total } = run.status;
     const current = id === result.status.id;
     const latency = (["p50", "p99"] as const).map((key) => total.latencyMs ? ms(total.latencyMs[key]) : "–");
-    return `<tr${current ? ' class="on"' : ""}><td>${current ? shortTime(startedAt) : `<a href="${id}">${shortTime(startedAt)}</a>`}</td><td class="note">${escape(run.note)}</td><td>${total.latencyMs ? ms(total.latencyMs.p95) : "–"}</td><td>${percent(errorRate(run))}</td><td>${latency.join("</td><td>")}</td><td class="load">${loadText(options)}</td></tr>`;
+    return `<tr${current ? ' class="on"' : ""}><td>${current ? shortTime(startedAt) : `<a href="${escape(file(id))}.html">${shortTime(startedAt)}</a>`}</td><td class="note">${escape(run.note)}</td><td>${total.latencyMs ? ms(total.latencyMs.p95) : "–"}</td><td>${percent(errorRate(run))}</td><td>${latency.join("</td><td>")}</td><td class="load">${loadText(options)}</td></tr>`;
   };
   return `<div class="scroll"><table><thead><tr><th>Date (UTC)</th><th class="note">Note</th><th>p95</th><th>Errors</th><th>p50</th><th>p99</th><th>Load</th></tr></thead><tbody>${runs.map(row).join("")}</tbody></table></div>`;
 }
 
-const document = (title: string, id: string, body: string) => `<!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="robots" content="noindex"><title>${escape(title)} – edgeload</title><link rel="alternate" type="text/markdown" href="${id}.md"><link rel="alternate" type="application/json" href="${id}.json"><style>${STYLE}</style></head><body>
+const document = (title: string, body: string) => `<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="robots" content="noindex"><title>${escape(title)} – edgeload</title><style>${STYLE}</style></head><body>
 ${body}
-<footer>Anyone with this link can see these results. It cannot be used to start a run. For AI: add .md or .json to the link.</footer>
+<footer>Made with <a href="https://edgeload.udus.dev/">edgeload</a></footer>
 </body></html>`;
 
 /** The runs of one command, in the order they ran. */
-export function sequenceHtml(id: string, runs: Compared[]) {
+export function sequenceHtml(runs: Compared[], file: FileOf) {
   const passed = runs.filter(({ result }) => outcome(result.status) === "ok").length;
   const [first] = runs;
   const rows = runs.map(({ result, previous }) => {
     const { id: run, total, options } = result.status;
     const state = outcome(result.status);
     const p95 = total.latencyMs ? `${ms(total.latencyMs.p95)}${change(total.latencyMs.p95, previous?.status.total.latencyMs?.p95, ms)}` : "–";
-    return `<tr><td class="note"><a href="${run}">${escape(result.title)}</a></td><td class="${state === "ok" ? "good" : "bad"}">${state}</td><td>${p95}</td><td>${percent(errorRate(result))}${change(errorRate(result), previous ? errorRate(previous) : undefined, percent)}</td><td>${integer(total.requests)}</td><td>${total.achievedRps.toFixed(1)}</td><td class="load">${loadText(options)}</td></tr>`;
+    return `<tr><td class="note"><a href="${escape(file(run))}.html">${escape(result.title)}</a></td><td class="${state === "ok" ? "good" : "bad"}">${state}</td><td>${p95}</td><td>${percent(errorRate(result))}${change(errorRate(result), previous ? errorRate(previous) : undefined, percent)}</td><td>${integer(total.requests)}</td><td>${total.achievedRps.toFixed(1)}</td><td class="load">${loadText(options)}</td></tr>`;
   }).join("");
-  return document("Scenarios", id, `<header><h1>${passed} of ${runs.length} scenarios ended without a failure</h1>
+  return document("Scenarios", `<header><h1>${passed} of ${runs.length} scenarios ended without a failure</h1>
 <p>${first ? time(first.result.status.startedAt) : ""}${first?.result.note ? ` · ${escape(first.result.note)}` : ""}</p></header>
 <section><h2>Scenarios, in the order they ran</h2><p class="sub">Response times are in milliseconds. Changes are from the previous run with the same settings. Select a scenario for its details.</p>
 <div class="scroll"><table><thead><tr><th class="note">Scenario</th><th>Result</th><th>p95</th><th>Errors</th><th>Requests</th><th>Req/s</th><th>Load</th></tr></thead><tbody>${rows}</tbody></table></div></section>`);
 }
 
 /** A page without scripts, so that a saved copy looks the same. */
-export function html(page: Page) {
+export function html(page: Page, file: FileOf) {
   const { title, note, sequence, status } = page.result;
   const { options, startedAt, total } = status;
   const errors = Object.entries(total.errors).map(([kind, count]) => `${kind} ${integer(count)}`).join(", ");
-  return document(title, status.id, `<header>${sequence ? `<p><a href="${sequence}">All scenarios</a></p>` : ""}<p class="title">${escape(title)}</p><h1>${escape(headline(page))}</h1>
-<p>${time(startedAt)} · ${loadText(options)} · from ${status.regions.map(({ region }) => region).join(", ")}${note ? ` · ${escape(note)}` : ""}</p>${keys(page)}
+  return document(title, `<header>${sequence ? `<p><a href="${escape(file(sequence))}.html">All scenarios</a></p>` : ""}<p class="title">${escape(title)}</p><h1>${escape(headline(page))}</h1>
+<p>${time(startedAt)} · ${loadText(options)} · from ${sentFrom(status)}${note ? ` · ${escape(note)}` : ""}</p>${keys(page)}
 ${total.restarts ? `<p style="margin-top:12px">Runners restarted ${total.restarts} times. Each time, the results of up to 2 seconds are missing.</p>` : ""}
-${total.droppedIterations ? `<p style="margin-top:12px">${integer(total.droppedIterations)} iterations were skipped because the runners were busy, so the load was lower than set.</p>` : ""}
+${total.droppedIterations ? `<p style="margin-top:12px">${integer(total.droppedIterations)} iterations were skipped because ${isLocal(status) ? "the computer was" : "the runners were"} busy, so the load was lower than set.</p>` : ""}
 ${criteria(status) ? `<p style="margin-top:12px">Criteria: ${escape(criteria(status))}</p>` : ""}
 ${errors ? `<p style="margin-top:12px">Errors: ${escape(errors)}</p>` : ""}</header>
 ${timeline(page)}
-<section class="two">${regions(page)}${status.distribution.length ? distribution(page) : ""}</section>
-<section><h2>Runs of this test</h2><p class="sub">Response times are in milliseconds.</p>${table(page)}</section>`);
+<section class="two">${isLocal(status) ? "" : regions(page)}${status.distribution.length ? distribution(page) : ""}</section>
+<section><h2>Runs of this test</h2><p class="sub">Response times are in milliseconds.</p>${table(page, file)}</section>`);
 }
