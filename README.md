@@ -50,7 +50,7 @@ npx edgeload delete --config ~/.edgeload/url/edgeload.config.js
 - [Test APIs that need a key or a login](https://edgeload.udus.dev/logins)
 - [Share the results](https://edgeload.udus.dev/results) with a link, and query them as JSON files
 - [Fail a build when responses get slower](https://edgeload.udus.dev/ci)
-- [Let an AI agent write and run the tests](https://edgeload.udus.dev/ai-agents): `npx skills add queria-io/edgeload`
+- [Let an AI agent write and run the tests](https://edgeload.udus.dev/ai-agents): `npx skills add udus122/edgeload`
 
 See the [reference](https://edgeload.udus.dev/reference) for all commands and options, and [how it works](https://edgeload.udus.dev/how-it-works) for the regions, the limits and the cost.
 

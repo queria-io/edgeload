@@ -15,7 +15,7 @@ export default defineConfig({
   },
   content: { sources: [filesystem({ root: "docs" })] },
   navigation: {
-    featured: [{ label: { en: "GitHub", ja: "GitHub" }, href: "https://github.com/queria-io/edgeload", icon: "external-link" }],
+    featured: [{ label: { en: "GitHub", ja: "GitHub" }, href: "https://github.com/udus122/edgeload", icon: "external-link" }],
   },
   deployment: { site: "https://edgeload.udus.dev" },
 });

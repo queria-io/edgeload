@@ -60,7 +60,7 @@ export async function findConfig(start = process.cwd()): Promise<string> {
   const file = CONFIGS.find((name) => files.includes(name));
   if (file) return join(start, file);
   if (files.includes("edgeload.json")) {
-    throw new Error("edgeload.json is no longer used. Move it and your scenarios to edgeload.config.ts (see https://github.com/queria-io/edgeload#write-a-config)");
+    throw new Error("edgeload.json is no longer used. Move it and your scenarios to edgeload.config.ts (see https://edgeload.udus.dev/scenarios)");
   }
   const parent = dirname(start);
   if (parent === start) throw new Error("Could not find edgeload.config.ts. Create one with edgeload init, or give a URL");
