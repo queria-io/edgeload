@@ -17,5 +17,5 @@ export default defineConfig({
   navigation: {
     featured: [{ label: { en: "GitHub", ja: "GitHub" }, href: "https://github.com/queria-io/edgeload", icon: "external-link" }],
   },
-  deployment: { site: "https://edgeload.queria.io" },
+  deployment: { site: "https://edgeload.udus.dev" },
 });
