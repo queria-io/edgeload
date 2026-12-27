@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { promisify } from "node:util";
 import type { Config } from "../config";
 import { comment, headline, integer, ms, percent, plain } from "./markdown";
-import { endpointsOf, previousRun, type RunRecord } from "./record";
+import { earlierRuns, endpointsOf, type RunRecord } from "./record";
 
 export const DESTINATIONS = ["slack", "github", "datadog"] as const;
 type Name = typeof DESTINATIONS[number];
@@ -88,7 +88,7 @@ export function slackText(shown: RunRecord[], runs: RunRecord[], missing: string
     ...shown.flatMap((run) => {
       const endpoints = [...endpointsOf(run)].sort((a, b) => p95Of(b) - p95Of(a));
       return [
-        `${run.result === "ok" ? ":white_check_mark:" : ":x:"} *${mrkdwn(run.scenario)}*: ${mrkdwn(headline(run, previousRun(run, runs)))}`,
+        `${run.result === "ok" ? ":white_check_mark:" : ":x:"} *${mrkdwn(run.scenario)}*: ${mrkdwn(headline(run, earlierRuns(run, runs)))}`,
         `      ${run.load}, ${integer(run.requests)} requests, p95 ${ms(run.latencyMs?.p95)} ms, errors ${percent(run.errorRate)}`,
         ...endpoints.slice(0, SLOWEST).map((one) => `      ${mrkdwn(one.name)}: p95 ${ms(one.latencyMs?.p95)} ms`),
         ...(endpoints.length > SLOWEST ? [`      and ${endpoints.length - SLOWEST} faster endpoints`] : []),

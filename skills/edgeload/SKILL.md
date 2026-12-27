@@ -70,7 +70,7 @@ npx edgeload report --last 2  # the report of the last 2 tests, without sending 
 ## Read the result
 
 - Exit code: `0` passed, `1` a run failed its `pass` criteria, ended early, or had no successful request, `2` the command itself failed.
-- Read `npx edgeload report --last 1`: the numbers, the difference from the run before with the same settings, each region and endpoint, and the course of the test. `--csv` and `--json` print the data.
+- Read `npx edgeload report --last 1`: the numbers, the range of the last 5 runs with the same settings, each region and endpoint, and the course of the test. `--csv` and `--json` print the data.
 - The files are `report.md` and `runs.jsonl` in `results/<name>/` next to the config. For a URL, use `npx edgeload report <url>`. Nothing is uploaded, unless you add `--send slack`, `--send github` (a comment on the pull request) or `--send datadog`. Others see what is sent, so add it only when the user asks.
 
 Check these before you draw a conclusion:
@@ -78,10 +78,10 @@ Check these before you draw a conclusion:
 1. `droppedIterations` above 0: the target got less load than set. Lower the rate, or with `--on` lower `ratePerRunner`, and run again.
 2. `errors`: look at the kinds. `status_4xx` for every request is often a missing login or a rate limit, not a slow server.
 3. `restarts` above 0: some results are missing. Run again.
-4. Compare only runs with the same settings, and repeat a run before you call a small difference an improvement.
+4. Compare only runs with the same settings, and call it a change only when repeated runs are outside the range of the earlier ones.
 
 ## Improve and measure again
 
-Run once with `--note "before"`, make one change, deploy the target, then run the same scenario with `--note "<the change>"`. Report p95, the error rate and the change from the previous run, with the path of the report.
+Run once with `--note "before"`, make one change, deploy the target, then run the same scenario with `--note "<the change>"`. Report p95, the error rate and the range of the earlier runs, with the path of the report.
 
 After `--on`, tell the user what is still in their account and how to delete it: `npx edgeload delete --on cloudflare` or `npx edgeload delete --on lambda`. The files in `results/` stay.

@@ -43,9 +43,12 @@ export function endpointsOf({ endpoints = [] }: Partial<RunRecord>) {
 
 const settings = ({ scenario, load, regions }: RunRecord) => JSON.stringify([scenario, load, regions.map(({ region }) => region)]);
 
-/** The latest run before this one with the same scenario, load and regions. `runs` are oldest first. */
-export const previousRun = (run: RunRecord, runs: RunRecord[]) =>
-  runs.filter((other) => other.startedAt < run.startedAt && settings(other) === settings(run)).at(-1);
+/** Earlier runs to compare with. One alone may have been slow or fast by chance. */
+export const EARLIER = 5;
+
+/** The latest runs before this one with the same scenario, load and regions. Stopped runs do not count. `runs` are oldest first. */
+export const earlierRuns = (run: RunRecord, runs: RunRecord[]) =>
+  runs.filter((other) => other.startedAt < run.startedAt && ["ok", "failed"].includes(other.result) && settings(other) === settings(run)).slice(-EARLIER);
 
 /** The runs of the last `count` commands. */
 export function lastBatches(runs: RunRecord[], count: number) {

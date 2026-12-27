@@ -50,6 +50,16 @@ it("sends the requests that are due and reuses the connections", async () => {
   expect(connections).toBeLessThan(25);
 });
 
+it("compares a run with the range of the last 5 like it", async () => {
+  const { first } = await run({ a: { url: `${origin}/`, rate: 10, duration: "1s" } });
+  const at = (minute: number, p95: number, more: Partial<RunRecord> = {}): RunRecord =>
+    ({ ...first, batch: `${minute}`, startedAt: `2026-01-01T00:0${minute}:00.000Z`, latencyMs: { ...first.latencyMs!, p95 }, ...more });
+  const runs = [at(0, 9_000), at(1, 343), at(2, 489, { errorRate: 0.1, result: "failed" }), at(3, 400), at(4, 350), at(5, 360), at(6, 5, { result: "stopped" }), at(7, 6, { load: "20/s for 1s" }), at(8, 785)];
+  const report = markdown(lastBatches(runs, 1), runs);
+  expect(report).toContain("| a | p95 is 785 ms (earlier runs: 343–489 ms) | 785 | 343–489 | 0.00% | 0.00%–10.00% |");
+  expect(report).toContain("The response times include the network of the computer");
+});
+
 it("adds each run to the others of the test and compares it with the one before", async () => {
   const scenarios = { a: { url: `${origin}/`, rate: 10, duration: "1s" } };
   await run(scenarios, { title: "a|b", note: "before" });
@@ -57,10 +67,10 @@ it("adds each run to the others of the test and compares it with the one before"
   const runs = await readRuns(dir, "api");
   expect(runs.map(({ note }) => note)).toEqual(["before", 'with "index", v2']);
   const report = await readFile(join(dir, "results/api/report.md"), "utf8");
-  expect(report).toMatch(/\| a\\\|b \| p95 is [\d.,]+ ms, (the same as|[\d,]+ ms (slower|faster) than) before \| [\d.,]+ \| [\d.,]+ \| 0\.00% \| 0\.00% \|/);
+  expect(report).toMatch(/\| a\\\|b \| p95 is [\d.,]+ ms \(earlier run: [\d.,]+ ms\) \| [\d.,]+ \| [\d.,]+ \| 0\.00% \| 0\.00% \|/);
   expect(report).toMatch(/\| before \|.*\n.*version=2/);
   // Only the last run is shown, still compared with the one before.
-  expect(markdown(lastBatches(runs, 1), runs)).toMatch(/than before|the same as before/);
+  expect(markdown(lastBatches(runs, 1), runs)).toContain("(earlier run: ");
   expect(markdown(lastBatches(runs, 1), runs)).not.toContain("| before |");
   const [head = "", first = "", second = "", ...rest] = csv(runs).split("\n");
   expect(rest).toEqual([]);

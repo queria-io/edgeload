@@ -13,7 +13,7 @@ npx edgeload https://edgeload.udus.dev/
 
 - URL を指定したテストと、設定ファイルによる複数のシナリオのテスト
 - 世界の複数のリージョンから送信する分散負荷試験
-- テストごとの結果の蓄積と、前回との比較
+- テストごとの結果の蓄積と、過去のテストとの比較
 - 合格条件による CI での自動判定
 - Markdown、CSV、JSON での出力
 
@@ -30,11 +30,11 @@ npx edgeload https://edgeload.udus.dev/
 
 ## レポートの例
 
-結果はテスト名ごとにローカルに保存され、前回のテストと比較できます。
+結果はテスト名ごとにローカルに保存され、過去のテストと比較できます。
 
-| Scenario | Result | p95 (ms) | Before | Errors | Before |
+| Scenario | Result | p95 (ms) | Earlier | Errors | Earlier |
 | --- | --- | --- | --- | --- | --- |
-| items | p95 is 212 ms, 268 ms faster than before | 212 | 480 | 0.00% | 0.00% |
+| items | p95 is 212 ms (earlier runs: 455–480 ms) | 212 | 455–480 | 0.00% | 0.00% |
 | search | failed: p95 is 803 ms, more than 500ms | 803 | 790 | 0.00% | 0.00% |
 
 ## ドキュメントの構成

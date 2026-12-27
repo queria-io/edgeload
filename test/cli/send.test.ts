@@ -37,7 +37,7 @@ it("sends a summary to Slack", async () => {
   expect(calls[0]).toMatchObject({ url: "https://hooks.test/secret", method: "POST" });
   expect(calls[0]?.body).toEqual({ text: [
     "*Load test of search-api* (a &lt;b&gt; &amp; c)",
-    ":white_check_mark: *items*: p95 is 212 ms, 268 ms faster than before",
+    ":white_check_mark: *items*: p95 is 212 ms (earlier run: 480 ms)",
     "      20/s for 1m, 1,200 requests, p95 212 ms, errors 0.00%",
     "      POST /orders: p95 262 ms",
     "      GET /items/{id}: p95 212 ms",

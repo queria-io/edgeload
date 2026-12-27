@@ -13,7 +13,7 @@ npx edgeload https://edgeload.udus.dev/
 
 - Test one URL, or several scenarios from a config file
 - Send from several regions of the world at once (distributed load testing)
-- Keep the results of every test and compare them with the previous one
+- Keep the results of every test and compare them with earlier ones
 - Fail a build in CI when a test misses its limits
 - Print the results as Markdown, CSV or JSON
 
@@ -30,11 +30,11 @@ The config and the report are the same for both.
 
 ## Sample report
 
-The results stay on your computer, grouped by the name of the test, and are compared with the previous run:
+The results stay on your computer, grouped by the name of the test, and are compared with the earlier runs:
 
-| Scenario | Result | p95 (ms) | Before | Errors | Before |
+| Scenario | Result | p95 (ms) | Earlier | Errors | Earlier |
 | --- | --- | --- | --- | --- | --- |
-| items | p95 is 212 ms, 268 ms faster than before | 212 | 480 | 0.00% | 0.00% |
+| items | p95 is 212 ms (earlier runs: 455–480 ms) | 212 | 455–480 | 0.00% | 0.00% |
 | search | failed: p95 is 803 ms, more than 500ms | 803 | 790 | 0.00% | 0.00% |
 
 ## In this documentation
