@@ -388,7 +388,7 @@ Response time
   3.0 ms  36  ${"■".repeat(40)}
   9.0 ms   4  ■■■■
 
-8 iterations were skipped because the runners were busy. Try a lower --rate or more regions.
+8 iterations were skipped because the runners were busy or late. Try a lower --rate or more regions.
 Run aborted: error rate threshold exceeded after 2.0s`);
   });
 
@@ -418,6 +418,7 @@ Run aborted: error rate threshold exceeded after 2.0s`);
     expect(failure(done)).toBeUndefined();
     expect(failure({ ...done, total: { ...totals, errors: { status_5xx: 30, timeout: 10 } } })).toBe("Every request failed");
     expect(failure({ ...done, total: { ...totals, errors: { network: 30, timeout: 10 } } })).toMatch(/reached from the internet$/);
+    expect(failure({ ...done, total: { ...totals, errors: { status_4xx: 40 } } })).toContain("blocks bots");
     expect(failure({ ...done, total: { ...totals, requests: 0, errors: {} } })).toBe("No request completed");
   });
 

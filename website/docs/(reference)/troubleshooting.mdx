@@ -9,7 +9,7 @@ Look at the [kind of error](/result-fields#kinds-of-errors) after `Errors` in th
 
 - `network`: check the URL and the port, and that the target is running.
 - `timeout`: the target does not answer, or `timeout` is too short.
-- `status_4xx`: the target may need a login or limit the number of requests. See [Authentication](/logins).
+- `status_4xx`: the target may need a login or limit the number of requests. See [Authentication](/logins). If it only happens with `--on`, a bot protection may block requests from data centers.
 - `host_not_allowed`: add the host that `run` sends requests to in `hosts`.
 
 ## iterations were skipped

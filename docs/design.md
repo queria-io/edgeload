@@ -115,7 +115,7 @@ A deploy does not reach all regions at the same time. For some seconds, a region
 
 With `--on lambda`, there is no coordinator in the cloud. The CLI invokes one function for each runner and waits for its answer, so the function needs no address, no storage and no permissions.
 
-- A test is cut into parts of 5 seconds. Each part is invoked 1.5 seconds early and waits for its start, so that a cold start does not delay it. A long invocation would go on after the CLI is gone; a part ends the load within seconds.
+- A test is cut into parts of 5 seconds. Each part is invoked 1.5 seconds early and waits for its start, so that the way to the region does not delay it. Two parts overlap, so the CLI starts two instances for each runner before the test. A long invocation would go on after the CLI is gone; a part ends the load within seconds.
 - Before the test, the CLI asks each function for its time and corrects the difference between the two clocks. All runners follow one schedule: a part sends exactly the iterations that are due in its 5 seconds, so none is sent twice or left out between two parts.
 - An iteration belongs to the part in which it starts. The function answers when its iterations have ended, so slow responses are in the result.
 - A function has 1,769 MB of memory, which is one vCPU, and at most 500 requests in flight, half of the files it can open.

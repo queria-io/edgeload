@@ -31,7 +31,7 @@ export function droppedAdvice({ options, regions, total }: RunStatus) {
   if (regions.every(({ region }) => region === "local")) {
     return `${total.droppedIterations} iterations were skipped because this computer was busy or had too many open requests. Try a lower --rate, or --on cloudflare or --on lambda.`;
   }
-  const start = `${total.droppedIterations} iterations were skipped because the runners were busy.`;
+  const start = `${total.droppedIterations} iterations were skipped because the runners were busy or late.`;
   const runners = regions.reduce((sum, region) => sum + region.runners, 0);
   const current = validate(options).maxRate / runners;
   // An iteration holds one of the runner's slots while its requests wait, one after another.

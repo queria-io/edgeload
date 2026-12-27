@@ -33,7 +33,8 @@ Runner は、指定と異なるリージョンで起動することがありま�
 
 `--on` を指定した場合は、所有権を確認できたホストに限られます。次のいずれかを満たす必要があります。
 
-- ドメインが、ログイン中のユーザーがアクセスできる Cloudflare アカウントにある（`--on lambda` では、環境変数 `CLOUDFLARE_API_TOKEN` のトークンでゾーンを読み取れる場合）
+- `--on cloudflare`: ドメインが、ログイン中のユーザーがアクセスできる Cloudflare アカウントにある
+- `--on lambda`: ドメインが、使用する AWS アカウントの Route 53 のパブリックホストゾーンで管理されている。または、環境変数 `CLOUDFLARE_API_TOKEN` のトークンで Cloudflare のゾーンを読み取れる
 - `https://<ホスト>/.well-known/edgeload-<トークン>.txt` がトークンを返す
 - DNS の TXT レコード `_edgeload.<ホスト>` の値が `edgeload-verify=<トークン>` である
 

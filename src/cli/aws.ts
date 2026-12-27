@@ -84,6 +84,11 @@ export function aws(credentials: () => Promise<AwsCredentials>) {
     body: new URLSearchParams({ Version: service === "iam" ? "2010-05-08" : "2011-06-15", ...params }).toString(),
   })).text;
 
+  /** Route 53, which answers in XML and has one address for all regions. */
+  const route53 = async (path: string) => (await call({
+    service: "route53", region: "us-east-1", method: "GET", url: `https://route53.amazonaws.com/2013-04-01/${path}`,
+  }, AbortSignal.timeout(10_000))).text;
+
   const lambda = async (region: string, method: string, path: string, body?: unknown, signal?: AbortSignal) => {
     const { response, text } = await call({
       service: "lambda", region, method, url: `https://lambda.${region}.amazonaws.com${path}`,
@@ -94,7 +99,7 @@ export function aws(credentials: () => Promise<AwsCredentials>) {
     return result;
   };
 
-  return { query, lambda };
+  return { query, route53, lambda };
 }
 
 /** A zip archive with one file. */

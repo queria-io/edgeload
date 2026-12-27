@@ -85,7 +85,14 @@ This deletes the functions in all regions and the IAM role. After a test of a si
       "Action": ["iam:GetRole", "iam:CreateRole", "iam:DeleteRole", "iam:PassRole"],
       "Resource": "arn:aws:iam::*:role/edgeload*"
     },
-    { "Effect": "Allow", "Action": ["lambda:GetAccountSettings", "iam:ListAccountAliases"], "Resource": "*" }
+    {
+      "Effect": "Allow",
+      "Action": [
+        "lambda:GetAccountSettings", "iam:ListAccountAliases",
+        "route53:ListHostedZonesByName", "route53:GetHostedZone"
+      ],
+      "Resource": "*"
+    }
   ]
 }
 ```

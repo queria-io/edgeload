@@ -31,5 +31,8 @@ async function send({ scenario: name, durationMs, timeoutMs, ...slice }: Slice, 
   return toWire(recorded);
 }
 
-export const handler = async ({ slice }: Invocation, context: { getRemainingTimeInMillis(): number }): Promise<Ready | Wire> =>
-  slice ? send(slice, Date.now() + context.getRemainingTimeInMillis() - ANSWER_MS) : { deployed: process.env.DEPLOYED ?? "", now: Date.now() };
+export const handler = async ({ slice, holdMs = 0 }: Invocation, context: { getRemainingTimeInMillis(): number }): Promise<Ready | Wire> => {
+  if (slice) return send(slice, Date.now() + context.getRemainingTimeInMillis() - ANSWER_MS);
+  if (holdMs) await pause(holdMs);
+  return { deployed: process.env.DEPLOYED ?? "", now: Date.now() };
+};

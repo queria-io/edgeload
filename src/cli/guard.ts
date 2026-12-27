@@ -1,6 +1,12 @@
 import { isIP } from "node:net";
 
-export interface GuardContext { verifyToken: string; accountId?: string; apiToken?: string }
+export interface GuardContext {
+  verifyToken: string;
+  accountId?: string;
+  apiToken?: string;
+  /** Another way to know that a host is yours, tried before the file and the DNS record. */
+  owns?: (host: string) => Promise<boolean>;
+}
 export interface GuardResult {
   allowed: string[];
   /** Not a hostname that can be tested. */
@@ -55,24 +61,38 @@ export const hasVerifyTxtRecord = (body: unknown, token: string) => {
 /** Domains reserved for examples, as in the documentation. Nobody can own them. */
 export const isExample = (host: string) => matchesZone(host, ["example.com", "example.net", "example.org", "example"]);
 
-export const ownershipHelp = (hosts: string[], token: string, login?: "current" | "none") => [
-  `Could not confirm that you own ${hosts.join(", ")}. With --on, edgeload only sends to hosts of your own.`,
-  "Without --on, the requests come from this computer and need no proof.",
-  "",
-  "If the domain is in your Cloudflare account:",
-  login === "current" ? "  Your current login has no access to it. Log in to the account that has it: npx wrangler login"
-    : login ? "  Log in: npx wrangler login" : "  Set CLOUDFLARE_API_TOKEN to a token that can read its zone",
-  "",
-  "If it is not on Cloudflare, do one of these:",
-  "  Serve a file that contains only this text",
-  `    ${token}`,
-  "  at",
-  ...hosts.map((host) => `    https://${host}/.well-known/edgeload-${encodeURIComponent(token)}.txt`),
-  "  or add a DNS record",
-  ...hosts.map((host) => `    _edgeload.${host} TXT "edgeload-verify=${token}"`),
-  "",
-  "More: https://edgeload.udus.dev/how-it-works/#allowed-hosts",
-].join("\n");
+export const ownershipHelp = (hosts: string[], token: string, login: "current" | "none" | "aws") => {
+  const file = [
+    "  Serve a file that contains only this text",
+    `    ${token}`,
+    "  at",
+    ...hosts.map((host) => `    https://${host}/.well-known/edgeload-${encodeURIComponent(token)}.txt`),
+    "  or add a DNS record",
+    ...hosts.map((host) => `    _edgeload.${host} TXT "edgeload-verify=${token}"`),
+  ];
+  const ways = login === "aws" ? [
+    "If the domain is in Route 53:",
+    "  Use the AWS account that has its public hosted zone, with the permissions route53:ListHostedZonesByName and route53:GetHostedZone",
+    "",
+    "If it is not, do one of these:",
+    ...file,
+    "  or, if the domain is on Cloudflare, set CLOUDFLARE_API_TOKEN to a token that can read its zone",
+  ] : [
+    "If the domain is in your Cloudflare account:",
+    login === "current" ? "  Your current login has no access to it. Log in to the account that has it: npx wrangler login" : "  Log in: npx wrangler login",
+    "",
+    "If it is not on Cloudflare, do one of these:",
+    ...file,
+  ];
+  return [
+    `Could not confirm that you own ${hosts.join(", ")}. With --on, edgeload only sends to hosts of your own.`,
+    "Without --on, the requests come from this computer and need no proof.",
+    "",
+    ...ways,
+    "",
+    "More: https://edgeload.udus.dev/how-it-works/#allowed-hosts",
+  ].join("\n");
+};
 
 async function listAccountZones(accountId: string | undefined, apiToken: string, fetchFn: typeof fetch): Promise<Zone[]> {
   const zones: Zone[] = [];
@@ -109,15 +129,48 @@ async function checkWellKnown(host: string, token: string, fetchFn: typeof fetch
   } catch { return false; }
 }
 
-async function checkDnsTxt(host: string, token: string, fetchFn: typeof fetch): Promise<boolean> {
-  const url = `${DOH_URL}?name=${encodeURIComponent(`_edgeload.${host}`)}&type=TXT`;
+async function lookUp(name: string, type: "TXT" | "NS", fetchFn: typeof fetch): Promise<unknown> {
   try {
-    const res = await fetchFn(url, {
+    const res = await fetchFn(`${DOH_URL}?name=${encodeURIComponent(name)}&type=${type}`, {
       redirect: "manual", signal: AbortSignal.timeout(5_000), headers: { accept: "application/dns-json" },
     });
-    return res.ok && hasVerifyTxtRecord(await res.json(), token);
-  } catch { return false; }
+    return res.ok ? await res.json() : undefined;
+  } catch { return undefined; }
 }
+
+const checkDnsTxt = async (host: string, token: string, fetchFn: typeof fetch) =>
+  hasVerifyTxtRecord(await lookUp(`_edgeload.${host}`, "TXT", fetchFn), token);
+
+/** The name servers that the public DNS has for a domain. */
+async function nameServers(domain: string, fetchFn: typeof fetch) {
+  const { Answer } = (await lookUp(domain, "NS", fetchFn) ?? {}) as { Answer?: { type?: unknown; data?: unknown }[] };
+  return Array.isArray(Answer) ? Answer.flatMap(({ type, data }) => type === 2 && typeof data === "string" ? [normalizeHost(data)] : []) : [];
+}
+
+const texts = (xml: string, tag: string) => [...xml.matchAll(new RegExp(`<${tag}>([^<]*)</${tag}>`, "g"))].map(([, text = ""]) => text);
+
+/**
+ * Whether the domain is in Route 53 of the account. Anyone can create a hosted zone for any domain,
+ * so it only counts if the public DNS points to the name servers of the zone.
+ */
+export const inRoute53 = (route53: (path: string) => Promise<string>, fetchFn: typeof fetch = globalThis.fetch) => async (host: string) => {
+  const labels = host.split(".");
+  try {
+    for (const domain of labels.slice(0, -1).map((_, i) => labels.slice(i).join("."))) {
+      const list = await route53(`hostedzonesbyname?dnsname=${domain}`);
+      const ids = list.split("<HostedZone>").slice(1)
+        .filter((zone) => normalizeHost(texts(zone, "Name")[0] ?? "") === domain && texts(zone, "PrivateZone")[0] !== "true")
+        .flatMap((zone) => texts(zone, "Id").slice(0, 1));
+      const used = ids.length ? await nameServers(domain, fetchFn) : [];
+      if (!used.length) continue;
+      for (const id of ids) {
+        const own = texts(await route53(id.replace(/^\//, "")), "NameServer").map(normalizeHost);
+        if (used.every((server) => own.includes(server))) return true;
+      }
+    }
+  } catch { /* For example without the permission. There are other ways. */ }
+  return false;
+};
 
 export const verifyTargets: (hosts: string[], ctx: GuardContext, fetchFn?: typeof fetch) => Promise<GuardResult> =
   async (hosts, ctx, fetchFn = globalThis.fetch) => {
@@ -138,7 +191,7 @@ export const verifyTargets: (hosts: string[], ctx: GuardContext, fetchFn?: typeo
     for (const host of valid) {
       const zone = zones.find(({ name }) => matchesZone(host, [name]));
       if (zone?.accountId) accounts.push(zone.accountId);
-      if (zone || (token && (await checkWellKnown(host, token, fetchFn) || await checkDnsTxt(host, token, fetchFn)))) {
+      if (zone || await ctx.owns?.(host) || (token && (await checkWellKnown(host, token, fetchFn) || await checkDnsTxt(host, token, fetchFn)))) {
         allowed.push(host);
       } else {
         unverified.push(host);

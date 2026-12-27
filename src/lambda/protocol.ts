@@ -22,8 +22,8 @@ export interface Slice {
   timeoutMs: number;
 }
 
-/** Without a slice, the function only answers with its version and its clock. */
-export type Invocation = { slice?: Slice };
+/** Without a slice, the function only answers with its version and its clock, after `holdMs`. */
+export type Invocation = { slice?: Slice; holdMs?: number };
 
 export interface Ready { deployed: string; now: number }
 

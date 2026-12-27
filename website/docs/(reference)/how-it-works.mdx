@@ -31,7 +31,9 @@ Cloudflare treats the region as a hint and may run a runner somewhere else. `sam
 
 From your computer, edgeload sends to any host in your config, including `localhost`. With `--on`, it only sends to hosts that you have shown to be yours. It checks these in order:
 
-1. The domain is in a Cloudflare account that your login can access. With `--on lambda`, this needs a token in `CLOUDFLARE_API_TOKEN` that can read the zone.
+1. The domain is in your account.
+   - With `--on cloudflare`: in a Cloudflare account that your login can access.
+   - With `--on lambda`: in a public hosted zone of Route 53 that the domain uses, or in a Cloudflare account that the token in `CLOUDFLARE_API_TOKEN` can read.
 2. `https://<host>/.well-known/edgeload-<token>.txt` returns your token.
 3. The DNS TXT record `_edgeload.<host>` is `edgeload-verify=<token>`.
 

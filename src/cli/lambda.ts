@@ -14,7 +14,7 @@ import { point, seriesInterval, type Measured } from "../worker/series";
 import { add, stats, totals, type Stats } from "../worker/stats";
 import { AwsError, zip, type Aws } from "./aws";
 import { confirm } from "./deploy";
-import { ownershipHelp, verifyTargets } from "./guard";
+import { inRoute53, ownershipHelp, verifyTargets } from "./guard";
 import { optionsFor } from "./local";
 import { BUNDLE, ROOT, ensureVerificationToken, readOptional, readSecrets, type Project } from "./project";
 import { Rejected, type Sender } from "./run";
@@ -119,9 +119,11 @@ export async function deployLambda(aws: Aws, project: Project, regions: AwsRegio
   if (!missing.length) return;
 
   const verifyToken = await ensureVerificationToken(dir);
-  const { allowed, rejected, unverified } = await verifyTargets(hosts, { verifyToken, apiToken: process.env.CLOUDFLARE_API_TOKEN });
+  const { allowed, rejected, unverified } = await verifyTargets(hosts, {
+    verifyToken, apiToken: process.env.CLOUDFLARE_API_TOKEN, owns: inRoute53(aws.route53),
+  });
   if (rejected.length) throw new Error(rejected.map(({ host, reason }) => `${host}: ${reason}`).join("\n"));
-  if (unverified.length) throw new Error(ownershipHelp(unverified, verifyToken));
+  if (unverified.length) throw new Error(ownershipHelp(unverified, verifyToken, "aws"));
 
   const { outputFiles } = await build(lambdaBundle(file));
   const ZipFile = zip("index.mjs", outputFiles.map(({ text }) => text).join("")).toString("base64");
@@ -175,17 +177,17 @@ const START_MS = 3_000;
 /** How long to wait for the parts under way after a stop. */
 const STOP_MS = SLICE_MS + LEAD_MS + 3_000;
 const MIN_REQUESTS = 100;
+/** Long enough that invocations sent together are under way together, each in an instance of its own. */
+const HOLD_MS = 500;
 
-/** How far the clock of the function is ahead of this computer. */
-async function clock({ lambda }: Aws, region: string, name: string, deployed?: string) {
-  const invoke = async () => {
-    const sentAt = Date.now();
-    const ready: Ready = await lambda(region, "POST", `${functionPath(name)}/invocations`, {} satisfies Invocation);
-    return { ready, offset: ready.now - (sentAt + Date.now()) / 2 };
-  };
-  // The first call may start an instance, which would count as network time.
-  await invoke();
-  const { ready, offset } = await invoke();
+/** Starts the instances for the test. Returns how far the clock of the function is ahead of this computer. */
+async function prepare({ lambda }: Aws, region: string, name: string, instances: number, deployed?: string) {
+  const invoke = (invocation: Invocation): Promise<Ready> => lambda(region, "POST", `${functionPath(name)}/invocations`, invocation);
+  // A new instance can take longer than the lead of a part, which would then start late.
+  await Promise.all(Array.from({ length: instances }, () => invoke({ holdMs: HOLD_MS })));
+  const sentAt = Date.now();
+  const ready = await invoke({});
+  const offset = ready.now - (sentAt + Date.now()) / 2;
   if (ready.deployed !== deployed) throw new Error(`The function in ${region} has a different version, for example from another computer. Run edgeload deploy --on lambda`);
   return offset;
 }
@@ -211,8 +213,9 @@ export const lambda = (aws: Aws, { dir, config, settings }: Project): Sender => 
   const deployed = await readState(dir);
   const offsets = await Promise.all(regions.map(async (region) => {
     // The instances of one part are still busy when those of the next one start.
-    await checkConcurrency(aws, region, 2 * runners);
-    return clock(aws, region, name, deployed[region]);
+    const instances = 2 * runners;
+    await checkConcurrency(aws, region, instances);
+    return prepare(aws, region, name, instances, deployed[region]);
   }));
 
   const count = Math.ceil(durationMs / SLICE_MS);
