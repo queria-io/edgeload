@@ -1,6 +1,6 @@
 ---
 title: コマンドライン
-description: コマンド、フラグ、終了コードの一覧
+description: コマンド、オプション、終了コードの一覧
 ---
 
 ## コマンド
@@ -11,16 +11,16 @@ description: コマンド、フラグ、終了コードの一覧
 | `edgeload init [dir] [url]` | `edgeload.config.ts` を作成 |
 | `edgeload run [name ...]` | 指定したシナリオを実行。省略時はすべてのシナリオ |
 | `edgeload report [url]` | 過去のテストの[レポート](/ja/results)を出力 |
-| `edgeload deploy --on <実行環境>` | `--on` で使用する Worker や関数を作成または更新（テストは実行しない） |
-| `edgeload delete --on <実行環境>` | `deploy` で作成したものをアカウントから削除 |
+| `edgeload deploy --on <実行環境>` | `--on` で使用する Worker や関数を作成または更新。テストは実行しない |
+| `edgeload delete --on <実行環境>` | `--on` のために作成したものをアカウントから削除 |
 
 `edgeload` の代わりに、短縮名の `eload` も使用できます。
 
-## フラグ
+## オプション
 
-| フラグ | 説明 |
+| オプション | 説明 |
 | --- | --- |
-| `-q`, `--rate` | 1 秒あたりの開始回数。URL 指定時の既定値は 10 |
+| `-q`, `--rate` | 1 秒あたりに開始するイテレーションの数。URL 指定時の既定値は 10 |
 | `--ramp-to` | `--rate` からこの値まで、実行時間をかけて一定の割合で変更 |
 | `-z`, `--duration` | 実行時間（例: `30s`、`2m`、`1h`）。URL 指定時の既定値は `10s` |
 | `-H "Name: value"` | リクエストヘッダー。URL 指定時のみ。複数指定可 |
@@ -28,16 +28,21 @@ description: コマンド、フラグ、終了コードの一覧
 | `--label key=value` | 結果に付けるラベル（例: `version=1.4.2`）。複数指定可 |
 | `--fail-fast` | シナリオが失敗した時点で終了 |
 | `--config` | 設定ファイルのパス。既定値は、カレントディレクトリから親ディレクトリへ順に検索して最初に見つかった `edgeload.config.ts` |
-| `--md`, `--csv`, `--json` | 結果だけを Markdown、CSV、[JSON Lines](/ja/results#他のツールとの連携) で標準出力に出力 |
+| `--md`, `--csv`, `--json` | 結果だけを Markdown、CSV、[JSON Lines](/ja/results#他のコマンドとの連携) で標準出力に出力 |
 | `--send` | 結果を `slack`、`github`、`github:<番号>`、`datadog` に送信。省略すると、設定ファイルのすべての送信先に送信。[結果の共有](/ja/sharing)を参照。複数指定可 |
+| `--version`、`--help` | バージョン、使い方を表示 |
 | `--last` | 出力するテストの数（最新から）。`report` のみ |
 | `--on cloudflare`、`--on lambda` | [複数のリージョン](/ja/cloud)から送信 |
 | `--region` | 送信元のリージョン。`--on` のみ。複数指定可 |
 | `--rate-per-runner` | Runner 1 つの 1 秒あたりの開始回数の上限。`--on` のみ |
 | `-y`, `--yes` | 確認なしでクラウドにリソースを作成。`--on` と `deploy` のみ |
 
-`edgeload run` のフラグは、すべてのシナリオに適用されます。`--rate` と `--duration` を両方指定すると、`stages` より優先されます。
+`edgeload run` のオプションは、すべてのシナリオに適用されます。`--rate` と `--duration` を両方指定すると、`stages` より優先されます。
 
 ## 終了コード
 
-[CI](/ja/ci#終了コード)を参照してください。
+| 終了コード | 意味 |
+| --- | --- |
+| `0` | すべてのシナリオが合格した |
+| `1` | 不合格のシナリオがある。[合格条件](/ja/checks)を満たさない場合のほか、テストを中断した場合、すべてのリクエストが失敗した場合、リクエストを送信できなかったリージョンがある場合を含む |
+| `2` | 設定の誤りなどで、コマンドを実行できなかった |

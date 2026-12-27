@@ -8,13 +8,17 @@ description: Messages of edgeload, their causes and what to do
 Look at the [kind of error](/result-fields#kinds-of-errors) after `Errors` in the result:
 
 - `network`: check the URL and the port, and that the target is running.
-- `timeout`: the target does not answer, or `timeout` is too short.
+- `timeout`: the target does not answer, or takes longer than `timeout`.
 - `status_4xx`: the target may need a login or limit the number of requests. See [Authentication](/logins). If it only happens with `--on`, a bot protection may block requests from data centers.
 - `host_not_allowed`: add the host that `run` sends requests to in `hosts`.
 
+## Runners restarted
+
+With `--on cloudflare`, a runner restarted during the test. Each restart loses up to 2 seconds of results. Run the test again.
+
 ## iterations were skipped
 
-Some iterations could not start on time, so the target got less load than you set. See [Skipped iterations](/scenarios#skipped-iterations).
+Some iterations could not start on time, so the target got less load than you set. See [Skipped iterations](/results#skipped-iterations).
 
 ## Nothing was created. Add --yes
 

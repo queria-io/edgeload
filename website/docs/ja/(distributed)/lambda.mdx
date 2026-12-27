@@ -1,0 +1,81 @@
+---
+title: AWS Lambda
+description: AWS Lambda から送信するための準備、リージョン、料金、必要な権限
+---
+
+`--on lambda` を指定すると、自分の AWS アカウントに Lambda 関数を作成し、複数のリージョンからリクエストを送信します。
+
+## 準備
+
+AWS アカウントと、[必要な権限](#必要な権限)を持つ認証情報が必要です。
+
+認証には、環境変数 `AWS_ACCESS_KEY_ID` と `AWS_SECRET_ACCESS_KEY` を使用します。設定されていない場合は、[AWS CLI](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html) のログイン情報を使用します。プロファイルは、環境変数 `AWS_PROFILE` で指定できます。
+
+## 実行
+
+```bash
+npx edgeload run --on lambda --region ap-northeast-1 --region us-east-1
+```
+
+初めて実行すると、次の確認メッセージが表示されます。
+
+```text
+This creates in your AWS account:
+  Account:   123456789012 (example, profile default)
+  Functions: edgeload-shop in ap-northeast-1, us-east-1
+  IAM role:  edgeload-shop (without permissions)
+  Sends to:  api.example.com
+They stay in the account until you run edgeload delete --on lambda.
+Continue? (y/N)
+```
+
+IAM ロールは、Lambda 関数の作成に必要なため作成します。ロールに権限は付与しません。関数に公開 URL はなく、呼び出すには自分のアカウントの認証情報が必要です。
+
+## リージョン
+
+`--region` と `regions` には、AWS のリージョン名を指定します。Cloudflare Workers と同じ値も指定でき、次のリージョンに置き換えられます。
+
+| 値 | AWS リージョン |
+| --- | --- |
+| `wnam`, `enam` | `us-west-2`, `us-east-1` |
+| `sam` | `sa-east-1` |
+| `weur`, `eeur` | `eu-west-1`, `eu-central-1` |
+| `apac` | `ap-northeast-1` |
+| `oc` | `ap-southeast-2` |
+| `afr`, `me` | `af-south-1`, `me-south-1`（アカウントでの有効化が必要） |
+
+## 料金
+
+関数の実行時間に応じて課金されます。3 リージョンから合計 600 リクエスト/秒以下を 2 分間送信するテストの使用量は、約 800 GB 秒です。Lambda には月 400,000 GB 秒の無料枠があります。データ転送の料金は別にかかります。
+
+これは見積もりのため、大きなテストの前に[最新の料金](https://aws.amazon.com/lambda/pricing/)を確認してください。
+
+## 制限
+
+- 1 回のイテレーションにかかる時間は、約 4 分までです。それより長い場合は途中で終了します。
+- 1 リージョンにつき、Runner の数の 2 倍以上の関数を同時に実行します。新しい AWS アカウントでは、同時に実行できる関数が 10 個に制限されている場合があります。その場合に送信できる負荷は、1 リージョンあたり 1,000 リクエスト/秒までです。上限が足りない場合は、テストを開始せずにエラーを表示します。
+- `Ctrl+C` を押してから送信が止まるまで、5 秒ほどかかります。
+
+## 必要な権限
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": [
+        "lambda:CreateFunction", "lambda:GetFunctionConfiguration", "lambda:UpdateFunctionCode",
+        "lambda:UpdateFunctionConfiguration", "lambda:DeleteFunction", "lambda:InvokeFunction"
+      ],
+      "Resource": "arn:aws:lambda:*:*:function:edgeload*"
+    },
+    {
+      "Effect": "Allow",
+      "Action": ["iam:GetRole", "iam:CreateRole", "iam:DeleteRole", "iam:PassRole"],
+      "Resource": "arn:aws:iam::*:role/edgeload*"
+    },
+    { "Effect": "Allow", "Action": ["lambda:GetAccountSettings", "iam:ListAccountAliases"], "Resource": "*" }
+  ]
+}
+```

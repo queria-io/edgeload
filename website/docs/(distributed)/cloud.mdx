@@ -1,0 +1,97 @@
+---
+title: Distributed load testing
+description: Send requests from several regions with Cloudflare Workers or AWS Lambda
+---
+
+With `--on`, your own Cloudflare or AWS account sends the requests from several regions. Use it to measure the response times in each region, or to send more load than one computer can.
+
+```bash
+npx edgeload run --on cloudflare
+npx edgeload run --on lambda
+```
+
+You do not need to change the config. `rate` is the total of all regions.
+
+## Cloudflare Workers or AWS Lambda
+
+| | [Cloudflare Workers](/cloudflare) | [AWS Lambda](/lambda) |
+| --- | --- | --- |
+| Regions | Areas such as western Europe. Requests may come from another area nearby | Regions of AWS, such as `ap-northeast-1` |
+| Cost | Workers Paid plan, from $5 a month | By the time the functions run |
+| Testing sites that use Cloudflare | Response times are shorter than for real users | No effect |
+| Open requests for each runner | 6 | 500 |
+| Iterations started per second by each runner | 50 | 200 |
+
+A runner is a program that sends requests. edgeload starts as many runners in each region as the load needs.
+
+If you have no preference, use the one where you already have an account. If the target uses Cloudflare, use AWS Lambda.
+
+## Hosts you can test
+
+With `--on`, the target needs a domain name on the public internet. You cannot test `localhost`, IP addresses or hosts on an internal network. The requests do not come from fixed IP addresses, so you also cannot test hosts that only accept certain addresses.
+
+If you have no target of your own, use this site, which is made for trying edgeload. Others use it too, so keep the load low.
+
+```bash
+npx edgeload https://edgeload-target.udus.workers.dev/ --on lambda
+```
+
+[Cloudflare's terms](https://www.cloudflare.com/terms/) or the [policies of AWS](https://aws.amazon.com/ec2/testing/) apply to the traffic of a load test.
+
+## What is created in your account
+
+The first time, edgeload lists what it will create in your account and asks for confirmation. Enter `y` to create it and start the test. Later tests use the same resources and update them when the config changes.
+
+The resources stay in your account until you delete them. When you no longer need them, run `edgeload delete`:
+
+```bash
+npx edgeload delete --on cloudflare
+npx edgeload delete --on lambda
+```
+
+After a test of a single URL, add `--config ~/.edgeload/url/edgeload.config.js`. The results on your computer are not deleted.
+
+`--on` also creates `.edgeload/` next to the config file. It contains data such as the token for the connection, so do not commit it to Git. edgeload adds it to `.gitignore`.
+
+## Choosing regions
+
+By default, the requests come from western North America (`wnam`), western Europe (`weur`) and Asia-Pacific (`apac`). To change this, repeat `--region`, or set `regions` in a scenario:
+
+```bash
+npx edgeload run --on cloudflare --region apac --region weur
+```
+
+See the regions of [Cloudflare Workers](/cloudflare#regions) and [AWS Lambda](/lambda#regions).
+
+The result has a row for each region, as in this example:
+
+```text
+region  requests  req/s  mean  p50  p75  p90  p95  p99  max  errors
+wnam          33    3.3    71   68   80   92  101  118  118       0
+weur          33    3.3    32   31   35   39   42   44   44       0
+apac          34    3.4    60   57   68   77   80   96   96       0
+total        100   10.0    54   48   69   82   92  101  118       0
+(response times in ms)
+```
+
+## Limits for scenarios
+
+The functions in `run`, `headers` and `check` run on Cloudflare Workers or AWS Lambda. They cannot use Node.js modules or `process.env`. Pass API keys through [`secrets`](/logins#api-keys). `setup` runs on your computer, so it can use both.
+
+## Running in CI
+
+In CI, nobody can answer the confirmation, so add `--yes`:
+
+```yaml
+concurrency: load-test
+
+# In the steps
+      - run: npx edgeload run --on cloudflare --yes
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+```
+
+For Cloudflare, create an [API token](https://developers.cloudflare.com/fundamentals/api/get-started/create-token/) that can edit Workers in your account and read the zone of the target. Save the token and the account ID as secrets of the repository. For AWS, set up credentials in an earlier step, for example with [configure-aws-credentials](https://github.com/aws-actions/configure-aws-credentials).
+
+`concurrency` keeps simultaneous workflow runs from replacing each other's Worker or functions. If you also use `--on` on your computer, set another `name` in the config for CI.

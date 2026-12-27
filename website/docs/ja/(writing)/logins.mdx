@@ -13,7 +13,7 @@ npx edgeload https://api.example.com/items -H "Authorization: Bearer $API_TOKEN"
 
 ## API キー
 
-設定ファイルでは、環境変数の名前を `secrets` に指定します。値は `headers` の引数と、`run` の第 2 引数に渡されます。
+設定ファイルにはキーの値を書かず、環境変数の名前を `secrets` に指定します。環境変数の値は、`headers` の引数と `run` の第 2 引数に渡されます。
 
 ```ts title="edgeload.config.ts"
 import { defineConfig } from "edgeload";
@@ -35,11 +35,13 @@ export default defineConfig({
 API_KEY=... npx edgeload run
 ```
 
-値は設定ファイルと結果には保存されません。`--on cloudflare` の場合は、Worker のシークレットとして自分の Cloudflare アカウントに保存されます。`--on lambda` の場合は、呼び出しのたびに渡され、AWS には保存されません。
+`.env` ファイルは自動では読み込まれません。環境変数に設定してから実行してください。
+
+キーの値は、結果には保存されません。`--on cloudflare` を指定した場合は、自分の Cloudflare アカウントに Worker のシークレットとして保存されます。`--on lambda` を指定した場合は、関数を呼び出すたびに渡され、AWS には保存されません。
 
 ## ログイン処理
 
-ログインしてトークンを取得する場合は、`setup` に処理を記述します。`setup` は各シナリオの開始前にローカル PC で実行され、計測の対象外です。`hosts` にないホストにもリクエストを送信できます。
+テストの前にログインしてトークンを取得するには、`setup` に処理を記述します。`setup` は、各シナリオの開始前に手元の PC で 1 回実行されます。`setup` のリクエストは計測されず、`hosts` にないホストにも送信できます。
 
 ```ts title="edgeload.config.ts"
 import { defineConfig } from "edgeload";
@@ -72,9 +74,11 @@ export default defineConfig({
 });
 ```
 
-`setup` の戻り値は `run` と `headers` に渡されます。戻り値は JSON に変換できる値にしてください。`--on cloudflare` の場合、戻り値はテストの実行中だけ Worker に保持されます。トークンには、テストの終了まで有効なものを使用してください。
+`setup` の戻り値は、`run` と `headers` に渡されます。戻り値は、JSON に変換できるオブジェクトにしてください。トークンはテストの途中で更新されないため、テストの時間より有効期限が長いものを使用してください。
 
-複数のユーザーでテストする場合は、`setup` でトークンの配列を返し、`run` の中で選択します。
+## 複数のユーザー
+
+`setup` で複数のトークンを取得し、`{ tokens: [...] }` のように配列で返します。`run` の中で、イテレーションごとに 1 つを選択します。
 
 ```ts
 run: async (http, { tokens }) => {
@@ -82,9 +86,3 @@ run: async (http, { tokens }) => {
   await http.get("https://api.example.com/orders", { headers: { Authorization: `Bearer ${token}` } });
 },
 ```
-
-## 社内ネットワークの API
-
-ローカル PC から接続できる API は、社内ネットワークにあるものもテストできます。
-
-`--on` を指定すると、リクエストは Cloudflare または AWS のネットワークから送信され、送信元の IP アドレスは固定されません。IP アドレスで接続を制限している API や、社内ネットワークからのみ接続できる API はテストできません。

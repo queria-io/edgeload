@@ -1,28 +1,27 @@
 ---
 title: Getting Started
-description: Run your first load test and keep it in a config file
+description: Install edgeload, run your first test and create a config file
 ---
 
 ## Install
 
-With Node.js 22.19 or later, run `npx edgeload` without installing anything. The commands in this documentation are written that way.
+With Node.js 22.19 or later, there is nothing to install. Run edgeload with `npx edgeload`.
 
-Without Node.js, install the executable in one of these ways, and type `edgeload` instead of `npx edgeload`.
-
-### Homebrew
+Without Node.js, install it with Homebrew on macOS or Linux:
 
 ```bash
 brew install udus122/tap/edgeload
 ```
 
-### Download
+Without Homebrew, download the executable:
 
 ```bash
 curl -L https://github.com/udus122/edgeload/releases/latest/download/edgeload-linux-x64.tar.gz | tar xz edgeload
-./edgeload https://edgeload.udus.dev/
 ```
 
-Replace `linux-x64` with `linux-arm64`, `darwin-arm64` (Mac with Apple silicon) or `darwin-x64` (Mac with Intel) for your computer. Linux needs glibc 2.28 or later. On Windows, use `npx edgeload`.
+Replace `linux-x64` with `linux-arm64`, `darwin-arm64` (Mac with Apple silicon) or `darwin-x64` (Mac with Intel) for your computer. Linux needs glibc 2.28 or later. There is no executable for Windows. Install Node.js and use `npx edgeload` there.
+
+The commands in this documentation use `npx edgeload`. Type `edgeload` instead if you installed it with Homebrew, or `./edgeload` if you downloaded it.
 
 ## Run your first test
 
@@ -30,9 +29,9 @@ Replace `linux-x64` with `linux-arm64`, `darwin-arm64` (Mac with Apple silicon) 
 npx edgeload https://edgeload.udus.dev/
 ```
 
-This sends 10 requests per second for 10 seconds to this documentation site, which anyone may use to try edgeload. To test your own site or API, change the URL. Local URLs such as `http://localhost:3000/` also work.
+This sends 10 requests per second for 10 seconds to this documentation site. Anyone may use this URL to try edgeload.
 
-## Read the result
+When the test ends, edgeload prints a result like this:
 
 ```text
 region  requests  req/s  mean  p50  p75  p90  p95  p99  max  errors
@@ -40,40 +39,86 @@ local        100   10.0    25   24   27   31   38   52   61       0
 (response times in ms)
 ```
 
-The numbers here are an example. The main columns are:
+| Column | Meaning |
+| --- | --- |
+| `requests` | Number of completed requests |
+| `req/s` | Requests per second |
+| `mean`, `max` | Mean and longest response time in milliseconds |
+| `p50` to `p99` | Percentiles of the response time. A `p95` of 38 means that 95% of the requests were answered within 38 ms |
+| `errors` | Number of failed requests |
 
-- `p95`: 95% of the requests were answered within this time. It shows slow responses that the mean hides.
-- `errors`: the number of failed requests.
-- `req/s`: the requests per second that were really sent.
-
-The result is also saved on your computer, and `npx edgeload report https://edgeload.udus.dev/` prints all your runs so far as a [report](/results). Nothing is uploaded.
+Below the table, a chart shows the distribution of the response times.
 
 ## Change the load
 
+`-q` sets the requests per second, and `-z` sets the length. This sends 20 requests per second for 5 seconds:
+
 ```bash
-npx edgeload https://api.example.com/items -q 100 -z 1m
+npx edgeload https://edgeload.udus.dev/ -q 20 -z 5s
 ```
 
-`-q` sets the requests per second, and `-z` sets the length. `api.example.com` is an example host.
+Everyone shares this site, so do not send it more than this.
 
-:::warning
-Only test systems that you own or have permission to test. The load also affects the users of the target. Start with a low rate, and raise it while you monitor the target.
-:::
+## Show earlier results
+
+Each test saves its result on your computer. `edgeload report` with the URL prints a report of all your tests so far:
+
+```bash
+npx edgeload report https://edgeload.udus.dev/
+```
 
 ## Create a config file
 
-Keep the URL, the load and the limits in a file to repeat a test with the same settings:
+With the URL and the load in a config file, `edgeload run` repeats the test with the same settings. Tests with several requests and pass criteria are also written there.
+
+Run this in a new directory:
 
 ```bash
-npx edgeload init https://api.example.com/items
+npx edgeload init https://edgeload.udus.dev/
+```
+
+It creates `edgeload.config.ts`:
+
+```ts title="edgeload.config.ts"
+import { defineConfig } from "edgeload";
+
+export default defineConfig({
+  name: "edgeload.udus.dev",
+  scenarios: {
+    example: { url: "https://edgeload.udus.dev/", rate: 1, duration: "30s" },
+  },
+});
+```
+
+This config sends 1 request per second for 30 seconds. Run the test:
+
+```bash
 npx edgeload run
 ```
 
-See [Scenarios](/scenarios) for what you can write in `edgeload.config.ts`.
+When it ends, the report is in `results/edgeload.udus.dev/report.md`.
 
-## Next steps
+## Test your own site
 
-- [Authentication](/logins): test an API that needs a key or a login
-- [Reports](/results): compare a test with earlier ones
-- [Distributed load testing](/cloud): send from several regions
-- [CI](/ci): set limits and run in GitHub Actions
+Change `url` in the config to the URL of your site or API. A server on your computer, such as `http://localhost:3000/`, also works.
+
+:::warning
+Only test systems that you own or have permission to test. A test can also affect the users of the target. Start with a low rate, and raise it while you monitor the target.
+:::
+
+The next pages use `api.example.com` in their examples. This host does not exist, so replace it with your own.
+
+Continue with [Scenarios](/scenarios) to learn what you can write in the config.
+
+## Update and uninstall
+
+`npx edgeload@latest` runs the latest version. To always use the same version, for example in CI, add its number, such as `npx edgeload@0.9.0`.
+
+With Homebrew, use these commands:
+
+```bash
+brew upgrade edgeload
+brew uninstall edgeload
+```
+
+The results of tests of a single URL are in `~/.edgeload/`. Delete this directory if you no longer need them.

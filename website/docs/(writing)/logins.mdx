@@ -13,7 +13,7 @@ npx edgeload https://api.example.com/items -H "Authorization: Bearer $API_TOKEN"
 
 ## API keys
 
-In a config file, list the names of environment variables in `secrets`. Their values are passed to `headers` and to the second argument of `run`.
+Do not write keys in the config file. List the names of environment variables in `secrets`, and their values are passed to `headers` and to the second argument of `run`.
 
 ```ts title="edgeload.config.ts"
 import { defineConfig } from "edgeload";
@@ -35,11 +35,13 @@ export default defineConfig({
 API_KEY=... npx edgeload run
 ```
 
-The values are not saved in the config or the results. With `--on cloudflare`, they are stored as secrets of the Worker in your account. With `--on lambda`, they are passed with each invocation and not stored.
+edgeload does not read `.env` files. Set the environment variables before you run it.
+
+The values are not saved in the results. With `--on cloudflare`, they are stored as secrets of the Worker in your account. With `--on lambda`, they are passed with each invocation and not stored.
 
 ## Logins
 
-To log in and get a token, use `setup`. It runs on your computer before each scenario and is not measured. It can send requests to any host.
+To log in and get a token before the test, use `setup`. It runs once on your computer before each scenario. Its requests are not measured and can go to any host, even one that is not in `hosts`.
 
 ```ts title="edgeload.config.ts"
 import { defineConfig } from "edgeload";
@@ -72,9 +74,11 @@ export default defineConfig({
 });
 ```
 
-The return value of `setup` is passed to `run` and `headers`, and must be valid as JSON. With `--on cloudflare`, the Worker keeps it only during the test. The token must stay valid until the test ends.
+The return value of `setup` is passed to `run` and `headers`. It must be an object that can be converted to JSON. The token is not renewed during the test, so it must be valid for longer than the test takes.
 
-To test with several users, return a list of tokens from `setup` and pick one in `run`:
+## Several users
+
+Get several tokens in `setup` and return them as a list, such as `{ tokens: [...] }`. Pick one for each iteration in `run`:
 
 ```ts
 run: async (http, { tokens }) => {
@@ -82,9 +86,3 @@ run: async (http, { tokens }) => {
   await http.get("https://api.example.com/orders", { headers: { Authorization: `Bearer ${token}` } });
 },
 ```
-
-## Internal networks
-
-From your computer, you can test any API that your computer can reach, including those on an internal network.
-
-With `--on`, requests come from the network of Cloudflare or AWS, and their IP addresses are not fixed. APIs that only accept certain IP addresses, or that are only reachable from an internal network, cannot be tested.

@@ -1,0 +1,60 @@
+---
+title: Load
+description: Set the rate and the length of a test, and raise the load
+---
+
+## Rate and length
+
+`rate` and `duration` set the load of a scenario:
+
+```ts
+items: { url: "https://api.example.com/items", rate: 100, duration: "1m" },
+```
+
+One run of the scenario's steps is called an iteration. `rate` is the number of iterations started per second, and `duration` is how long edgeload keeps starting them.
+
+If each iteration sends 2 requests, `rate: 20` makes up to 40 requests per second. The next iteration starts on time even if earlier ones have not finished.
+
+## Choosing a rate
+
+Look up the highest number of requests per second that your system gets in normal use, for example in its access logs. Start with a low rate, check that there are no errors, and then go up to that number. Raise the load further to find out how much the target can handle.
+
+## Raising the load evenly
+
+With `rampTo`, the load changes evenly from `rate` to `rampTo`. This goes from 10 to 500 iterations per second over 5 minutes:
+
+```ts
+items: { url: "https://api.example.com/items", rate: 10, rampTo: 500, duration: "5m" },
+```
+
+Without a config, use `--ramp-to`:
+
+```bash
+npx edgeload https://api.example.com/items -q 10 --ramp-to 500 -z 5m
+```
+
+The [report](/results) shows how the response times changed during the test, so you can see at which load they start to rise.
+
+## Changing the load in stages
+
+To apply several loads in order, set `stages` instead of `rate` and `duration`. This goes up to 100 iterations per second over 30 seconds and stays there for 2 minutes:
+
+```ts
+items: {
+  url: "https://api.example.com/items",
+  stages: [
+    { rate: 10, rampTo: 100, duration: "30s" },
+    { rate: 100, duration: "2m" },
+  ],
+},
+```
+
+## Changing the load for one run
+
+Flags replace the load in the config for one run. For example, check a scenario with a low load first:
+
+```bash
+npx edgeload run items --rate 1 --duration 5s
+```
+
+[Configuration](/configuration) lists all options.

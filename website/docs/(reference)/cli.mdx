@@ -12,7 +12,7 @@ description: Commands, flags and exit codes
 | `edgeload run [name ...]` | Runs the scenarios you name, or all of them |
 | `edgeload report [url]` | Prints the [report](/results) of the runs so far |
 | `edgeload deploy --on <place>` | Creates or updates what `--on` needs, without running a test |
-| `edgeload delete --on <place>` | Deletes it from your account |
+| `edgeload delete --on <place>` | Deletes what was created for `--on` from your account |
 
 `eload` is a shorter name for `edgeload`.
 
@@ -28,16 +28,21 @@ description: Commands, flags and exit codes
 | `--label key=value` | Label shown with the result, such as a version. Repeat it for several |
 | `--fail-fast` | Does not run the other scenarios after one fails |
 | `--config` | Config to use. Default: the nearest `edgeload.config.ts` in this directory or above |
-| `--md`, `--csv`, `--json` | Prints only the results, as Markdown, CSV or [JSON Lines](/results#other-tools) |
+| `--md`, `--csv`, `--json` | Prints only the results, as Markdown, CSV or [JSON Lines](/results#using-the-results-in-other-commands) |
 | `--send` | Sends the results to `slack`, `github`, `github:<number>` or `datadog`. Without a name, to every destination in the config. See [Sharing results](/sharing). Repeat it for several |
+| `--version`, `--help` | Prints the version or the usage |
 | `--last` | Number of the latest tests to print, only with `report` |
 | `--on cloudflare`, `--on lambda` | Sends the requests from [several regions](/cloud) instead of your computer |
 | `--region` | Region to send from, only with `--on`. Repeat it for several |
 | `--rate-per-runner` | Iterations one runner starts per second at most, only with `--on` |
-| `-y`, `--yes` | Creates it without asking first, only with `--on` or `deploy` |
+| `-y`, `--yes` | Creates the cloud resources without asking first, only with `--on` or `deploy` |
 
 With `edgeload run`, the flags apply to every scenario. `--rate` and `--duration` together replace `stages`.
 
 ## Exit codes
 
-See [Exit codes](/ci#exit-codes).
+| Code | Meaning |
+| --- | --- |
+| `0` | Every scenario passed |
+| `1` | A scenario failed: it did not meet its [pass criteria](/checks), was stopped, had no successful request, or could not send requests from one of its regions |
+| `2` | The command could not run, for example because of an error in the config |
