@@ -1,105 +1,107 @@
 ---
 title: リファレンス
-description: コマンド、フラグ、設定、結果の項目の一覧
+description: コマンド、フラグ、設定項目、結果の項目の一覧
 ---
 
 ## コマンド
 
-| コマンド | 動作 |
+| コマンド | 説明 |
 | --- | --- |
-| `edgeload <url>` | 1 つの URL を試験する |
-| `edgeload init [dir] [url]` | `edgeload.config.ts` を作成する |
-| `edgeload run [name ...]` | 指定したシナリオ、またはすべてのシナリオを実行する |
-| `edgeload report [url]` | これまでの試験の[レポート](/ja/results)を出力する |
-| `edgeload deploy` | 試験を実行せずに、`--cloud` 用の Worker を作成または更新する |
-| `edgeload delete` | アカウントから Worker を削除する |
+| `edgeload <url>` | 指定した URL をテスト |
+| `edgeload init [dir] [url]` | `edgeload.config.ts` を作成 |
+| `edgeload run [name ...]` | 指定したシナリオを実行。省略時はすべてのシナリオ |
+| `edgeload report [url]` | 過去のテストの[レポート](/ja/results)を出力 |
+| `edgeload deploy` | `--cloud` 用の Worker を作成または更新（テストは実行しない） |
+| `edgeload delete` | Cloudflare アカウントから Worker を削除 |
 
-`eload` は `edgeload` の短い名前です。
+`edgeload` の代わりに、短縮名の `eload` も使用できます。
 
 ## フラグ
 
 | フラグ | 説明 |
 | --- | --- |
-| `-q`, `--rate` | 毎秒始める回数。URL だけの場合の既定値は 10 |
-| `-z`, `--duration` | 長さ。`30s`・`2m`・`1h` の形で書く。URL だけの場合の既定値は `10s` |
-| `-H "Name: value"` | 送るヘッダー。URL だけの場合に使える。複数回指定できる |
-| `--note` | 結果に表示するメモ |
-| `--label key=value` | 結果に表示するラベル。バージョンなど。複数回指定できる |
-| `--fail-fast` | シナリオが失敗したら、残りを実行しない |
-| `--config` | 使う設定ファイル。既定値は、今のディレクトリから上にたどって最初に見つかる `edgeload.config.ts` |
-| `--md`, `--csv`, `--json` | 結果だけを Markdown・CSV・[JSON Lines](/ja/results#結果をほかのツールに渡す) で出力する |
-| `--last` | 出力する試験の数。最新から数える。`report` の場合に使える |
-| `--cloud` | 手元の PC の代わりに、[複数の地域](/ja/cloud)から送る |
-| `--region` | 送信元の地域。`--cloud` の場合に使える。複数回指定できる |
-| `--rate-per-runner` | 1 つの Runner が毎秒始める回数の上限。`--cloud` の場合に使える |
-| `-y`, `--yes` | 確認せずに Worker を作成する。`--cloud` と `deploy` で使える |
+| `-q`, `--rate` | 1 秒あたりの開始回数。URL 指定時の既定値は 10 |
+| `-z`, `--duration` | 実行時間（例: `30s`、`2m`、`1h`）。URL 指定時の既定値は `10s` |
+| `-H "Name: value"` | リクエストヘッダー。URL 指定時のみ。複数指定可 |
+| `--note` | 結果に付けるメモ |
+| `--label key=value` | 結果に付けるラベル（例: `version=1.4.2`）。複数指定可 |
+| `--fail-fast` | シナリオが失敗した時点で終了 |
+| `--config` | 設定ファイルのパス。既定値は、カレントディレクトリから親ディレクトリへ順に検索して最初に見つかった `edgeload.config.ts` |
+| `--md`, `--csv`, `--json` | 結果だけを Markdown、CSV、[JSON Lines](/ja/results#他のツールとの連携) で標準出力に出力 |
+| `--last` | 出力するテストの数（最新から）。`report` のみ |
+| `--cloud` | [複数のリージョン](/ja/cloud)から送信 |
+| `--region` | 送信元のリージョン。`--cloud` のみ。複数指定可 |
+| `--rate-per-runner` | Runner 1 つの 1 秒あたりの開始回数の上限。`--cloud` のみ |
+| `-y`, `--yes` | 確認なしで Worker を作成。`--cloud` と `deploy` のみ |
 
-`edgeload run` では、フラグはすべてのシナリオに適用されます。`--rate` と `--duration` を両方指定すると、`stages` の代わりに使われます。
+`edgeload run` のフラグは、すべてのシナリオに適用されます。`--rate` と `--duration` を両方指定すると、`stages` より優先されます。
 
-## 設定
+## 設定ファイル
 
 | 項目 | 説明 |
 | --- | --- |
-| `scenarios` | 必須。名前を付けたシナリオ。書いた順に実行する |
-| `name` | 試験の名前。英小文字・数字・ドット・ハイフンで書く。結果は `results/<name>/` に保存し、`--cloud` の Worker の名前は `edgeload-<name>` になる。既定値は最初のホスト名で、その場合の Worker は `edgeload` |
-| `hosts` | `run` がリクエストを送れるホスト。`url` のホストは自動で追加される |
-| `accountId` | `--cloud` で使う Cloudflare アカウント。既定値は `CLOUDFLARE_ACCOUNT_ID`、なければホストのドメインがあるアカウント |
+| `scenarios` | 必須。シナリオ名をキーとするオブジェクト。記述順に実行される |
+| `name` | テスト名。使用できる文字は英小文字、数字、ドット、ハイフン。既定値は最初のホスト名。結果の保存先は `results/<name>/`、`--cloud` の Worker 名は `edgeload-<name>`（省略時は `edgeload`） |
+| `hosts` | `run` からのリクエストを許可するホスト。`url` のホストは自動的に追加される |
+| `accountId` | `--cloud` で使用する Cloudflare アカウント。既定値は `CLOUDFLARE_ACCOUNT_ID`、またはホストのドメインを持つアカウント |
 | `secrets` | `run` と `headers` に渡す環境変数の名前 |
-| `setup` | シナリオごとに、試験の前に自分の PC で実行する関数 |
+| `setup` | 各シナリオの開始前にローカル PC で実行する関数 |
 
 ## シナリオ
 
 | 項目 | 既定値 | 説明 |
 | --- | --- | --- |
-| `url` | | この URL に GET リクエストを 1 件送る。`run` とどちらかを書く |
-| `headers` | | `url` に送るヘッダー。オブジェクト、または値を受け取る関数 |
-| `run` | | 手順を書いた関数 `(http, values)`。`url` とどちらかを書く |
-| `rate` | | 毎秒始める回数。全地域の合計 |
-| `duration` | | 長さ。`30s`・`2m`・`1h` の形で書く |
-| `stages` | | `{ rate, duration }` の一覧。上の 2 つの代わりに書く |
-| `pass` | | `p50`・`p75`・`p90`・`p95`・`p99`・`max`（`"500ms"` の形）と `errorRate`（0〜1）の上限 |
-| `abortOnErrorRate` | | 失敗したリクエストの割合がこの値（0〜1）を超えたら止める |
-| `regions` | `wnam`, `weur`, `apac` | `--cloud` の送信元の[地域](/ja/how-it-works#地域) |
-| `timeout` | `30s` | 応答を待つ時間の上限 |
-| `ratePerRunner` | `50` | `--cloud` で、1 つの Runner が毎秒始める回数の上限。最大 50 |
+| `url` | | GET リクエストを送信する URL。`run` とは併用不可 |
+| `headers` | | `url` のリクエストヘッダー。オブジェクト、または値を引数に取る関数 |
+| `run` | | リクエストの手順を記述する関数 `(http, values)`。`url` とは併用不可 |
+| `rate` | | 1 秒あたりの開始回数（全リージョンの合計） |
+| `duration` | | 実行時間（例: `30s`、`2m`、`1h`） |
+| `stages` | | `{ rate, duration }` の配列。`rate` と `duration` の代わりに指定 |
+| `pass` | | 合格条件。`p50`、`p75`、`p90`、`p95`、`p99`、`max`（例: `"500ms"`）と `errorRate`（0〜1）の上限 |
+| `abortOnErrorRate` | | テストを中断するエラー率（0〜1） |
+| `regions` | `wnam`, `weur`, `apac` | `--cloud` の[リージョン](/ja/how-it-works#リージョン) |
+| `timeout` | `30s` | リクエストのタイムアウト |
+| `ratePerRunner` | `50` | Runner 1 つの 1 秒あたりの開始回数の上限（最大 50）。`--cloud` のみ |
 
 ## http クライアント
 
 | メソッド | 説明 |
 | --- | --- |
-| `http.get(url, init?)` | GET リクエストを送る |
-| `http.post(url, body?, init?)` | POST リクエストを送る |
-| `http.request(method, url, init?)` | 指定したメソッドでリクエストを送る |
+| `http.get(url, init?)` | GET リクエストを送信 |
+| `http.post(url, body?, init?)` | POST リクエストを送信 |
+| `http.request(method, url, init?)` | 任意のメソッドでリクエストを送信 |
 
-`init` は `fetch` と同じです。どのメソッドも `Response` を返します。
+`init` は `fetch` の第 2 引数と同じです。戻り値は `Response` です。
 
 ## エラーの種類
 
 | 種類 | 原因 |
 | --- | --- |
-| `status_4xx`, `status_5xx` | 送信先がこのステータスを返した |
-| `timeout` | `timeout` までに応答がなかった |
+| `status_4xx`, `status_5xx` | 対象が 4xx または 5xx のステータスコードを返した |
+| `timeout` | `timeout` 以内にレスポンスがなかった |
 | `network` | 接続に失敗した |
-| `host_not_allowed` | ホストが `hosts` にない |
-| `script_error` | `run` でエラーが発生した |
+| `host_not_allowed` | ホストが `hosts` に含まれていない |
+| `script_error` | `run` で例外が発生した |
 
 ## 結果の項目
 
-新しいバージョンで項目や列を追加することはありますが、既にある項目の名前・単位・意味は変えません。
+CSV の列と JSON のフィールドは次のとおりです。今後のバージョンで項目が追加されることはありますが、既存の項目の名前、単位、意味は変更しません。
 
-| CSV | JSON | 意味 |
+| CSV | JSON | 説明 |
 | --- | --- | --- |
-| `started_at`, `ended_at` | `startedAt`, `endedAt` | リクエストを送った時刻（UTC）。監視ツールで送信先の CPU やメモリを確認するときに使う |
-| `name`, `scenario`, `note` | `name`, `scenario`, `note` | 試験の名前、シナリオの名前または URL、メモ |
+| `started_at`, `ended_at` | `startedAt`, `endedAt` | テストの開始時刻と終了時刻（UTC） |
+| `name`, `scenario`, `note` | `name`, `scenario`, `note` | テスト名、シナリオ名または URL、メモ |
 | `label_<key>` | `labels.<key>` | ラベル |
-| `load`, `duration_s` | `load`, `elapsedMs` | 設定した負荷と、試験の長さ |
-| `regions` | `regions[].region` | 送信元。`local` は手元の PC |
-| `criteria` | `options.pass` | シナリオの合格条件 |
-| `max_ms`, `mean_ms`, `p50_ms`, `p75_ms`, `p90_ms`, `p95_ms`, `p99_ms` | `latencyMs` | 応答時間（ミリ秒）。パーセンタイルの誤差は約 1.5% |
-| `error_rate` | `errorRate` | 失敗したリクエストの割合（0〜1）。種類ごとの件数は JSON の `errors` にある |
-| `under_800_ms`, `from_800_to_1200_ms`, `from_1200_ms` | `responses` | 応答時間ごとの応答の件数 |
-| `requests`, `requests_per_second` | `requests`, `achievedRps` | 完了したリクエスト |
-| `skipped_iterations` | `droppedIterations` | 予定の時刻に始められなかった回数 |
-| `result`, `reason` | `result`, `reason` | `ok`・`failed`・`aborted`・`stopped` のどれかと、その理由 |
+| `load`, `duration_s` | `load`, `elapsedMs` | 設定した負荷と、実際の実行時間 |
+| `regions` | `regions[].region` | 送信元のリージョン。ローカル PC の場合は `local` |
+| `criteria` | `options.pass` | 合格条件 |
+| `max_ms`, `mean_ms`, `p50_ms`, `p75_ms`, `p90_ms`, `p95_ms`, `p99_ms` | `latencyMs` | レスポンスタイム（ミリ秒）。パーセンタイルの誤差は約 1.5% |
+| `error_rate` | `errorRate` | エラー率（0〜1）。種類別の件数は JSON の `errors` に含まれる |
+| `under_800_ms`, `from_800_to_1200_ms`, `from_1200_ms` | `responses` | レスポンスタイムの区分ごとの件数 |
+| `requests`, `requests_per_second` | `requests`, `achievedRps` | 完了したリクエスト数と、1 秒あたりの平均 |
+| `skipped_iterations` | `droppedIterations` | スキップされたイテレーションの数 |
+| `result`, `reason` | `result`, `reason` | 結果（`ok`、`failed`、`aborted`、`stopped`）とその理由 |
 
-JSON には、地域ごとの数値（`regions`）、試験の途中経過（`series`）、コマンドを始めた時刻（`batch`、同時に実行したシナリオで共通）も入ります。
+JSON には、リージョン別の計測値（`regions`）、レスポンスタイムの推移（`series`）、コマンドの開始時刻（`batch`）も含まれます。同じコマンドで実行したシナリオの `batch` は同じ値になります。
+
+対象の CPU やメモリの使用率は計測されません。監視ツールで、`started_at` から `ended_at` までの値を確認してください。

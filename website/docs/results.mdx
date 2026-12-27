@@ -81,6 +81,8 @@ set -o pipefail
 npx edgeload run --md | your-tool
 ```
 
+For Slack, pull requests and HTML, see [Share the results](/sharing).
+
 `run` prints the results of this test, and `report` those of all tests. `set -o pipefail` keeps the [exit code](/ci#exit-codes) of edgeload.
 
 The [fields](/reference#fields-of-a-result) keep their names in new versions. This query for [DuckDB](https://duckdb.org/) reads the saved runs:

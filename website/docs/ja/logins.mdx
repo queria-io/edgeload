@@ -1,19 +1,19 @@
 ---
-title: ログインが必要な API を試験する
-description: API キーやトークンを付けてリクエストを送る
+title: 認証
+description: API キー、アクセストークン、ログインが必要な API のテスト
 ---
 
-## URL だけで試験する場合
+## ヘッダーの指定
 
-`-H` でヘッダーを追加します。ヘッダーは試験のときに送られ、保存されません。
+URL を直接指定する場合は、`-H` でヘッダーを追加します。ヘッダーの値は保存されません。
 
 ```bash
 npx edgeload https://api.example.com/items -H "Authorization: Bearer $API_TOKEN"
 ```
 
-## API キーを使う場合
+## API キー
 
-環境変数の名前を `secrets` に書きます。値は、`headers` と、`run` の 2 番目の引数で受け取れます。
+設定ファイルでは、環境変数の名前を `secrets` に指定します。値は `headers` の引数と、`run` の第 2 引数に渡されます。
 
 ```ts title="edgeload.config.ts"
 import { defineConfig } from "edgeload";
@@ -35,11 +35,11 @@ export default defineConfig({
 API_KEY=... npx edgeload run
 ```
 
-値は、設定ファイルにも結果のファイルにも入りません。`--cloud` の場合は、自分のアカウントの Worker にシークレットとして保存されます。
+値は設定ファイルと結果には保存されません。`--cloud` の場合は、Worker のシークレットとして自分の Cloudflare アカウントに保存されます。
 
-## ログインしてトークンを取得する場合
+## ログイン処理
 
-ログインの処理は `setup` に書きます。`setup` は、シナリオごとに、試験の前に自分の PC で実行されます。ここで送るリクエストは計測されません。認証サービスなど、どのホストにも送れます。
+ログインしてトークンを取得する場合は、`setup` に処理を記述します。`setup` は各シナリオの開始前にローカル PC で実行され、計測の対象外です。`hosts` にないホストにもリクエストを送信できます。
 
 ```ts title="edgeload.config.ts"
 import { defineConfig } from "edgeload";
@@ -72,9 +72,9 @@ export default defineConfig({
 });
 ```
 
-`setup` が返した値は、`run` と `headers` に渡されます。JSON にできる値を返してください。`--cloud` の場合、Worker がこの値を保持するのは、試験の間だけです。トークンには、試験が終わるまで有効なものを使ってください。
+`setup` の戻り値は `run` と `headers` に渡されます。戻り値は JSON に変換できる値にしてください。`--cloud` の場合、戻り値はテストの実行中だけ Worker に保持されます。トークンには、テストの終了まで有効なものを使用してください。
 
-複数の利用者で試験するには、トークンの一覧を返し、`run` の中で 1 つ選びます。
+複数のユーザーでテストする場合は、`setup` でトークンの配列を返し、`run` の中で選択します。
 
 ```ts
 run: async (http, { tokens }) => {
@@ -83,6 +83,8 @@ run: async (http, { tokens }) => {
 },
 ```
 
-## 社内のネットワークにある送信先
+## 社内ネットワークの API
 
-手元の PC からは、その PC から接続できる送信先を試験できます。`--cloud` の場合、リクエストは Cloudflare のネットワークから送られ、送信元の IP アドレスは固定されません。特定の IP アドレスだけを許可している送信先と、社内のネットワークからしか接続できない送信先は試験できません。
+ローカル PC から接続できる API は、社内ネットワークにあるものもテストできます。
+
+`--cloud` では、リクエストは Cloudflare のネットワークから送信され、送信元の IP アドレスは固定されません。IP アドレスで接続を制限している API や、社内ネットワークからのみ接続できる API はテストできません。

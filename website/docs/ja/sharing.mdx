@@ -1,0 +1,82 @@
+---
+title: 結果の共有
+description: Slack への通知、プルリクエストへのコメント、HTML レポートの作成例
+---
+
+`run` と `report` の出力をパイプで渡すと、結果をチームのツールに送信できます。このページの例は、そのまま、または変更して使用できます。
+
+## Slack への通知
+
+Slack の [Incoming Webhook](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/) の URL を環境変数 `SLACK_WEBHOOK_URL` に設定します。[jq](https://jqlang.org/) が必要です。
+
+```bash
+set -o pipefail
+npx edgeload run --json \
+  | jq -s '{ text: map("\(.result) \(.scenario): p95 \(.latencyMs.p95 // 0 | round) ms, errors \(.errorRate * 100)%") | join("\n") }' \
+  | curl --fail -H "Content-Type: application/json" --data-binary @- "$SLACK_WEBHOOK_URL"
+```
+
+シナリオごとに 1 行のメッセージが送信されます。
+
+```text
+ok items: p95 212 ms, errors 0%
+failed search: p95 803 ms, errors 0%
+```
+
+## プルリクエストへのコメント
+
+GitHub Actions から、プルリクエストに Markdown のレポートをコメントします。
+
+```yaml title=".github/workflows/load-test.yml"
+name: Load test
+on: pull_request
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  load-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: npx edgeload run --note "$GITHUB_SHA" --md | gh pr comment "$PR" --body-file -
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+```
+
+`shell: bash` を指定すると、合格条件を満たさない場合にコメントを投稿したうえで、ジョブが失敗します。フォークからのプルリクエストでは、トークンに書き込み権限がないためコメントできません。
+
+## HTML レポート
+
+`runs.jsonl` と同じ形式のデータから、独自の HTML を作成する例です。
+
+```js title="report.mjs"
+import { text } from "node:stream/consumers";
+
+const runs = (await text(process.stdin)).trim().split("\n").map((line) => JSON.parse(line));
+const escape = (value) => String(value).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+const p95 = ({ latencyMs }) => Math.round(latencyMs?.p95 ?? 0);
+const slowest = Math.max(1, ...runs.map(p95));
+
+const row = (run) => `<tr>
+  <td>${run.startedAt.slice(0, 16)}</td><td>${escape(run.scenario)}</td><td>${escape(run.note)}</td>
+  <td><meter max="${slowest}" value="${p95(run)}"></meter> ${p95(run)} ms</td>
+  <td>${(run.errorRate * 100).toFixed(2)}%</td><td>${run.result}</td></tr>`;
+
+console.log(`<!doctype html><meta charset="utf-8"><title>${escape(runs[0].name)}</title>
+<style>body { font: 16px sans-serif } td, th { padding: 8px; text-align: left }</style>
+<h1>${escape(runs[0].name)}</h1>
+<table><tr><th>Started<th>Scenario<th>Note<th>p95<th>Errors<th>Result</tr>${runs.map(row).join("")}</table>`);
+```
+
+```bash
+npx edgeload report --json | node report.mjs > report.html
+```
+
+使用できる項目は[リファレンス](/ja/reference#結果の項目)を参照してください。
