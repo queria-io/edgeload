@@ -129,7 +129,7 @@ POST /orders          2400    62   58   71   88  104  151  203       3
 await http.get(`https://api.example.com/users/${user}`, { name: "GET /users/{user}" });
 ```
 
-パスに `secrets` や `setup` の値（8 文字以上）が含まれる場合、結果には `/bot{API_KEY}/send` のように値の名前が表示されます。
+パスに `secrets` や `setup` の値（8 文字以上）が含まれる場合、結果には `/bot{API_KEY}/send` のように値の名前が表示されます。これより短いキーをパスに含める場合は、`name` を指定してください。
 
 エンドポイントが 50 を超えた分は、`other endpoints` としてまとめて集計されます。
 

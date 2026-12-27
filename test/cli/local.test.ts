@@ -181,6 +181,19 @@ it("keeps keys out of the names of the endpoints", async () => {
   expect(await readFile(join(dir, "results/api/runs.jsonl"), "utf8")).not.toMatch(/se(\/|%2F)cret/);
 });
 
+it("keeps nested and partly encoded values out of the names of the endpoints", async () => {
+  const { first } = await run({
+    a: {
+      rate: 1, duration: "1s",
+      run: async (http, { KEY, login }) => {
+        await http.get(`${origin}/x/${KEY}/y`);
+        await http.get(`${origin}/z/${login.tokens[0]}`);
+      },
+    },
+  }, {}, { KEY: "pa ss^wörd+=:", login: { tokens: ["nested-token"] } as never });
+  expect(first.endpoints.map(({ name }) => name)).toEqual(["GET /x/{KEY}/y", "GET /z/{login}"]);
+});
+
 it("raises the load evenly", async () => {
   const { first } = await run({ a: { url: origin, rate: 10, rampTo: 90, duration: "2s" } }, { overrides: { duration: "1s" } });
   expect(first).toMatchObject({ load: "10/s to 90/s over 1s", iterations: 50, droppedIterations: 0 });

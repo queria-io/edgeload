@@ -122,6 +122,48 @@ The tags are `test`, `scenario`, `result` and your `--label`s. Datadog does not 
 
 `--md`, `--csv` and `--json` print only the results, so you can [pipe them](/results#other-tools) to your own script.
 
+For the fields, see the [reference](/result-fields).
+
+### Your own format or language
+
+This example writes the report in Japanese. Change the columns and the words as you like.
+
+```js title="report-ja.mjs"
+import { text } from "node:stream/consumers";
+
+const runs = (await text(process.stdin)).trim().split("\n").map((line) => JSON.parse(line));
+const results = { ok: "✅ 合格", failed: "❌ 不合格", aborted: "❌ 中断", stopped: "❌ 停止" };
+const time = (value) => new Date(value).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo", dateStyle: "short", timeStyle: "short" });
+
+const row = (run) => `| ${[
+  time(run.startedAt),
+  run.scenario,
+  run.load,
+  results[run.result],
+  run.latencyMs ? Math.round(run.latencyMs.p95) : "-",
+  `${(run.errorRate * 100).toFixed(2)}%`,
+  run.requests,
+].join(" | ")} |`;
+
+console.log(`# ${runs[0].name} の負荷テスト
+
+| 日時 | シナリオ | 負荷 | 結果 | p95 (ms) | エラー率 | リクエスト数 |
+| --- | --- | --- | --- | --- | --- | --- |
+${runs.map(row).join("\n")}`);
+```
+
+```bash
+npx edgeload report --json | node report-ja.mjs > report-ja.md
+```
+
+To post it on a pull request, use the [GitHub CLI](https://cli.github.com/):
+
+```bash
+gh pr comment --body-file report-ja.md --edit-last --create-if-none
+```
+
+### HTML report
+
 This example makes an HTML table with the newest run first. It shows p95 next to the previous run with the same load, and marks failed runs in red.
 
 ```js title="report.mjs"
@@ -153,5 +195,3 @@ ${runs.map(row).reverse().join("\n")}</table>`);
 ```bash
 npx edgeload report --json | node report.mjs > report.html
 ```
-
-For the other fields, see the [reference](/result-fields).

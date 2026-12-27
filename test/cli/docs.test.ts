@@ -17,3 +17,11 @@ it.each(pages)("runs the HTML example of the docs", (page) => {
   expect(html).toContain('<tr class="failed">');
   expect(html).not.toContain("<b>");
 });
+
+it.each(pages)("runs the Japanese report of the docs", (page) => {
+  const script = example(page, /```js title="report-ja.mjs"\n(.+?)\n```/s);
+  const lines = [run("items", 212.4, { requests: 300 }), run("cart", 0, { requests: 5, result: "failed", errorRate: 1, latencyMs: null })].join("\n");
+  const report = execFileSync(process.execPath, ["--input-type=module", "-e", script], { input: lines, encoding: "utf8" });
+  expect(report).toMatch(/^# api の負荷テスト\n/);
+  expect(report).toContain("| 2026/01/01 9:00 | items | 10/s for 30s | ✅ 合格 | 212 | 0.00% | 300 |\n| 2026/01/01 9:00 | cart | 10/s for 30s | ❌ 不合格 | - | 100.00% | 5 |");
+});

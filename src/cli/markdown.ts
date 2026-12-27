@@ -94,11 +94,12 @@ export function markdown(shown: RunRecord[], runs: RunRecord[]) {
 const shorten = (text: string, limit: number) => text.length <= limit ? text
   : `${text.slice(0, text.lastIndexOf("\n", limit))}\n\nThe rest is left out because the report is too long for a comment.`;
 
-/** The result in a few lines, with everything else folded. `facts` are lines above the table. */
+/** The result of the latest test in a few lines, with everything else folded. `facts` are lines above the table. */
 export function comment(shown: RunRecord[], runs: RunRecord[], facts: string[], limit: number) {
-  const [first] = shown;
+  const latest = lastBatches(shown, 1);
+  const [first] = latest;
   if (!first) return "";
-  const compared = shown.map((run) => ({ run, previous: previousRun(run, runs) }));
+  const compared = latest.map((run) => ({ run, previous: previousRun(run, runs) }));
   const before = compared.some(({ previous }) => previous);
   const summary = [
     title(first).replace("#", "###"),
@@ -115,5 +116,5 @@ export function comment(shown: RunRecord[], runs: RunRecord[], facts: string[], 
   const top = shorten(summary, limit);
   // A little less than the limit, for the sentence about what is left out.
   const rest = limit - top.length - start.length - end.length - 200;
-  return rest > 1_000 ? `${top}${start}${shorten(tables(shown, shown).join("\n\n"), rest)}${end}` : top;
+  return rest > 1_000 ? `${top}${start}${shorten(tables(shown, latest).join("\n\n"), rest)}${end}` : top;
 }

@@ -122,6 +122,48 @@ jobs:
 
 `--md`、`--csv`、`--json` を指定すると、結果だけが標準出力に出力されます。[パイプ](/ja/results#他のツールとの連携)で自作のスクリプトに渡せます。
 
+使用できる項目は[リファレンス](/ja/result-fields)を参照してください。
+
+### 日本語のレポート
+
+edgeload のレポートは英語です。次のスクリプトは、日本語の Markdown を作成します。列や文言は自由に変更できます。
+
+```js title="report-ja.mjs"
+import { text } from "node:stream/consumers";
+
+const runs = (await text(process.stdin)).trim().split("\n").map((line) => JSON.parse(line));
+const results = { ok: "✅ 合格", failed: "❌ 不合格", aborted: "❌ 中断", stopped: "❌ 停止" };
+const time = (value) => new Date(value).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo", dateStyle: "short", timeStyle: "short" });
+
+const row = (run) => `| ${[
+  time(run.startedAt),
+  run.scenario,
+  run.load,
+  results[run.result],
+  run.latencyMs ? Math.round(run.latencyMs.p95) : "-",
+  `${(run.errorRate * 100).toFixed(2)}%`,
+  run.requests,
+].join(" | ")} |`;
+
+console.log(`# ${runs[0].name} の負荷テスト
+
+| 日時 | シナリオ | 負荷 | 結果 | p95 (ms) | エラー率 | リクエスト数 |
+| --- | --- | --- | --- | --- | --- | --- |
+${runs.map(row).join("\n")}`);
+```
+
+```bash
+npx edgeload report --json | node report-ja.mjs > report-ja.md
+```
+
+プルリクエストにコメントする場合は、[GitHub CLI](https://cli.github.com/) を使用します。
+
+```bash
+gh pr comment --body-file report-ja.md --edit-last --create-if-none
+```
+
+### HTML レポート
+
 次の例は、新しい順に結果を並べた HTML の表を作成します。同じ負荷の前回の p95 を並べて表示し、不合格の行に色を付けます。
 
 ```js title="report.mjs"
@@ -153,5 +195,3 @@ ${runs.map(row).reverse().join("\n")}</table>`);
 ```bash
 npx edgeload report --json | node report.mjs > report.html
 ```
-
-使用できる項目は[リファレンス](/ja/result-fields)を参照してください。
