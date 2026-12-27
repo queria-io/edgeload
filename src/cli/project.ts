@@ -1,17 +1,14 @@
 import { appendFile, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
-import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { build, type BuildOptions } from "esbuild";
 import type { Config } from "../config";
 import { BINDINGS } from "../protocol";
 import { validate } from "../worker/options";
+import { importModule, ROOT } from "./root";
 import { checkSend } from "./send";
 
 const CONFIGS = ["edgeload.config.ts", "edgeload.config.js", "edgeload.config.mts", "edgeload.config.mjs"];
-
-/** Where this package is installed. */
-export const ROOT = dirname(createRequire(import.meta.url).resolve("edgeload/package.json"));
 
 /** How a config is bundled, so that it runs in the Worker and here. */
 export const BUNDLE = {
@@ -79,7 +76,7 @@ export async function openProject(path?: string): Promise<Project> {
     minify: true, legalComments: "none",
   });
   const code = outputFiles.map(({ text }) => text).join("");
-  const { default: config } = await import(`data:text/javascript;base64,${Buffer.from(code).toString("base64")}`);
+  const { default: config } = await importModule(`data:text/javascript;base64,${Buffer.from(code).toString("base64")}`);
   return { dir: dirname(file), file, code, config, ...readConfig(config) };
 }
 

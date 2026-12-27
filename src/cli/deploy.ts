@@ -8,7 +8,8 @@ import { version } from "../../package.json";
 import { BINDINGS, CONFIG_MODULE } from "../protocol";
 import { accountName, apiToken, cloudflare, findAccount, remove, upload } from "./cloudflare";
 import { publicHosts } from "./guard";
-import { BUNDLE, ROOT, ensureStateDir, readCredentials, readSecrets, type Credentials, type Project } from "./project";
+import { BUNDLE, ensureStateDir, readCredentials, readSecrets, type Credentials, type Project } from "./project";
+import { ROOT } from "./root";
 
 /** Fixed, so that a release behaves the same whenever it is deployed. */
 const COMPATIBILITY_DATE = "2026-12-01";
@@ -61,7 +62,7 @@ async function save(dir: string, credentials: Credentials) {
   }
 }
 
-const LOGIN = "Set CLOUDFLARE_API_TOKEN, or log in with: npx wrangler login";
+const LOGIN = "Set CLOUDFLARE_API_TOKEN, or log in with: npx wrangler login (needs Node.js)";
 
 /** Nothing is created in the account before the user has seen what and where. */
 export async function confirm(lines: string[], yes: boolean) {

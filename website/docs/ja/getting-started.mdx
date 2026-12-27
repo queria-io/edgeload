@@ -3,9 +3,26 @@ title: はじめに
 description: 最初の負荷試験から設定ファイルの作成まで
 ---
 
-## 前提条件
+## インストール
 
-Node.js 22.19 以降
+Node.js 22.19 以降がある環境では、インストールせずに `npx edgeload` で実行できます。このドキュメントのコマンドは `npx edgeload` で記載しています。
+
+Node.js を使わない場合は、次のどちらかの方法で実行ファイルをインストールし、`npx edgeload` を `edgeload` に読み替えてください。
+
+### Homebrew
+
+```bash
+brew install udus122/tap/edgeload
+```
+
+### 実行ファイルのダウンロード
+
+```bash
+curl -L https://github.com/udus122/edgeload/releases/latest/download/edgeload-linux-x64.tar.gz | tar xz edgeload
+./edgeload https://edgeload.udus.dev/
+```
+
+ファイル名の `linux-x64` は、環境に合わせて `linux-arm64`、`darwin-arm64`（Apple シリコンの Mac）、`darwin-x64`（Intel の Mac）に変更してください。Linux では glibc 2.28 以降が必要です。Windows では `npx edgeload` を使用してください。
 
 ## テストの実行
 

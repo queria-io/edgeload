@@ -12,6 +12,13 @@ With Node.js 22.19+:
 npx edgeload https://edgeload.udus.dev/
 ```
 
+Without Node.js, on macOS or Linux:
+
+```sh
+brew install udus122/tap/edgeload
+edgeload https://edgeload.udus.dev/
+```
+
 This sends 10 requests per second for 10 seconds from your computer to a site that anyone may use to try edgeload. To test your own, replace the URL; `http://localhost:3000/` works too. While it runs, the terminal shows the progress and the response times. At the end, it prints a summary such as this one:
 
 ```
