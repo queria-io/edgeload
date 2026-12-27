@@ -10,6 +10,7 @@ on:
         type: string
         required: true
 
+# The bottle is tested as well: installing the plain archive needs developer tools.
 permissions:
   contents: read
 
@@ -46,3 +47,26 @@ jobs:
         with:
           name: edgeload-${{ matrix.target }}
           path: edgeload-${{ matrix.target }}.tar.gz
+
+  homebrew:
+    needs: build
+    runs-on: macos-latest
+    timeout-minutes: 15
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: 1
+      VERSION: ${{ inputs.version || '0.0.0' }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          path: archives
+          merge-multiple: true
+      - name: Install from a bottle
+        run: |
+          brew tap-new --no-git edgeload/test
+          node scripts/homebrew.mjs "$VERSION" archives "file://$PWD/archives" > "$(brew --repository edgeload/test)/Formula/edgeload.rb"
+          brew install edgeload/test/edgeload
+          brew info --json=v2 edgeload/test/edgeload | jq -e '.formulae[0].installed[0].poured_from_bottle'
+          eload https://edgeload-target.udus.workers.dev/ -q 2 -z 5s

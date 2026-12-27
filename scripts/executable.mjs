@@ -1,7 +1,7 @@
 // Builds build/edgeload, which runs without Node.js, for the computer that runs this. Needs Node.js 26.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFileSync, globSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, globSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { build } from "esbuild";
@@ -35,6 +35,7 @@ writeFileSync(`${out}/sea.json`, JSON.stringify({
   assets: { ...assets, id: `${out}/id` },
 }));
 run(process.execPath, "--build-sea", `${out}/sea.json`);
+chmodSync("build/edgeload", 0o755);
 // The executable contains Node.js and esbuild, whose licenses go with it.
 const licenses = ["LICENSE", join(dirname(process.execPath), "../LICENSE"), join(dirname(require.resolve("esbuild/package.json")), "LICENSE.md")];
 writeFileSync("build/LICENSE", licenses.map((path) => readFileSync(path, "utf8")).join(`\n${"=".repeat(80)}\n\n`));
