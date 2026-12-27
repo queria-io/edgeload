@@ -8,4 +8,4 @@ npm run dev
 npm run check   # build, and check the links
 ```
 
-`npx wrangler deploy` publishes `dist/`.
+A change to `website/` on `main` is published to https://edgeload.udus.dev by Cloudflare Workers Builds. It is not published when the check fails.
