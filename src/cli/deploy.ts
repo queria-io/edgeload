@@ -3,14 +3,14 @@ import { createHash, randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { build, type BuildOptions } from "esbuild";
+import { build, type BuildOptions, type Plugin } from "esbuild";
 import { version } from "../../package.json";
-import { BINDINGS, SCENARIO_MODULE } from "../protocol";
+import { BINDINGS, SCENARIOS_MODULE } from "../protocol";
 import { validateHost, verifyTargets } from "./guard";
-import { ensureVerificationToken, parseConfig, readCredentials, readOptional, readSecrets, type Config, type Credentials } from "./project";
+import { ensureVerificationToken, parseConfig, readCredentials, readOptional, readSecrets, type Config, type Credentials, type Scenarios } from "./project";
 
 /** Fixed, so that a release behaves the same whenever it is deployed. */
 const COMPATIBILITY_DATE = "2026-12-01";
@@ -28,10 +28,24 @@ export function wranglerConfig({ name, accountId, secrets }: Config, allowed: st
   };
 }
 
-export function bundleOptions(entry: string, scenario: string, outfile: string): BuildOptions {
+/** The module that gives the Worker its scenarios by name. */
+export const scenariosModule = (scenarios: Scenarios) => [
+  ...Object.values(scenarios).map((path, i) => `import * as s${i} from ${JSON.stringify(resolve(path))};`),
+  `export const scenarios = {${Object.keys(scenarios).map((name, i) => `${JSON.stringify(name)}: s${i}`).join(", ")}};`,
+].join("\n");
+
+const scenariosPlugin = (scenarios: Scenarios): Plugin => ({
+  name: SCENARIOS_MODULE,
+  setup({ onResolve, onLoad }) {
+    onResolve({ filter: new RegExp(`^${SCENARIOS_MODULE}$`) }, ({ path }) => ({ path, namespace: SCENARIOS_MODULE }));
+    onLoad({ filter: /.*/, namespace: SCENARIOS_MODULE }, () => ({ contents: scenariosModule(scenarios), resolveDir: process.cwd() }));
+  },
+});
+
+export function bundleOptions(entry: string, scenarios: Scenarios, outfile: string): BuildOptions {
   return {
     entryPoints: [entry], outfile, bundle: true, format: "esm", target: "es2022",
-    conditions: ["workerd", "worker", "browser"], alias: { [SCENARIO_MODULE]: scenario },
+    conditions: ["workerd", "worker", "browser"], plugins: [scenariosPlugin(scenarios)],
     external: ["cloudflare:workers"],
   };
 }
@@ -78,8 +92,13 @@ export function parseAuthToken(output: string): string | undefined {
   } catch { return; }
 }
 
-/** Changes when the scenario, the project config, a secret or the edgeload version does. */
-export async function fingerprint(config: string, scenario: string) {
+/** Changes when a scenario, the project config, a secret or the edgeload version does. */
+export async function fingerprints(config: string, scenarios: Scenarios) {
+  const entries = Object.entries(scenarios).map(async ([name, path]) => [name, await fingerprint(config, path)] as const);
+  return Object.fromEntries(await Promise.all(entries));
+}
+
+async function fingerprint(config: string, scenario: string) {
   const project = parseConfig(config);
   const { outputFiles } = await build({
     entryPoints: [scenario], write: false, bundle: true, format: "esm", target: "es2022",
@@ -92,8 +111,10 @@ export async function fingerprint(config: string, scenario: string) {
   return hash.digest("hex");
 }
 
-export async function isDeployed(dir: string, config: string, scenario: string) {
-  return (await readCredentials(dir)).deployed === await fingerprint(config, scenario);
+/** Whether the last deploy has all these scenarios as they are now. It may have others too. */
+export async function isDeployed(dir: string, config: string, scenarios: Scenarios) {
+  const { deployed } = await readCredentials(dir);
+  return Object.entries(await fingerprints(config, scenarios)).every(([name, hash]) => deployed?.[name] === hash);
 }
 
 /** A new workers.dev address or version takes a few seconds to arrive. Until then, the previous deploy may answer. */
@@ -110,7 +131,7 @@ export async function waitUntilReady(url: string, token: string, deployed: strin
   throw new Error(`${url} did not become ready. Run edgeload deploy again`);
 }
 
-export async function deploy(dir: string, input: string, scenario: string, { quiet = false } = {}) {
+export async function deploy(dir: string, input: string, scenarios: Scenarios, { quiet = false } = {}) {
   const config = parseConfig(input);
   const { name, hosts } = config;
   const scenarioSecrets = readSecrets(config);
@@ -127,9 +148,10 @@ export async function deploy(dir: string, input: string, scenario: string, { qui
   const cfg = ".edgeload/wrangler.jsonc";
   const entry = fileURLToPath(new URL("../src/worker/index.ts", import.meta.url));
   const token = (await readCredentials(dir)).token ?? randomBytes(32).toString("hex");
-  const deployed = await fingerprint(input, scenario);
-  await build(bundleOptions(entry, scenario, join(out, "worker.js")));
-  await writeFile(join(dir, cfg), JSON.stringify(wranglerConfig(config, allowed, deployed), null, 2) + "\n");
+  const deployed = await fingerprints(input, scenarios);
+  const id = createHash("sha256").update(JSON.stringify(deployed)).digest("hex");
+  await build(bundleOptions(entry, scenarios, join(out, "worker.js")));
+  await writeFile(join(dir, cfg), JSON.stringify(wranglerConfig(config, allowed, id), null, 2) + "\n");
 
   const scratch = await mkdtemp(join(out, "deploy-"));
   const output = join(scratch, "output.jsonl");
@@ -153,7 +175,7 @@ export async function deploy(dir: string, input: string, scenario: string, { qui
     };
     await save({ url, token });
     console.error("Waiting for the Worker to become ready");
-    await waitUntilReady(url, token, deployed);
+    await waitUntilReady(url, token, id);
     // Saved last, so that a run after a timeout deploys again instead of reaching the previous version.
     await save({ url, token, deployed });
   } finally {

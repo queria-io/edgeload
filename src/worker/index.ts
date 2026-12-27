@@ -1,8 +1,8 @@
-import * as scenario from "edgeload-scenario";
+import { scenarios } from "edgeload-scenarios";
 import type { StartRunRequest } from "../protocol";
 import { type Env } from "./coordinator";
 import { validate } from "./options";
-import { html } from "./page";
+import { html, sequenceHtml } from "./page";
 
 export { History } from "./history";
 export { Coordinator } from "./coordinator";
@@ -16,13 +16,16 @@ async function authorized(header: string | null, token: string | undefined) {
   return crypto.subtle.timingSafeEqual(expected, supplied);
 }
 
+const ID = /^[0-9a-f-]{36}$/;
 const label = (value: unknown) => typeof value === "string" ? value.slice(0, 500) : "";
 
 /** For anyone who has the link: the id is random and cannot be guessed. */
 async function resultPage(id: string, env: Env) {
-  const page = await env.HISTORY.getByName("history").page(id);
-  if (!page) return new Response("Not found", { status: 404 });
-  return new Response(html(page), {
+  const history = env.HISTORY.getByName("history");
+  const page = await history.page(id);
+  const sequence = page ? [] : await history.sequence(id);
+  if (!page && !sequence.length) return new Response("Not found", { status: 404 });
+  return new Response(page ? html(page) : sequenceHtml(sequence), {
     headers: {
       "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store",
       "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'",
@@ -44,21 +47,26 @@ export default {
     if (path === "/runs" && request.method === "POST") {
       let options;
       let labels;
+      let name;
       try {
         const body = await request.json<StartRunRequest>();
         if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error("Invalid start request");
-        const { overrides } = body;
+        const { overrides, sequence } = body;
+        name = body.scenario;
+        const scenario = Object.hasOwn(scenarios, name) ? scenarios[name] : undefined;
+        if (!scenario) throw new Error("Unknown scenario");
+        if (sequence !== undefined && !(typeof sequence === "string" && ID.test(sequence))) throw new Error("Invalid sequence");
         if (overrides !== undefined && (!overrides || typeof overrides !== "object" || Array.isArray(overrides))) {
           throw new Error("Invalid run overrides");
         }
         options = { ...scenario.options, ...overrides };
         validate(options);
-        labels = { title: label(body.title) || "edgeload", note: label(body.note) };
+        labels = { title: label(body.title) || "edgeload", note: label(body.note), sequence: sequence ?? null };
       } catch (err) {
         return Response.json({ error: err instanceof Error ? err.message : "Invalid run options" }, { status: 400 });
       }
       const id = crypto.randomUUID();
-      return Response.json(await env.COORDINATOR.getByName(id).start(id, options, labels), { status: 201 });
+      return Response.json(await env.COORDINATOR.getByName(id).start(id, name, options, labels), { status: 201 });
     }
     const id = /^\/runs\/([0-9a-f-]{36})$/.exec(path)?.[1];
     if (id && (request.method === "GET" || request.method === "DELETE")) {

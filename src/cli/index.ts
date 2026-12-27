@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-import { basename, join, resolve } from "node:path";
+import { resolve } from "node:path";
 import { version } from "../../package.json";
 import { afterInit, help, parseCommand, runCommand, type RunFlags } from "./args";
 import { deploy, isDeployed } from "./deploy";
-import { findProject, init, urlProject } from "./project";
-import { run } from "./run";
+import { init, openProject, urlProject, type Scenarios } from "./project";
+import { runAll } from "./run";
 
 async function main(args: string[]) {
   const options = parseCommand(args);
@@ -16,25 +16,24 @@ async function main(args: string[]) {
     return console.log(`Created edgeload.json and scenario.js in ${resolve(dir)}\nNext:\n${afterInit(options.path, options.url)}`);
   }
   if (options.command === "url") {
-    return deployAndRun(await urlProject(options.url), options, options.url);
+    return deployAndRun(await urlProject(options.url), options, [{ scenario: "scenario.js", title: options.url }]);
   }
-  const { dir, config } = await findProject(options.path);
-  const scenario = options.path ? resolve(options.path) : join(dir, "scenario.js");
+  const { names, ...project } = await openProject(options.paths);
   if (options.command === "deploy") {
-    await deploy(dir, config, scenario);
-    return console.log(`Ready. Start the test with: ${runCommand(options.path)}`);
+    await deploy(project.dir, project.config, project.scenarios);
+    return console.log(`Ready. Start the test with: ${runCommand(options.paths)}`);
   }
-  return deployAndRun({ dir, config, scenario }, options, basename(scenario));
+  return deployAndRun(project, options, names.map((name) => ({ scenario: name, title: name })));
 }
 
-interface Project { dir: string; config: string; scenario: string }
+interface Project { dir: string; config: string; scenarios: Scenarios }
 
-async function deployAndRun({ dir, config, scenario }: Project, { overrides, note, json }: RunFlags, title: string) {
-  if (!await isDeployed(dir, config, scenario)) {
+async function deployAndRun({ dir, config, scenarios }: Project, { overrides, note, json }: RunFlags, runs: { scenario: string; title: string }[]) {
+  if (!await isDeployed(dir, config, scenarios)) {
     console.error("Deploying to your Cloudflare account");
-    await deploy(dir, config, scenario, { quiet: true });
+    await deploy(dir, config, scenarios, { quiet: true });
   }
-  return run(dir, { overrides, title, note }, json);
+  return runAll(dir, runs.map((run) => ({ ...run, overrides, note })), json);
 }
 
 main(process.argv.slice(2)).then((code) => {

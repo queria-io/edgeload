@@ -3,11 +3,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { describe, expect, it, vi } from "vitest";
-import { SCENARIO_MODULE, type RunStatus } from "../../src/protocol";
+import type { RunStatus } from "../../src/protocol";
+import { failure } from "../../src/outcome";
 import { afterInit, parseCommand, runCommand } from "../../src/cli/args";
-import { bundleOptions, captureDeployUrl, deploy, fingerprint, isDeployed, parseAuthToken, waitUntilReady, wranglerConfig } from "../../src/cli/deploy";
+import { captureDeployUrl, deploy, fingerprints, isDeployed, parseAuthToken, waitUntilReady, scenariosModule, wranglerConfig } from "../../src/cli/deploy";
 import * as project from "../../src/cli/project";
-import { droppedAdvice, failure, formatSummary, run } from "../../src/cli/run";
+import { droppedAdvice, formatSummary, runAll } from "../../src/cli/run";
 import { painter, screen } from "../../src/cli/screen";
 
 const totals = {
@@ -35,9 +36,9 @@ describe("edgeload <url>", () => {
     const dir = await mkdtemp(join(tmpdir(), "edgeload-cli-"));
     try {
       await project.urlProject("https://a.example.com/", dir);
-      const { config, scenario } = await project.urlProject("https://b.example.com/x", dir);
+      const { config, scenarios } = await project.urlProject("https://b.example.com/x", dir);
       expect(JSON.parse(config)).toEqual({ name: "edgeload-url", hosts: ["b.example.com"] });
-      expect(await readFile(scenario, "utf8")).toContain('http.get("https://b.example.com/x")');
+      expect(await readFile(scenarios["scenario.js"] ?? "", "utf8")).toContain('http.get("https://b.example.com/x")');
       await expect(project.urlProject("http://localhost:3000/", dir)).rejects.toThrow("localhost is not allowed");
     } finally {
       await rm(dir, { recursive: true, force: true });
@@ -48,7 +49,7 @@ describe("edgeload <url>", () => {
 describe("run flags", () => {
   it("parses duration, rate, repeated regions, and JSON alongside a scenario path", () => {
     expect(parseCommand(["run", "cases/http.js", "--duration", "2m", "--rate", "10", "--rate-per-runner", "2.5", "--region", "weur", "--region", "apac", "--note", "after the fix", "--json"]))
-      .toEqual({ command: "run", path: "cases/http.js", overrides: { duration: "2m", rate: 10, ratePerRunner: 2.5, regions: ["weur", "apac"] }, note: "after the fix", json: true });
+      .toEqual({ command: "run", paths: ["cases/http.js"], overrides: { duration: "2m", rate: 10, ratePerRunner: 2.5, regions: ["weur", "apac"] }, note: "after the fix", json: true });
   });
 
   it.each([["--duration", "0s"], ["--duration", "100"], ["--rate=Infinity"], ["--region", "unknown"], ["--rate=0"], ["--rate-per-runner=0"]])(
@@ -61,8 +62,8 @@ describe("next commands", () => {
   it("repeats the path given to init and deploy", () => {
     expect(afterInit("demo")).toMatch(/^  1\. cd demo\n/);
     expect(afterInit()).toMatch(/^  1\. Set your hostnames/);
-    expect(runCommand("cases/http.js")).toBe("npx edgeload run cases/http.js");
-    expect(runCommand()).toBe("npx edgeload run");
+    expect(runCommand(["cases/http.js"])).toBe("npx edgeload run cases/http.js");
+    expect(runCommand([])).toBe("npx edgeload run");
   });
 });
 
@@ -91,12 +92,25 @@ describe("deployment", () => {
     expect(() => project.readSecrets(parse({ secrets: ["API_KEY"] }), {})).toThrow("Set API_KEY in your environment");
   });
 
-  it("bundles the package Worker entry with a scenario alias", () => {
-    expect(bundleOptions("/pkg/src/worker/index.ts", "/project/scenario.js", "/project/.edgeload/worker.js")).toEqual({
-      entryPoints: ["/pkg/src/worker/index.ts"], outfile: "/project/.edgeload/worker.js",
-      bundle: true, format: "esm", target: "es2022", conditions: ["workerd", "worker", "browser"],
-      alias: { [SCENARIO_MODULE]: "/project/scenario.js" }, external: ["cloudflare:workers"],
-    });
+  it("gives the Worker the scenarios by name", () => {
+    expect(scenariosModule({ "a.js": "/project/a.js", "cases/b.js": "/project/cases/b.js" })).toBe(`import * as s0 from "/project/a.js";
+import * as s1 from "/project/cases/b.js";
+export const scenarios = {"a.js": s0, "cases/b.js": s1};`);
+  });
+
+  it("names the scenarios by their path in the project", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "edgeload-cli-"));
+    try {
+      await writeFile(join(dir, "edgeload.json"), "{}");
+      await mkdir(join(dir, "cases"));
+      const { names, scenarios } = await project.openProject([join(dir, "cases/b.js"), join(dir, "a.js")]);
+      expect(names).toEqual(["cases/b.js", "a.js"]);
+      expect(scenarios).toEqual({ "a.js": join(dir, "a.js"), "cases/b.js": join(dir, "cases/b.js") });
+      await writeFile(join(dir, "cases/edgeload.json"), "{}");
+      await expect(project.openProject([join(dir, "cases/b.js"), join(dir, "a.js")])).rejects.toThrow("share one edgeload.json");
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 
   it("extracts the main worker URL from human and structured Wrangler output", () => {
@@ -110,7 +124,7 @@ describe("deployment", () => {
     const dir = await mkdtemp(join(tmpdir(), "edgeload-cli-"));
     const config = JSON.stringify({ name: "load-test", hosts: ["localhost", "127.0.0.1"] });
     try {
-      await expect(deploy(dir, config, "/missing/scenario.js"))
+      await expect(deploy(dir, config, { "scenario.js": "/missing/scenario.js" }))
         .rejects.toThrow("localhost: localhost is not allowed; specify a domain name you own\n127.0.0.1: IP literals are not allowed; specify a domain name you own");
       expect(await readFile(join(dir, ".gitignore"), "utf8")).toBe(".edgeload/\n");
     } finally {
@@ -126,12 +140,12 @@ describe("deployment", () => {
     vi.stubGlobal("fetch", fetch);
     try {
       await writeFile(join(dir, ".gitignore"), "dist/");
-      await expect(deploy(dir, config, "/missing/scenario.js")).rejects.toThrow("ownership not verified");
+      await expect(deploy(dir, config, { "scenario.js": "/missing/scenario.js" })).rejects.toThrow("ownership not verified");
       const token = (await readFile(join(dir, ".edgeload", "verify-token"), "utf8")).trim();
       expect(token).toMatch(/^[0-9a-f]{32}$/);
       const url = `https://${host}/.well-known/edgeload-${token}.txt`;
       expect(fetch).toHaveBeenCalledWith(url, expect.any(Object));
-      await expect(deploy(dir, config, "/missing/scenario.js"))
+      await expect(deploy(dir, config, { "scenario.js": "/missing/scenario.js" }))
         .rejects.toThrow(`serve "${token}" at ${url}, or add TXT record _edgeload.${host} = "edgeload-verify=${token}"`);
       expect(await readFile(join(dir, ".gitignore"), "utf8")).toBe("dist/\n.edgeload/\n");
     } finally {
@@ -185,20 +199,24 @@ describe("deployed scenario", () => {
   it("needs a deploy until the current scenario, config and secrets are deployed", async () => {
     const dir = await mkdtemp(join(tmpdir(), "edgeload-cli-"));
     const scenario = join(dir, "scenario.js");
+    const other = join(dir, "other.js");
+    const scenarios = { "scenario.js": scenario };
     const withSecret = JSON.stringify({ ...JSON.parse(config), secrets: ["EDGELOAD_TEST_KEY"] });
     vi.stubEnv("EDGELOAD_TEST_KEY", "first");
     try {
       await writeFile(scenario, source);
-      expect(await isDeployed(dir, withSecret, scenario)).toBe(false);
+      await writeFile(other, source);
+      expect(await isDeployed(dir, withSecret, scenarios)).toBe(false);
       await mkdir(join(dir, ".edgeload"));
-      await writeFile(join(dir, ".edgeload", "credentials.json"), JSON.stringify({ deployed: await fingerprint(withSecret, scenario) }));
-      expect(await isDeployed(dir, withSecret, scenario)).toBe(true);
-      expect(await isDeployed(dir, withSecret.replace("api.", "www."), scenario)).toBe(false);
+      await writeFile(join(dir, ".edgeload", "credentials.json"), JSON.stringify({ deployed: await fingerprints(withSecret, { ...scenarios, "other.js": other }) }));
+      expect(await isDeployed(dir, withSecret, scenarios)).toBe(true);
+      expect(await isDeployed(dir, withSecret, { ...scenarios, "third.js": other })).toBe(false);
+      expect(await isDeployed(dir, withSecret.replace("api.", "www."), scenarios)).toBe(false);
       vi.stubEnv("EDGELOAD_TEST_KEY", "second");
-      expect(await isDeployed(dir, withSecret, scenario)).toBe(false);
+      expect(await isDeployed(dir, withSecret, scenarios)).toBe(false);
       vi.stubEnv("EDGELOAD_TEST_KEY", "first");
       await writeFile(scenario, source.replace("rate: 1", "rate: 2"));
-      expect(await isDeployed(dir, withSecret, scenario)).toBe(false);
+      expect(await isDeployed(dir, withSecret, scenarios)).toBe(false);
     } finally {
       vi.unstubAllEnvs();
       await rm(dir, { recursive: true, force: true });
@@ -300,7 +318,7 @@ Run aborted: error rate threshold exceeded after 2.0s`);
       .mockResolvedValueOnce(Response.json(stopped));
     vi.stubGlobal("fetch", fetch);
     try {
-      await expect(run(".", { overrides: { rate: 24 } }, true)).resolves.toBe(1);
+      await expect(runAll(".", [{ scenario: "scenario.js", overrides: { rate: 24 } }], true)).resolves.toBe(1);
       expect(fetch.mock.calls.map(([url, init]) => [String(url), init?.method])).toEqual([
         ["http://localhost/runs", "POST"], ["http://localhost/runs/sample", "DELETE"],
       ]);
@@ -322,12 +340,66 @@ Run aborted: error rate threshold exceeded after 2.0s`);
       .mockResolvedValueOnce(Response.json({ error: "Invalid regions" }, { status: 400 }));
     vi.stubGlobal("fetch", fetch);
     try {
-      await expect(run(".", {}, true)).resolves.toBe(0);
-      await expect(run(".", {}, true)).rejects.toThrow("POST /runs returned HTTP 400: Invalid regions");
+      await expect(runAll(".", [{ scenario: "scenario.js" }], true)).resolves.toBe(0);
+      await expect(runAll(".", [{ scenario: "scenario.js" }], true)).rejects.toThrow("POST /runs returned HTTP 400: Invalid regions");
     } finally {
       vi.unstubAllGlobals();
       credentials.mockRestore();
       log.mockRestore();
     }
   }, 10_000);
+
+  describe("of several scenarios", () => {
+    const requests = ["a.js", "b.js", "c.js"].map((scenario) => ({ scenario }));
+    const ok = { ...sample, state: "done", reason: undefined };
+
+    async function runWith(...responses: (() => Promise<Response>)[]) {
+      const credentials = vi.spyOn(project, "readCredentials").mockResolvedValue({ url: "http://localhost", token: "fixture" });
+      const log = vi.spyOn(console, "log").mockImplementation(() => {});
+      const error = vi.spyOn(console, "error").mockImplementation(() => {});
+      const fetch = vi.fn<typeof globalThis.fetch>();
+      for (const response of responses) fetch.mockImplementationOnce(response);
+      vi.stubGlobal("fetch", fetch);
+      try {
+        const code = await runAll(".", requests, false);
+        const bodies = fetch.mock.calls.map(([, init]) => JSON.parse(String(init?.body ?? "{}")));
+        return { code, bodies, output: log.mock.calls.flat().join("\n") };
+      } finally {
+        vi.unstubAllGlobals();
+        for (const spy of [credentials, log, error]) spy.mockRestore();
+      }
+    }
+
+    it("goes on after a failure and ends with one table and one link", async () => {
+      const { code, bodies, output } = await runWith(
+        async () => Response.json(sample),
+        async () => Response.json({ error: "Invalid regions" }, { status: 400 }),
+        async () => Response.json(ok),
+      );
+      expect(code).toBe(2);
+      expect(bodies.map(({ scenario }) => scenario)).toEqual(["a.js", "b.js", "c.js"]);
+      expect(new Set(bodies.map(({ sequence }) => sequence)).size).toBe(1);
+      expect(output).toContain(`
+scenario  result   requests  req/s  p50  p95  errors
+a.js      aborted        40   20.0  2.0  5.0   7.50%
+b.js      error           -      -    -    -       -
+c.js      ok             40   20.0  2.0  5.0   7.50%
+(response times in ms)
+
+Results: http://localhost/r/${bodies[0].sequence}`);
+    });
+
+    it("does not start the others after Ctrl+C or a lost connection", async () => {
+      const interrupted = await runWith(async () => {
+        process.emit("SIGINT", "SIGINT");
+        return Response.json(ok);
+      });
+      expect(interrupted.code).toBe(1);
+      expect(interrupted.bodies).toHaveLength(1);
+      expect(interrupted.output).toMatch(/b\.js +not run/);
+      const lost = await runWith(async () => { throw new TypeError("fetch failed"); });
+      expect(lost.code).toBe(2);
+      expect(lost.bodies).toHaveLength(1);
+    });
+  });
 });

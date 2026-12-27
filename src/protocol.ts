@@ -47,11 +47,10 @@ export interface Scenario {
 }
 
 /**
- * Module specifier the Worker uses to import the user's scenario.
- * The CLI maps it to the scenario file with esbuild's `alias`;
- * tests map it to a fixture.
+ * Module specifier the Worker uses to import the user's scenarios, by name.
+ * The CLI generates the module; tests map it to a fixture.
  */
-export const SCENARIO_MODULE = "edgeload-scenario";
+export const SCENARIOS_MODULE = "edgeload-scenarios";
 
 /** Iterations a runner has in flight at most: Cloudflare allows 6 simultaneous outbound connections. */
 export const MAX_IN_FLIGHT = 6;
@@ -82,7 +81,7 @@ export interface WorkerVars {
 //   GET    /runs/:id                           -> 200 RunStatus
 //   DELETE /runs/:id                           -> 200 RunStatus (stops all runners)
 //
-// Without the token, for anyone who has the id of a finished run:
+// Without the token, for anyone who has the id of a finished run or of a sequence:
 //
 //   GET    /r/:id                              -> 200 result page
 //
@@ -90,6 +89,10 @@ export interface WorkerVars {
 // ALLOWED_HOSTS fails that request with error kind "host_not_allowed".
 
 export interface StartRunRequest {
+  /** Name of the bundled scenario. */
+  scenario: string;
+  /** Random UUID shared by the runs of one command. Its result page lists them all. */
+  sequence?: string;
   /** Overrides for the bundled options (e.g. from CLI flags). */
   overrides?: Partial<Options>;
   /** What is tested. Runs with the same title are compared on the result page. */

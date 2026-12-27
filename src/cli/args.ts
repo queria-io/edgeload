@@ -6,8 +6,9 @@ export const help = `Usage:
 
 With a scenario file:
   edgeload init [dir] [https://api.example.com/path]
-  edgeload deploy [scenario.js]
-  edgeload run [scenario.js] [options]
+  edgeload deploy [scenario.js ...]
+  edgeload run [scenario.js ...] [options]
+                       Runs several scenarios one after another
 
 Options:
   -q, --rate n         Iterations started per second (default for a URL: 10)
@@ -28,7 +29,7 @@ export const afterInit = (dir?: string, url?: string) => [
   "npx edgeload run",
 ].map((step, i) => `  ${i + 1}. ${step}`).join("\n");
 
-export const runCommand = (scenario?: string) => `npx edgeload run${scenario ? ` ${scenario}` : ""}`;
+export const runCommand = (scenarios: string[]) => ["npx edgeload run", ...scenarios].join(" ");
 
 const regions: readonly Region[] = ["wnam", "enam", "sam", "weur", "eeur", "apac", "oc", "afr", "me"];
 
@@ -37,9 +38,9 @@ export interface RunFlags { overrides: Partial<Options>; note?: string; json: bo
 type Command = { command: "help" } | { command: "version" } | {
   command: "init"; path?: string; url?: string;
 } | {
-  command: "deploy"; path?: string;
+  command: "deploy"; paths: string[];
 } | ({
-  command: "run"; path?: string;
+  command: "run"; paths: string[];
 } & RunFlags) | ({
   command: "url"; url: string;
 } & RunFlags);
@@ -78,11 +79,12 @@ export function parseCommand(args: string[]): Command {
     return { command, path: dir, url };
   }
   const url = command !== undefined && isUrl(command) ? command : undefined;
-  if (extra.length || (url ? path !== undefined : command !== "init" && command !== "deploy" && command !== "run")) throw new Error(help);
+  const paths = [path, ...extra].filter((value) => value !== undefined);
+  if (url ? paths.length : ( command !== "init" && command !== "deploy" && command !== "run") || paths.some(isUrl)) throw new Error(help);
   if (command === "init" || (command === "deploy" && Object.keys(values).length)) {
     throw new Error("Run flags are only available with a URL or edgeload run");
   }
-  if (command === "deploy") return { command, path };
+  if (command === "deploy") return { command, paths };
   const overrides: Partial<Options> = {};
   if (values.rate !== undefined) overrides.rate = positive("--rate", values.rate);
   if (values["rate-per-runner"] !== undefined) {
@@ -100,5 +102,5 @@ export function parseCommand(args: string[]): Command {
     return region;
   });
   const flags = { overrides, json: values.json ?? false, ...(values.note !== undefined && { note: values.note }) };
-  return url ? { command: "url", url: new URL(url).href, ...flags } : { command: "run", path, ...flags };
+  return url ? { command: "url", url: new URL(url).href, ...flags } : { command: "run", paths, ...flags };
 }

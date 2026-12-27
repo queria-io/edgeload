@@ -1,8 +1,10 @@
+import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { MAX_IN_FLIGHT, type RunStatus, type StartRunRequest } from "../protocol";
 import { validate } from "../worker/options";
+import { failure, outcome } from "../outcome";
 import { readCredentials } from "./project";
-import { color, painter, results, screen } from "./screen";
+import { color, comparison, painter, results, screen, type Ended } from "./screen";
 
 export function formatSummary(status: RunStatus, title: string) {
   const advice = droppedAdvice(status);
@@ -33,15 +35,10 @@ export function droppedAdvice({ options, regions, total }: RunStatus) {
     : `${start} Try a lower --rate or more regions.`;
 }
 
-/** Why a run that reached its end still counts as failed. */
-export function failure({ state, total }: RunStatus) {
-  if (state !== "done") return;
-  if (!total.requests) return "No request completed";
-  const errors = Object.values(total.errors).reduce((sum, count) => sum + count, 0);
-  if (errors >= total.requests) return "Every request failed";
-}
-
 const isFinal = ({ state }: RunStatus) => state === "done" || state === "aborted" || state === "stopped";
+
+/** The Worker did not start the run because of its options. */
+const isRejected = (error: unknown) => error instanceof HttpError && error.status === 400;
 
 class HttpError extends Error {
   constructor(message: string, readonly status: number) { super(message); }
@@ -57,7 +54,42 @@ async function errorDetail(response: Response) {
 
 const MAX_POLL_FAILURES = 5;
 
-export async function run(dir: string, request: StartRunRequest, json: boolean) {
+/** Runs the scenarios one after another. A failed one does not keep the others from running; Ctrl+C does. */
+export async function runAll(dir: string, requests: StartRunRequest[], json: boolean) {
+  const sequence = requests.length > 1 ? randomUUID() : undefined;
+  const ended: Ended[] = [];
+  let page: URL | undefined;
+  let code = 0;
+  for (const [i, request] of requests.entries()) {
+    const title = request.title ?? request.scenario;
+    if (sequence) console.error(`${i ? "\n" : ""}Scenario ${i + 1} of ${requests.length}: ${title}`);
+    try {
+      const { status, api, interrupted } = await run(dir, { ...request, sequence }, json);
+      page = new URL(`/r/${sequence ?? status.id}`, api);
+      const result = outcome(status);
+      ended.push({ title, result, status });
+      if (result !== "ok") code = Math.max(code, 1);
+      if (interrupted || status.state === "stopped") break;
+    } catch (error) {
+      if (!sequence) throw error;
+      console.error(error instanceof Error ? error.message : String(error));
+      ended.push({ title, result: "error" });
+      code = 2;
+      // After any other error the run may still be going on, and the next one would add to its load.
+      if (!isRejected(error)) break;
+    }
+  }
+  if (sequence) {
+    const skipped = requests.slice(ended.length).map(({ title, scenario }) => ({ title: title ?? scenario, result: "not run" }));
+    if (skipped.length) code = Math.max(code, 1);
+    // Standard output is left to the JSON.
+    (json ? console.error : console.log)(["", ...comparison([...ended, ...skipped]), "(response times in ms)"].join("\n"));
+  }
+  if (page) (json ? console.error : console.log)(`${sequence ? "\n" : ""}Results: ${page}`);
+  return code;
+}
+
+async function run(dir: string, request: StartRunRequest, json: boolean) {
   const { url, token } = await readCredentials(dir);
   if (!url || !token) throw new Error("Nothing is deployed yet. Run edgeload deploy first");
   const api = new URL(url);
@@ -75,7 +107,7 @@ export async function run(dir: string, request: StartRunRequest, json: boolean) 
   const onInterrupt = () => interrupt.abort();
   process.on("SIGINT", onInterrupt);
   const live = !json && process.stderr.isTTY;
-  const title = request.title ?? "edgeload";
+  const title = request.title ?? request.scenario;
   const { draw, clear } = painter(process.stderr);
   const rates: number[] = [];
   let status: RunStatus;
@@ -109,9 +141,7 @@ export async function run(dir: string, request: StartRunRequest, json: boolean) 
     process.off("SIGINT", onInterrupt);
   }
   console.log(json ? JSON.stringify(status) : formatSummary(status, title).split("\n").map((line) => color(line, process.stdout)).join("\n"));
-  // Standard output is left to the JSON.
-  (json ? console.error : console.log)(`Results: ${new URL(`/r/${status.id}`, api)}`);
   const failed = failure(status);
   if (failed) console.error(failed);
-  return status.state === "done" && !failed ? 0 : 1;
+  return { status, api, interrupted: interrupt.signal.aborted };
 }

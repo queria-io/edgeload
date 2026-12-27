@@ -1,9 +1,13 @@
+import { outcome } from "../outcome";
 import type { Point, Result } from "./history";
 
-export interface Page {
+export interface Compared {
   result: Result;
   /** The latest earlier run with the same settings. */
   previous: Result | null;
+}
+
+export interface Page extends Compared {
   runs: Result[];
 }
 
@@ -33,7 +37,7 @@ h2{font-size:19px;margin:0 0 4px}
 header .title{overflow-wrap:anywhere;color:var(--ink);font-weight:600;font-size:16px}
 .keys{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;background:var(--tint);margin-top:22px;padding:18px 20px;border-radius:10px}
 .keys b{display:block;font-size:clamp(20px,5vw,30px);line-height:1.2}.keys span,.keys small{display:block;font-size:13px;color:var(--sub)}
-.keys .good{color:var(--good)}.keys .bad{color:var(--bad)}
+.good{color:var(--good)!important}.bad{color:var(--bad)!important}
 .legend{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:14px;color:var(--sub);margin:6px 0}
 .legend i{display:inline-block;width:16px;height:3px;vertical-align:middle;margin-right:6px}.legend i.box{height:10px;border-radius:2px}
 .now{background:var(--now)}.hi{background:var(--hi)}.old{background:var(--old)}
@@ -53,6 +57,7 @@ header .title{overflow-wrap:anywhere;color:var(--ink);font-weight:600;font-size:
 th{font-weight:500;color:var(--sub)}th,td{text-align:right;padding:10px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
 th:first-child,td:first-child,.note{text-align:left}td.note{white-space:normal;min-width:110px;overflow-wrap:anywhere}tr.on{background:var(--tint);font-weight:600}
 a{color:var(--now)}
+td small{display:block;font-size:12px;color:var(--sub);font-weight:400}
 footer{padding-bottom:40px;font-size:13px;color:var(--sub)}
 @media(max-width:640px){.two{grid-template-columns:minmax(0,1fr)}.keys{grid-template-columns:repeat(2,minmax(0,1fr))}}
 `;
@@ -68,13 +73,14 @@ function headline({ result, previous }: Page) {
   return change ? `${now}, ${integer(Math.abs(change))} ms ${change < 0 ? "faster" : "slower"} than the previous run` : `${now}, the same as the previous run`;
 }
 
+const change = (now: number, before: number | undefined, format: (value: number) => string) => {
+  if (before === undefined) return "";
+  if (format(now) === format(before)) return "<small>no change</small>";
+  return `<small class="${now < before ? "good" : "bad"}">${now < before ? "▼" : "▲"} from ${format(before)}</small>`;
+};
+
 function keys({ result, previous }: Page) {
   const { total } = result.status;
-  const change = (now: number, before: number | undefined, format: (value: number) => string) => {
-    if (before === undefined) return "";
-    if (format(now) === format(before)) return "<small>no change</small>";
-    return `<small class="${now < before ? "good" : "bad"}">${now < before ? "▼" : "▲"} from ${format(before)}</small>`;
-  };
   const latency = (key: "p95" | "p99") => {
     const value = total.latencyMs?.[key];
     return `<div><span>${key}</span><b>${value === undefined ? "–" : `${ms(value)} ms`}</b>${value === undefined ? "" : change(value, previous?.status.total.latencyMs?.[key], (v) => `${ms(v)} ms`)}</div>`;
@@ -142,19 +148,37 @@ function table({ result, runs }: Page) {
   return `<div class="scroll"><table><thead><tr><th>Date (UTC)</th><th class="note">Note</th><th>p95</th><th>Errors</th><th>p50</th><th>p99</th><th>Rate</th><th>Duration</th></tr></thead><tbody>${runs.map(row).join("")}</tbody></table></div>`;
 }
 
+const document = (title: string, body: string) => `<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="robots" content="noindex"><title>${escape(title)} – edgeload</title><style>${STYLE}</style></head><body>
+${body}
+<footer>Anyone with this link can see these results. It cannot be used to start a run.</footer>
+</body></html>`;
+
+/** The runs of one command, in the order they ran. */
+export function sequenceHtml(runs: Compared[]) {
+  const passed = runs.filter(({ result }) => outcome(result.status) === "ok").length;
+  const [first] = runs;
+  const rows = runs.map(({ result, previous }) => {
+    const { id, total, options } = result.status;
+    const state = outcome(result.status);
+    const p95 = total.latencyMs ? `${ms(total.latencyMs.p95)}${change(total.latencyMs.p95, previous?.status.total.latencyMs?.p95, ms)}` : "–";
+    return `<tr><td class="note"><a href="${id}">${escape(result.title)}</a></td><td class="${state === "ok" ? "good" : "bad"}">${state}</td><td>${p95}</td><td>${percent(errorRate(result))}${change(errorRate(result), previous ? errorRate(previous) : undefined, percent)}</td><td>${integer(total.requests)}</td><td>${total.achievedRps.toFixed(1)}</td><td>${options.rate}</td><td>${options.duration}</td></tr>`;
+  }).join("");
+  return document("Scenarios", `<header><h1>${passed} of ${runs.length} scenarios ended without a failure</h1>
+<p>${first ? time(first.result.status.startedAt) : ""}${first?.result.note ? ` · ${escape(first.result.note)}` : ""}</p></header>
+<section><h2>Scenarios, in the order they ran</h2><p class="sub">Response times are in milliseconds. Changes are from the previous run with the same settings. Select a scenario for its details.</p>
+<div class="scroll"><table><thead><tr><th class="note">Scenario</th><th>Result</th><th>p95</th><th>Errors</th><th>Requests</th><th>Req/s</th><th>Rate</th><th>Duration</th></tr></thead><tbody>${rows}</tbody></table></div></section>`);
+}
+
 /** A page without scripts, so that a saved copy looks the same. */
 export function html(page: Page) {
-  const { title, note, status } = page.result;
+  const { title, note, sequence, status } = page.result;
   const { options, startedAt, total } = status;
   const errors = Object.entries(total.errors).map(([kind, count]) => `${kind} ${integer(count)}`).join(", ");
-  return `<!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="robots" content="noindex"><title>${escape(title)} – edgeload</title><style>${STYLE}</style></head><body>
-<header><p class="title">${escape(title)}</p><h1>${escape(headline(page))}</h1>
+  return document(title, `<header>${sequence ? `<p><a href="${sequence}">All scenarios</a></p>` : ""}<p class="title">${escape(title)}</p><h1>${escape(headline(page))}</h1>
 <p>${time(startedAt)} · ${options.rate}/s for ${options.duration} · from ${status.regions.map(({ region }) => region).join(", ")}${note ? ` · ${escape(note)}` : ""}</p>${keys(page)}
 ${errors ? `<p style="margin-top:12px">Errors: ${escape(errors)}</p>` : ""}</header>
 ${timeline(page)}
 <section class="two">${regions(page)}${status.distribution.length ? distribution(page) : ""}</section>
-<section><h2>Runs of this test</h2><p class="sub">Response times are in milliseconds.</p>${table(page)}</section>
-<footer>Anyone with this link can see these results. It cannot be used to start a run.</footer>
-</body></html>`;
+<section><h2>Runs of this test</h2><p class="sub">Response times are in milliseconds.</p>${table(page)}</section>`);
 }

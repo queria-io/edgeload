@@ -50,8 +50,9 @@ When a run ends, the CLI prints a link to its result page. The page is served by
 npx edgeload https://api.example.com/v1/x --note "added an index"
 ```
 
-The page shows the response times during the test, by region and as a chart. It compares them with the previous run that had the same rate, duration and regions, and lists the latest 100 runs of the same test with their `--note`. Runs belong to the same test when they have the same URL or scenario file name.
+The page shows the response times during the test, by region and as a chart. It compares them with the previous run that had the same rate, duration and regions, and lists the latest 100 runs of the same test with their `--note`. Runs belong to the same test when they have the same URL or scenario file.
 
+- When you [run several scenarios](#run-several-scenarios), you get one link that lists all of them.
 - Anyone with the link can see the page and the other runs of the same test. The link cannot be guessed, and it cannot be used to start a run. To require a login, put [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/) in front of `/r/*`.
 - To keep a copy, save the page in your browser. It has no scripts or external files.
 - The Worker keeps the latest 1,000 results. Deleting the Worker deletes them.
@@ -85,7 +86,7 @@ To send several requests in order, or to use an API key, write a scenario. In CI
    npx edgeload deploy
    ```
 
-   You can pass an explicit scenario path (`npx edgeload deploy path/to/scenario.js`); then pass the same path to `edgeload run`. If you cloned a project, `edgeload deploy` generates your own verification token in `.edgeload/verify-token` and prints the proof to publish for any unverified host. The first deploy creates a separate bearer token and uploads it as the `EDGELOAD_TOKEN` Worker secret. The Worker URL and bearer token are stored in `.edgeload/credentials.json` (`0600`). The command returns once the Worker answers.
+   You can pass the paths of one or more scenarios (`npx edgeload deploy path/to/scenario.js`); then pass the same paths to `edgeload run`. If you cloned a project, `edgeload deploy` generates your own verification token in `.edgeload/verify-token` and prints the proof to publish for any unverified host. The first deploy creates a separate bearer token and uploads it as the `EDGELOAD_TOKEN` Worker secret. The Worker URL and bearer token are stored in `.edgeload/credentials.json` (`0600`). The command returns once the Worker answers.
 
 4. Run the test. If `scenario.js`, `edgeload.json` or a secret changed since the last deploy, `edgeload run` deploys first:
 
@@ -107,6 +108,27 @@ To send several requests in order, or to use an API key, write a scenario. In CI
    ```sh
    npx wrangler delete -c .edgeload/wrangler.jsonc
    ```
+
+### Run Several Scenarios
+
+Pass several files to run them one after another, in the order given:
+
+```sh
+npx edgeload run search.js cart.js checkout.js
+npx edgeload run scenarios/*.js
+```
+
+They are deployed together, once. When one fails, the others still run. `Ctrl+C` stops the current one and does not start the rest. The files must share one `edgeload.json`, and flags such as `--rate` apply to all of them. At the end you get one table and one link to share:
+
+```
+scenario     result  requests  req/s  p50  p95   errors
+search.js    ok         3,000   50.0   41  120    0.00%
+cart.js      ok         3,000   50.0   55  160    0.13%
+checkout.js  failed       600   10.0   12   30  100.00%
+(response times in ms)
+```
+
+The exit code is `0` only when every scenario completes. With `--json`, each run is one line of JSON.
 
 To keep the command around, install it with `npm install -g edgeload` (or `npm install -D edgeload` in a project). `eload` is a shorter name for the same command.
 

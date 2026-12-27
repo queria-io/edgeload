@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { appendFile, link, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import { BINDINGS, type Options } from "../protocol";
 import { validateHost } from "./guard";
 
@@ -14,6 +14,19 @@ export async function readOptional(path: string) {
     if (error instanceof Error && "code" in error && error.code === "ENOENT") return;
     throw error;
   }
+}
+
+/** Paths of the scenario files by name: the path in the project. */
+export type Scenarios = Record<string, string>;
+
+/** The project that has the scenarios, and their names in the order given. */
+export async function openProject(paths: string[]) {
+  const [first, ...others] = await Promise.all(paths.length ? paths.map(findProject) : [findProject()]);
+  if (!first || others.some(({ dir }) => dir !== first.dir)) throw new Error(`The scenarios must share one ${CONFIG}`);
+  const files = paths.length ? paths.map((path) => resolve(path)) : [join(first.dir, "scenario.js")];
+  const names = files.map((path) => relative(first.dir, path).replaceAll("\\", "/"));
+  const scenarios: Scenarios = Object.fromEntries(names.map((name, i) => [name, files[i] ?? name]));
+  return { ...first, scenarios, names };
 }
 
 export async function findProject(scenario?: string) {
@@ -100,8 +113,8 @@ export async function ensureVerificationToken(dir: string) {
 export interface Credentials {
   url?: string;
   token?: string;
-  /** Identifies what the last deploy uploaded; see `fingerprint` in deploy.ts. */
-  deployed?: string;
+  /** Identifies each scenario of the last deploy by name; see `fingerprints` in deploy.ts. */
+  deployed?: Record<string, string>;
 }
 
 export async function readCredentials(dir: string) {
@@ -143,5 +156,5 @@ export async function urlProject(url: string, dir = join(homedir(), ".edgeload",
   const scenario = join(dir, "scenario.js");
   await writeFile(join(dir, CONFIG), config);
   await writeFile(scenario, scenarioFor(target, { rate: 10, duration: "10s" }));
-  return { dir, config, scenario };
+  return { dir, config, scenarios: { "scenario.js": scenario } };
 }

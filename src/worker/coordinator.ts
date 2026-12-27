@@ -17,10 +17,11 @@ const MIN_REQUESTS = 100;
 const BATCH_SIZE = 6;
 const MAX_POINTS = 60;
 
-export interface Labels { title: string; note: string }
+export interface Labels { title: string; note: string; sequence: string | null }
 
 interface Run extends Labels {
   id: string;
+  scenario: string;
   options: Options;
   regions: Region[];
   runners: number;
@@ -37,15 +38,16 @@ export class Coordinator extends DurableObject<Env> {
   /** Everything up to the last point of the series. Lost if the object restarts; the series then has a gap. */
   #measured?: { elapsedMs: number; stats: Stats };
 
-  async start(id: string, options: Options, labels: Labels) {
+  async start(id: string, scenario: string, options: Options, labels: Labels) {
     return this.#serial(async () => {
       const { regions, durationMs, timeoutMs, ratePerRunner } = validate(options);
       const startedAt = Date.now();
       const runners = Math.max(1, Math.ceil(options.rate / regions.length / ratePerRunner));
-      const run: Run = { ...labels, id, options, regions, startedAt, stopAt: startedAt + durationMs, timeoutMs, runners };
+      const run: Run = { ...labels, id, scenario, options, regions, startedAt, stopAt: startedAt + durationMs, timeoutMs, runners };
       await Promise.all([this.ctx.storage.put("run", run), this.ctx.storage.setAlarm(Math.min(run.stopAt, startedAt + WATCH_MS))]);
       try {
         await this.#fanOut(run, (runner, region, i) => runner.start({
+          scenario,
           rate: options.rate / regions.length / runners, stopAt: run.stopAt, timeoutMs,
           phase: (i * regions.length + region) / (regions.length * runners),
         }));
@@ -100,7 +102,7 @@ export class Coordinator extends DurableObject<Env> {
     await this.#measure(run, samples, status.elapsedMs);
     const series = await this.ctx.storage.get<Point[]>("series") ?? [];
     try {
-      await this.env.HISTORY.getByName("history").add({ title: run.title, note: run.note, status, series });
+      await this.env.HISTORY.getByName("history").add({ title: run.title, note: run.note, sequence: run.sequence, status, series });
     } catch (err) {
       // The run itself is fine: only its result page is missing.
       console.error("Could not save the result", err);
