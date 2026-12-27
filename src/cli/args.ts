@@ -1,5 +1,6 @@
 import { parseArgs } from "node:util";
 import type { Overrides, Region } from "../protocol";
+import { HINTS, isAws, isHint } from "../worker/options";
 import type { Format } from "./report";
 
 export const help = `Usage:
@@ -11,8 +12,10 @@ With scenarios in edgeload.config.ts:
                        Runs these scenarios, or all of them, one after another
   edgeload report [https://edgeload.udus.dev/] [--last n] [--csv | --json]
                        Prints the runs so far as Markdown, CSV or JSON Lines
-  edgeload deploy      Creates or updates the Worker for --cloud without running a test
-  edgeload delete      Deletes the Worker from your account
+  edgeload deploy --on lambda
+                       Creates or updates what --on needs, without running a test
+  edgeload delete --on lambda
+                       Deletes it from your account
 
 Options:
   -q, --rate n         Iterations started per second (default for a URL: 10)
@@ -27,11 +30,13 @@ Options:
   --version, --help
 
 The requests come from this computer. To send them from several regions at once:
-  --cloud              Send from Cloudflare, with a Worker in your own account
+  --on cloudflare      Send from Cloudflare Workers in your own account
+  --on lambda          Send from AWS Lambda in your own account
   --region apac        Where to send from; repeat for several (default: wnam, weur, apac)
                        One of wnam, enam, sam, weur, eeur, apac, oc, afr, me
+                       With --on lambda, also a region of AWS such as ap-northeast-1
   --rate-per-runner n  Lower this when iterations are skipped
-  -y, --yes            Create the Worker without asking first, for example in CI
+  -y, --yes            Create it without asking first, for example in CI
 
 eload is a shorter name for the same command.`;
 
@@ -42,16 +47,30 @@ export const afterInit = (dir?: string, url?: string) => [
   "npx edgeload run",
 ].map((step, i) => `  ${i + 1}. ${step}`).join("\n");
 
-const regions: readonly Region[] = ["wnam", "enam", "sam", "weur", "eeur", "apac", "oc", "afr", "me"];
+const PLACES = ["cloudflare", "lambda"] as const;
+/** Where the requests come from, other than this computer. */
+export type Place = typeof PLACES[number];
 
-export interface RunFlags { overrides: Overrides; note?: string; labels: Record<string, string>; format?: Format; failFast: boolean; cloud: boolean; yes: boolean }
+function parsePlace(value?: string) {
+  const place = PLACES.find((known) => known === value);
+  if (value !== undefined && !place) throw new Error(`Unknown --on ${value}. Expected ${PLACES.join(" or ")}`);
+  return place;
+}
+
+/** Cloudflare only takes hints, which are not regions of AWS. */
+export function checkRegions(place: Place, regions: Region[] = []) {
+  const wrong = place === "cloudflare" && regions.find((region) => !isHint(region));
+  if (wrong) throw new Error(`${wrong} is a region of AWS. With --on cloudflare, use ${HINTS.join(", ")}`);
+}
+
+export interface RunFlags { overrides: Overrides; note?: string; labels: Record<string, string>; format?: Format; failFast: boolean; on?: Place; yes: boolean }
 
 type Command = { command: "help" } | { command: "version" } | {
   command: "init"; path?: string; url?: string;
 } | {
-  command: "deploy"; config?: string; yes: boolean;
+  command: "deploy"; on: Place; config?: string; yes: boolean;
 } | {
-  command: "delete"; config?: string;
+  command: "delete"; on: Place; config?: string;
 } | {
   command: "report"; url?: string; config?: string; format: Format; last?: number;
 } | ({
@@ -116,6 +135,7 @@ export function parseCommand(args: string[]): Command {
       md: { type: "boolean" },
       csv: { type: "boolean" },
       json: { type: "boolean" },
+      on: { type: "string" },
       cloud: { type: "boolean" },
       yes: { type: "boolean", short: "y" },
       config: { type: "string" },
@@ -139,14 +159,18 @@ export function parseCommand(args: string[]): Command {
   const bare = command === "deploy" || command === "delete";
   if (url ? names.length || values.config !== undefined : (command !== "init" && !bare && command !== "run") || names.some(isUrl) || (bare && names.length > 0)) throw new Error(help);
   if (!url && values.header) throw new Error("-H is only available with a URL. Set headers in your config");
-  if (command === "init" || (bare && Object.keys(values).some((flag) => flag !== "config" && !(command === "deploy" && flag === "yes")))) {
+  if (command === "init" || (bare && Object.keys(values).some((flag) => flag !== "config" && flag !== "on" && !(command === "deploy" && flag === "yes")))) {
     throw new Error("Run flags are only available with a URL or edgeload run");
   }
-  const { cloud = false, yes = false } = values;
-  if (command === "deploy") return { command, config: values.config, yes };
-  if (command === "delete") return { command, config: values.config };
+  if (values.cloud) throw new Error("--cloud is now --on cloudflare");
+  const { yes = false } = values;
+  const on = parsePlace(values.on);
+  if (command === "deploy" || command === "delete") {
+    if (!on) throw new Error(`Add --on ${PLACES.join(" or --on ")}`);
+    return command === "deploy" ? { command, on, config: values.config, yes } : { command, on, config: values.config };
+  }
   const cloudOnly = (["region", "rate-per-runner", "yes"] as const).find((flag) => values[flag] !== undefined);
-  if (cloudOnly && !cloud) throw new Error(`--${cloudOnly} is only available with --cloud`);
+  if (cloudOnly && !on) throw new Error(`--${cloudOnly} is only available with --on`);
   const overrides: Overrides = {};
   if (values.rate !== undefined) overrides.rate = positive("--rate", values.rate);
   if (values["rate-per-runner"] !== undefined) {
@@ -159,12 +183,12 @@ export function parseCommand(args: string[]): Command {
     overrides.duration = values.duration;
   }
   if (values.region) overrides.regions = values.region.map((value) => {
-    const region = regions.find((candidate) => candidate === value);
-    if (!region) throw new Error(`Unknown region: ${value}`);
-    return region;
+    if (!isHint(value) && !isAws(value)) throw new Error(`Unknown region: ${value}`);
+    return value;
   });
+  if (on) checkRegions(on, overrides.regions);
   const flags = {
-    overrides, labels: parseLabels(values.label ?? []), failFast: values["fail-fast"] ?? false, cloud, yes, ...(format && { format }),
+    overrides, labels: parseLabels(values.label ?? []), failFast: values["fail-fast"] ?? false, yes, ...(on && { on }), ...(format && { format }),
     ...(values.note !== undefined && { note: values.note }),
   };
   return url ? { command: "url", url: new URL(url).href, headers: parseHeaders(values.header ?? []), ...flags } : { command: "run", names, config: values.config, ...flags };

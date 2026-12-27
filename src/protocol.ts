@@ -1,8 +1,11 @@
 // The contract between the edgeload CLI and the deployed Worker.
 // Both sides import this file; change it only together with both sides.
 
-/** Durable Object location hints accepted by Cloudflare. */
-export type Region =
+/** A region of AWS, such as "ap-northeast-1". */
+export type AwsRegion = `${string}-${string}-${number}`;
+
+/** Durable Object location hints accepted by Cloudflare. With Lambda, each stands for one region of AWS. */
+export type Hint =
   | "wnam"
   | "enam"
   | "sam"
@@ -12,6 +15,8 @@ export type Region =
   | "oc"
   | "afr"
   | "me";
+
+export type Region = Hint | AwsRegion;
 
 export interface Stage {
   /** Scenario iterations started per second, summed over all regions. */
@@ -47,8 +52,9 @@ export type Options = Load & {
   /** Per-request timeout, e.g. "10s". Default "30s". */
   timeout?: string;
   /**
-   * Iterations one runner starts per second at most (up to 50, the default). A runner has 6 requests
-   * in flight at most, so lower this for a target slower than about 120 ms: more runners share the rate.
+   * Iterations one runner starts per second at most. On Cloudflare up to 50, the default: a runner has 6 requests
+   * in flight at most, so lower this for a target slower than about 120 ms, and more runners share the rate.
+   * On Lambda up to 200, the default, with 500 requests in flight.
    */
   ratePerRunner?: number;
 };

@@ -8,9 +8,9 @@ description: edgeload.config.ts の項目と http クライアント
 | 項目 | 説明 |
 | --- | --- |
 | `scenarios` | 必須。シナリオ名をキーとするオブジェクト。記述順に実行される |
-| `name` | テスト名。使用できる文字は英小文字、数字、ドット、ハイフン。既定値は最初のホスト名。結果の保存先は `results/<name>/`、`--cloud` の Worker 名は `edgeload-<name>`（省略時は `edgeload`） |
+| `name` | テスト名。使用できる文字は英小文字、数字、ドット、ハイフン。既定値は最初のホスト名。結果の保存先は `results/<name>/`、`--on` で作成する Worker や関数の名前は `edgeload-<name>`（省略時は `edgeload`） |
 | `hosts` | `run` からのリクエストを許可するホスト。`url` のホストは自動的に追加される |
-| `accountId` | `--cloud` で使用する Cloudflare アカウント。既定値は `CLOUDFLARE_ACCOUNT_ID`、またはホストのドメインを持つアカウント |
+| `accountId` | `--on cloudflare` で使用する Cloudflare アカウント。既定値は `CLOUDFLARE_ACCOUNT_ID`。アカウントが 1 つだけの場合は省略可 |
 | `secrets` | `run` と `headers` に渡す環境変数の名前 |
 | `setup` | 各シナリオの開始前にローカル PC で実行する関数 |
 
@@ -26,9 +26,9 @@ description: edgeload.config.ts の項目と http クライアント
 | `stages` | | `{ rate, duration }` の配列。`rate` と `duration` の代わりに指定 |
 | `pass` | | 合格条件。`p50`、`p75`、`p90`、`p95`、`p99`、`max`（例: `"500ms"`）と `errorRate`（0〜1）の上限 |
 | `abortOnErrorRate` | | テストを中断するエラー率（0〜1） |
-| `regions` | `wnam`, `weur`, `apac` | `--cloud` の[リージョン](/ja/how-it-works#リージョン) |
+| `regions` | `wnam`, `weur`, `apac` | `--on` のリージョン（[Cloudflare](/ja/how-it-works#リージョン)、[AWS](/ja/lambda#リージョン)） |
 | `timeout` | `30s` | リクエストのタイムアウト |
-| `ratePerRunner` | `50` | Runner 1 つの 1 秒あたりの開始回数の上限（最大 50）。`--cloud` のみ |
+| `ratePerRunner` | Cloudflare: `50`、Lambda: `200` | Runner 1 つの 1 秒あたりの開始回数の上限。既定値が最大値。`--on` のみ |
 
 ## http クライアント
 

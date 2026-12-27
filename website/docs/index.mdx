@@ -19,11 +19,11 @@ npx edgeload https://edgeload.udus.dev/
 
 ## Where it runs
 
-| | Your computer (default) | Cloudflare Workers (`--cloud`) |
+| | Your computer (default) | Your cloud account (`--on`) |
 | --- | --- | --- |
 | Requests come from | One place | Several regions |
-| Hosts you can test | Any, including `localhost` and your internal network | Public hosts that you have shown to be yours |
-| Requirements | Node.js | Node.js and the Workers Paid plan of Cloudflare |
+| Hosts you can test | Any, including `localhost` and your internal network | Hosts with a public domain name |
+| Requirements | Node.js | Node.js and an account of Cloudflare (Workers Paid plan) or AWS |
 | Good for | Development and CI | Response times by region, larger loads |
 
 The config and the report are the same for both.
@@ -40,5 +40,5 @@ The results stay on your computer, grouped by the name of the test, and are comp
 ## In this documentation
 
 - [Getting Started](/getting-started): run your first test
-- Guides: [Scenarios](/scenarios), [Authentication](/logins), [Reports](/results), [Sharing results](/sharing), [Distributed load testing](/cloud), [CI](/ci), [AI agents](/ai-agents)
+- Guides: [Scenarios](/scenarios), [Authentication](/logins), [Reports](/results), [Sharing results](/sharing), [Distributed load testing](/cloud) ([Cloudflare Workers](/cloudflare), [AWS Lambda](/lambda)), [CI](/ci), [AI agents](/ai-agents)
 - Reference: [Command line](/cli), [Configuration](/configuration), [Results](/result-fields), [Troubleshooting](/troubleshooting), [How it works and limits](/how-it-works)

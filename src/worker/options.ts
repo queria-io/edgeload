@@ -1,9 +1,12 @@
 import type { Scenario } from "../config";
-import type { Options, Overrides, Region, Stage } from "../protocol";
+import type { AwsRegion, Hint, Options, Overrides, Region, Stage } from "../protocol";
 
-const REGIONS: readonly Region[] = ["wnam", "enam", "sam", "weur", "eeur", "apac", "oc", "afr", "me"];
-const DEFAULT_REGIONS: Region[] = ["wnam", "weur", "apac"];
-const MAX_RATE_PER_RUNNER = 50;
+export const HINTS: readonly Hint[] = ["wnam", "enam", "sam", "weur", "eeur", "apac", "oc", "afr", "me"];
+const DEFAULT_REGIONS: Hint[] = ["wnam", "weur", "apac"];
+const MAX_RATE_PER_RUNNER = 200;
+
+export const isHint = (region: string): region is Hint => HINTS.some((hint) => hint === region);
+export const isAws = (region: string): region is AwsRegion => /^[a-z]{2}(-[a-z]+)+-\d+$/.test(region);
 
 export function milliseconds(value: string) {
   const [, amount, unit] = typeof value === "string" ? /^(\d+(?:\.\d+)?)(ms|s|m|h)$/.exec(value) ?? [] : [];
@@ -46,7 +49,7 @@ export function validate(options: Options) {
   if (!Number.isFinite(ratePerRunner) || ratePerRunner <= 0 || ratePerRunner > MAX_RATE_PER_RUNNER) {
     throw new Error(`Invalid ratePerRunner: expected more than 0 and at most ${MAX_RATE_PER_RUNNER}`);
   }
-  if (!Array.isArray(regions) || !regions.length || regions.some(r => !REGIONS.includes(r)) ||
+  if (!Array.isArray(regions) || !regions.length || regions.some(r => !isHint(r) && !isAws(r)) ||
       new Set(regions).size !== regions.length) throw new Error("Invalid regions");
   if (abortOnErrorRate !== undefined &&
       (!Number.isFinite(abortOnErrorRate) || abortOnErrorRate < 0 || abortOnErrorRate > 1)) {

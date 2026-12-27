@@ -7,11 +7,13 @@ description: Where requests come from, which hosts you can test, what it costs a
 
 edgeload sends requests at the configured rate, without waiting for the responses to earlier ones. From your computer, at most 1,000 requests are in flight.
 
-With `--cloud`, edgeload deploys a Worker to your Cloudflare account. For each test, the Worker starts runners in the regions you choose. A runner is a Durable Object that sends requests and measures the response times. The Worker adds up the results of all runners.
+With `--on cloudflare`, edgeload deploys a Worker to your Cloudflare account. For each test, the Worker starts runners in the regions you choose. A runner is a Durable Object that sends requests and measures the response times. The Worker adds up the results of all runners.
+
+With `--on lambda`, edgeload deploys a Lambda function to each region you choose. Your computer invokes the functions for 5 seconds of the test at a time and adds up the results that they return.
 
 ## Regions
 
-`--cloud` accepts these regions:
+`--on cloudflare` accepts these regions. For `--on lambda`, see [AWS Lambda](/lambda#regions).
 
 | Name | Region |
 | --- | --- |
@@ -27,26 +29,22 @@ Cloudflare treats the region as a hint and may run a runner somewhere else. `sam
 
 ## Allowed hosts
 
-From your computer, edgeload sends to any host in your config, including `localhost`. With `--cloud`, it only sends to hosts that you have shown to be yours. It checks these in order:
+From your computer, edgeload sends to any host in your config, including `localhost`. With `--on`, the target needs a public domain name. `localhost` and IP addresses are not allowed. The Worker and the functions only send to the hosts in your config.
 
-1. The domain is in a Cloudflare account that your login can access.
-2. `https://<host>/.well-known/edgeload-<token>.txt` returns your token.
-3. The DNS TXT record `_edgeload.<host>` is `edgeload-verify=<token>`.
-
-Your token is in `.edgeload/verify-token`. If the check fails, the error message shows the exact file and record to publish. `localhost` and IP addresses are not allowed with `--cloud`.
-
-[Cloudflare's terms](https://www.cloudflare.com/terms/) apply to the traffic from your account.
+edgeload does not check who owns the target. Only test systems that you own or have permission to test. [Cloudflare's terms](https://www.cloudflare.com/terms/) or the [policies of AWS](https://aws.amazon.com/ec2/testing/) apply to the traffic from your account.
 
 ## Cost
 
-Tests from your computer are free. For `--cloud`, you need the Workers Paid plan, which starts at $5 a month. Most of what a test uses is the time its Durable Objects are active, and the plan includes 400,000 GB-seconds of that a month.
+Tests from your computer are free. For `--on cloudflare`, you need the Workers Paid plan, which starts at $5 a month. Most of what a test uses is the time its Durable Objects are active, and the plan includes 400,000 GB-seconds of that a month.
 
 A test with 1,000 requests per second for 2 minutes from 3 regions uses about 330 to 715 GB-seconds, so about 560 such tests a month fit in the included amount. This is an estimate from Cloudflare's published prices. Check the [current prices](https://developers.cloudflare.com/durable-objects/platform/pricing/) before a large test.
 
+For `--on lambda`, see [AWS Lambda](/lambda#cost).
+
 ## Limits of the measurements
 
-- With `--cloud`, sites on Cloudflare have shorter response times than for real users, because the requests stay inside Cloudflare's network.
-- A runner has at most 6 requests in flight. For a target that takes longer than about 100 ms, lower `ratePerRunner` so that more runners share the rate. A runner keeps up with about 6 divided by the response time in seconds.
+- With `--on cloudflare`, sites on Cloudflare have shorter response times than for real users, because the requests stay inside Cloudflare's network.
+- On Cloudflare, a runner has at most 6 requests in flight. For a target that takes longer than about 100 ms, lower `ratePerRunner` so that more runners share the rate. A runner keeps up with about 6 divided by the response time in seconds.
 - Percentiles are approximate. `min`, `mean` and `max` are exact.
 - After `duration`, no new requests are sent, and the test waits for open requests until `timeout`.
 

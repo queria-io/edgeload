@@ -21,14 +21,14 @@ export type Scenario = Options & Steps;
 export interface Config {
   /**
    * Name of the test: lowercase letters, digits, dots and hyphens. Its runs are kept in `results/<name>/`, and
-   * --cloud names its Worker `edgeload-<name>`. Default: the first host.
+   * --on names the Worker or function `edgeload-<name>`. Default: the first host.
    */
   name?: string;
   /** Hostnames that `run` may send requests to. The host of each `url` is added. */
   hosts?: string[];
-  /** Cloudflare account to deploy to. Default: CLOUDFLARE_ACCOUNT_ID, or the account that has the zone of the hosts. */
+  /** Cloudflare account to deploy to. Default: CLOUDFLARE_ACCOUNT_ID, or the only account of your login. */
   accountId?: string;
-  /** Environment variables to pass to `run` and `headers`, uploaded as Worker secrets. */
+  /** Environment variables to pass to `run` and `headers`, uploaded as Worker secrets with --on cloudflare. */
   secrets?: string[];
   /**
    * Runs on your computer before each scenario, for example to log in. `run` and `headers` get what it

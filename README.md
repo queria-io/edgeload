@@ -1,6 +1,6 @@
 # <picture><source media="(prefers-color-scheme: dark)" srcset="https://edgeload.udus.dev/wordmark-dark.svg"><img src="https://edgeload.udus.dev/wordmark-light.svg" alt="edgeload" height="48"></picture>
 
-edgeload is an open-source load testing tool. Give it a URL and it sends requests from your computer. With `--cloud`, the same test sends them from several regions at once (distributed load testing), using Cloudflare Workers in your own account.
+edgeload is an open-source load testing tool. Give it a URL and it sends requests from your computer. With `--on`, the same test sends them from several regions at once (distributed load testing), using Cloudflare Workers or AWS Lambda in your own account.
 
 **[Documentation](https://edgeload.udus.dev)** · [日本語](https://edgeload.udus.dev/ja)
 
@@ -34,10 +34,11 @@ The results stay on your computer. Nothing is uploaded.
 ### From Several Regions
 
 ```sh
-npx edgeload https://api.example.com/v1/x --cloud --region weur --region apac
+npx edgeload https://api.example.com/v1/x --on cloudflare --region weur --region apac
+npx edgeload https://api.example.com/v1/x --on lambda --region ap-northeast-1
 ```
 
-This needs a Cloudflare account on the **Workers Paid** plan and a host that you own. The first time, edgeload shows the Worker it will create in your account and asks before it creates it. See [Distributed load testing](https://edgeload.udus.dev/cloud).
+This needs a target with a public domain name, and a Cloudflare account on the **Workers Paid** plan or an AWS account. The first time, edgeload shows what it will create in your account and asks before it creates it. See [Distributed load testing](https://edgeload.udus.dev/cloud).
 
 ## What You Can Do
 
@@ -53,7 +54,7 @@ See the [reference](https://edgeload.udus.dev/cli) for all commands and options,
 
 Only test systems that you own or have permission to test. You are responsible for the traffic, for its effects and for any charges. Do not use edgeload for denial-of-service (DoS/DDoS) attacks.
 
-With `--cloud`, you must also follow Cloudflare's [Terms of Use](https://www.cloudflare.com/terms/) and [Abuse Policies](https://www.cloudflare.com/abuse/policy/).
+With `--on cloudflare`, you must also follow Cloudflare's [Terms of Use](https://www.cloudflare.com/terms/) and [Abuse Policies](https://www.cloudflare.com/abuse/policy/). With `--on lambda`, follow the [policies of AWS](https://aws.amazon.com/ec2/testing/).
 
 ## License
 

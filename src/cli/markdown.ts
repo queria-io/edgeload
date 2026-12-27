@@ -41,7 +41,7 @@ function details(run: RunRecord) {
     `Time: ${run.startedAt} to ${run.endedAt}`,
     `Requests: ${integer(run.requests)}, ${run.achievedRps.toFixed(1)} per second`,
     ...(errors ? [`Errors: ${errors}`] : []),
-    ...(run.droppedIterations ? [`Skipped: ${integer(run.droppedIterations)} iterations, because ${isLocal(run) ? "the computer was" : "the runners were"} busy. The load was lower than set`] : []),
+    ...(run.droppedIterations ? [`Skipped: ${integer(run.droppedIterations)} iterations, because ${isLocal(run) ? "the computer was" : "the runners were"} busy or late. The load was lower than set`] : []),
     ...(run.restarts ? [`Runners restarted ${run.restarts} times. Each time, the results of up to 2 seconds are missing`] : []),
   ];
   const regions = table(["Region", "Requests", ...COLUMNS.map((key) => `${key} (ms)`), "Errors"], run.regions.map((region) => [

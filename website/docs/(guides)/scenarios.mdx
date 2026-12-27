@@ -41,7 +41,7 @@ export default defineConfig({
 | `hosts` | Hosts that `run` may send requests to |
 | `url` | URL to send a GET request to |
 | `run` | Function with the steps. Requests sent with `http` are measured |
-| `rate` | Iterations started per second. With `--cloud`, the total of all regions |
+| `rate` | Iterations started per second. With `--on`, the total of all regions |
 | `duration` | Length of the test |
 
 Each scenario has either `url` or `run`.
@@ -49,7 +49,7 @@ Each scenario has either `url` or `run`.
 `rate` counts iterations, not users. `order` sends two requests in each iteration, so `rate: 20` makes up to 40 requests per second.
 
 :::note
-With `--cloud`, `run` runs on Cloudflare Workers, where Node.js modules and `process.env` are not available. Pass API keys through [`secrets`](/logins).
+With `--on`, `run` runs on Cloudflare Workers or AWS Lambda, where Node.js modules and `process.env` are not available. Pass API keys through [`secrets`](/logins).
 :::
 
 For completion and type checks in your editor, install edgeload in the project with `npm install -D edgeload`.
@@ -101,8 +101,8 @@ If the test ends during a pause, the remaining steps are not run.
 
 An iteration is one run of a scenario. An iteration that cannot start on time, for example because the target is slow, is skipped, and the result says `iterations were skipped`. The actual load is then lower than the configured load.
 
-On your computer, lower the rate or use `--cloud`. With `--cloud`, lower `--rate-per-runner` and run the test again. The result suggests a value.
+On your computer, lower the rate or use `--on`. With `--on`, lower `--rate-per-runner` and run the test again. The result suggests a value.
 
 ```bash
-npx edgeload run items --cloud --rate-per-runner 5
+npx edgeload run items --on cloudflare --rate-per-runner 5
 ```

@@ -41,7 +41,7 @@ export default defineConfig({
 | `hosts` | `run` からのリクエストを許可するホスト |
 | `url` | GET リクエストを送信する URL |
 | `run` | リクエストの手順を記述する関数。`http` で送信したリクエストが計測対象になる |
-| `rate` | 1 秒あたりの開始回数。`--cloud` では全リージョンの合計 |
+| `rate` | 1 秒あたりの開始回数。`--on` を指定した場合は全リージョンの合計 |
 | `duration` | 実行時間 |
 
 各シナリオには `url` と `run` のどちらか一方を指定します。
@@ -49,7 +49,7 @@ export default defineConfig({
 `rate` はシナリオの開始回数で、同時接続ユーザー数とは異なります。上の `order` は 1 回に 2 件のリクエストを送信するため、`rate: 20` の場合は最大 40 リクエスト/秒になります。
 
 :::note
-`--cloud` では `run` が Cloudflare Workers 上で実行されるため、Node.js のモジュールと `process.env` は使用できません。API キーなどは [`secrets`](/ja/logins) で渡してください。
+`--on` を指定すると `run` が Cloudflare Workers または AWS Lambda 上で実行されるため、Node.js のモジュールと `process.env` は使用できません。API キーなどは [`secrets`](/ja/logins) で渡してください。
 :::
 
 エディターで補完と型チェックを使う場合は、`npm install -D edgeload` でプロジェクトにインストールします。
@@ -101,8 +101,8 @@ run: async (http) => {
 
 シナリオの 1 回の実行をイテレーションと呼びます。対象のレスポンスが遅い場合などに、予定の時刻に開始できなかったイテレーションはスキップされ、結果に `iterations were skipped` と表示されます。スキップが発生したテストでは、実際の負荷が設定値を下回っています。
 
-ローカル PC から実行している場合は、`rate` を下げるか、`--cloud` を使用してください。`--cloud` で発生した場合は、`--rate-per-runner` を下げて再実行してください。推奨値は結果に表示されます。
+ローカル PC から実行している場合は、`rate` を下げるか、`--on` を使用してください。`--on` で発生した場合は、`--rate-per-runner` を下げて再実行してください。推奨値は結果に表示されます。
 
 ```bash
-npx edgeload run items --cloud --rate-per-runner 5
+npx edgeload run items --on cloudflare --rate-per-runner 5
 ```

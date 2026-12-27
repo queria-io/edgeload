@@ -1,7 +1,7 @@
 {
   "name": "edgeload",
   "version": "0.0.0-semantic-release",
-  "description": "Load testing with one command, from your computer or distributed over several regions with Cloudflare Workers",
+  "description": "Load testing with one command, from your computer or distributed over several regions with Cloudflare Workers or AWS Lambda",
   "license": "MIT",
   "type": "module",
   "repository": {
@@ -23,6 +23,8 @@
     "dist",
     "skills",
     "src/worker/*.ts",
+    "src/lambda/*.ts",
+    "src/load.ts",
     "src/config.ts",
     "src/outcome.ts",
     "src/protocol.ts"
@@ -54,6 +56,7 @@
   },
   "keywords": [
     "cloudflare-workers",
+    "aws-lambda",
     "durable-objects",
     "load-testing",
     "performance",

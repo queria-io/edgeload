@@ -8,9 +8,9 @@ description: Options of edgeload.config.ts and the http client
 | Key | Description |
 | --- | --- |
 | `scenarios` | Required. The scenarios by name. They run in this order |
-| `name` | Name of the test: lowercase letters, digits, dots and hyphens. The results are in `results/<name>/`, and the Worker for `--cloud` is `edgeload-<name>`. Default: the first host, with the Worker `edgeload` |
+| `name` | Name of the test: lowercase letters, digits, dots and hyphens. The results are in `results/<name>/`, and the Worker or function for `--on` is `edgeload-<name>`. Default: the first host, with the name `edgeload` for `--on` |
 | `hosts` | Hosts that `run` can send requests to. The host of each `url` is added |
-| `accountId` | Cloudflare account for `--cloud`. Default: `CLOUDFLARE_ACCOUNT_ID`, or the account that has the domain of your hosts |
+| `accountId` | Cloudflare account for `--on cloudflare`. Default: `CLOUDFLARE_ACCOUNT_ID`, or the only account of your login |
 | `secrets` | Names of environment variables to pass to `run` and `headers` |
 | `setup` | Function that runs on your computer before each scenario |
 
@@ -26,9 +26,9 @@ description: Options of edgeload.config.ts and the http client
 | `stages` | | List of `{ rate, duration }`, in place of the two above |
 | `pass` | | Limits for `p50`, `p75`, `p90`, `p95`, `p99`, `max` (such as `"500ms"`) and `errorRate` (0 to 1) |
 | `abortOnErrorRate` | | Stops the test when the share of failed requests is above this (0 to 1) |
-| `regions` | `wnam`, `weur`, `apac` | [Regions](/how-it-works#regions) to send from with `--cloud` |
+| `regions` | `wnam`, `weur`, `apac` | Regions to send from with `--on`, of [Cloudflare](/how-it-works#regions) or [AWS](/lambda#regions) |
 | `timeout` | `30s` | Longest time to wait for a response |
-| `ratePerRunner` | `50` | Iterations one runner starts per second at most with `--cloud`, up to 50 |
+| `ratePerRunner` | Cloudflare: `50`, Lambda: `200` | Iterations one runner starts per second at most with `--on`. The default is also the maximum |
 
 ## The http client
 

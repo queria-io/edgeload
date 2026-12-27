@@ -1,0 +1,62 @@
+---
+title: Cloudflare Workers
+description: Load testing from several regions with Cloudflare Workers
+---
+
+With `--on cloudflare`, requests are sent from several regions by Cloudflare Workers in your own account. The config and the report are the same as on your computer.
+
+## Requirements
+
+- A Cloudflare account on the Workers Paid plan
+- A target with a public domain name. See [Allowed hosts](/how-it-works#allowed-hosts)
+
+## Running a test
+
+```bash
+npx edgeload https://api.example.com/items --on cloudflare
+npx edgeload run --on cloudflare
+```
+
+edgeload uses the API token in `CLOUDFLARE_API_TOKEN`. Without it, edgeload uses your Wrangler login. If you are not logged in to Wrangler, a login page opens in the browser.
+
+The first time, edgeload shows the Worker that it will create in your account. Enter `y` to create it.
+
+```text
+This creates a Worker in your Cloudflare account:
+  Account:  Example
+  Worker:   edgeload-url
+  Sends to: api.example.com
+It publishes no results. It stays in the account until you run edgeload delete --on cloudflare.
+Continue? (y/N)
+```
+
+In CI and other places without a terminal, set `--yes`. Without it, the command stops and creates nothing. Later runs use the same Worker and update it when the config changes.
+
+## Results
+
+```text
+region  requests  req/s  mean  p50  p75  p90  p95  p99  max  errors
+wnam          33    3.3    71   68   80   92  101  118  118       0
+weur          33    3.3    32   31   35   39   42   44   44       0
+apac          34    3.4    60   57   68   77   80   96   96       0
+total        100   10.0    54   48   69   82   92  101  118       0
+(response times in ms)
+```
+
+These numbers are an example. `wnam` is western North America, `weur` is western Europe and `apac` is Asia-Pacific. Set other [regions](/how-it-works#regions) with `--region`.
+
+The results are saved on your computer when the test ends. The Worker deletes its copy after a day, and only returns it with a token that is saved on your computer.
+
+## Deleting the Worker
+
+```bash
+npx edgeload delete --on cloudflare
+```
+
+After a test of a single URL, use this command:
+
+```bash
+npx edgeload delete --on cloudflare --config ~/.edgeload/url/edgeload.config.js
+```
+
+The [results](/results) on your computer are not deleted.

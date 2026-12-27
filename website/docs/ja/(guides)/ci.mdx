@@ -51,16 +51,18 @@ GitHub のランナーは、性能と場所が実行ごとに変わります。�
 
 ### 分散負荷試験
 
-CI で [`--cloud`](/ja/cloud) を使用する場合は、[Cloudflare の API トークン](https://developers.cloudflare.com/fundamentals/api/get-started/create-token/)を作成します。必要な権限は、アカウントの Workers の編集と、対象のゾーンの読み取りです。トークンとアカウント ID は、リポジトリのシークレットに登録します。
+CI で [`--on cloudflare`](/ja/cloudflare) を使用する場合は、[Cloudflare の API トークン](https://developers.cloudflare.com/fundamentals/api/get-started/create-token/)を作成します。必要な権限は、アカウントの Workers の編集と、対象のゾーンの読み取りです。トークンとアカウント ID は、リポジトリのシークレットに登録します。
 
 ```yaml
 concurrency: load-test
 
 # steps の中
-      - run: npx edgeload run --cloud --yes --note "$GITHUB_SHA"
+      - run: npx edgeload run --on cloudflare --yes --note "$GITHUB_SHA"
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 ```
 
-`concurrency` を設定すると、ワークフローの同時実行によって Worker が上書きされるのを防げます。ローカル PC でも `--cloud` を使用する場合は、CI 用の設定ファイルに別の `name` を指定してください。
+[`--on lambda`](/ja/lambda) を使用する場合は、[configure-aws-credentials](https://github.com/aws-actions/configure-aws-credentials) などで、前のステップに AWS の認証情報を設定してください。
+
+`concurrency` を設定すると、ワークフローの同時実行によって Worker や関数が上書きされるのを防げます。ローカル PC でも `--on` を使用する場合は、CI 用の設定ファイルに別の `name` を指定してください。

@@ -62,12 +62,10 @@ export async function apiToken() {
 export const accountName = async (api: Api, id: string) =>
   (await api<Account>("GET", `/accounts/${id}`).catch(() => undefined))?.name ?? id;
 
-/** The account to deploy to: the one set, else the one that has the hosts, else the only one. */
-export async function findAccount(api: Api, configured?: string, owners: string[] = []) {
+/** The account to deploy to: the one set, else the only one. */
+export async function findAccount(api: Api, configured?: string) {
   const set = configured ?? process.env.CLOUDFLARE_ACCOUNT_ID;
   if (set) return set;
-  const [owner, ...others] = new Set(owners);
-  if (owner && !others.length) return owner;
   const accounts = await api<Account[]>("GET", "/accounts?per_page=50");
   const [only] = accounts;
   if (only && accounts.length === 1) return only.id;

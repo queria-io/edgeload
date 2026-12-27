@@ -1,9 +1,8 @@
 import { setMaxListeners } from "node:events";
-import { setTimeout as delay } from "node:timers/promises";
 import type { Config, Values } from "../config";
+import { load } from "../load";
 import type { Point, RunStatus, StartRunRequest } from "../protocol";
 import { distribution } from "../worker/histogram";
-import { iterate, iterationsWithin } from "../worker/iteration";
 import { runOptions, validate } from "../worker/options";
 import { point, seriesInterval, type Measured } from "../worker/series";
 import { Slots } from "../worker/slots";
@@ -11,9 +10,6 @@ import { add, stats, totals } from "../worker/stats";
 import { errorRate } from "../outcome";
 import { Rejected, type Sender } from "./run";
 
-const TICK_MS = 10;
-/** An iteration that is later than this is skipped, so that a pause of the computer does not end in a burst. */
-const LATE_MS = 100;
 /** Requests in flight at most. */
 const MAX_IN_FLIGHT = 1_000;
 /** Iterations open at most, most of them in a pause. */
@@ -23,7 +19,7 @@ const MIN_REQUESTS = 100;
 
 type Target = { config: Pick<Config, "scenarios">; hosts: string[]; secrets: Values };
 
-function optionsFor(config: Target["config"], { scenario, overrides }: StartRunRequest) {
+export function optionsFor(config: Target["config"], { scenario, overrides }: StartRunRequest) {
   const found = config.scenarios[scenario];
   if (!found) throw new Rejected(`Unknown scenario ${scenario}`);
   try {
@@ -51,25 +47,6 @@ export const local = ({ config, hosts, secrets }: Target): Sender => async (requ
   let measured: Measured = { elapsedMs: 0, stats: stats() };
   let final: RunStatus | undefined;
 
-  async function send() {
-    let handled = 0;
-    let open = 0;
-    while (!stop.signal.aborted) {
-      const now = Date.now() - startedAt;
-      const late = Math.max(handled, iterationsWithin(Math.min(durationMs, now - LATE_MS), stages));
-      const due = Math.max(late, iterationsWithin(Math.min(durationMs, now), stages));
-      const count = Math.max(0, Math.min(due - late, slots.free, MAX_OPEN - open));
-      recorded.droppedIterations += due - handled - count;
-      handled = due;
-      for (let i = 0; i < count; i++) {
-        open++;
-        void iterate(scenario, values, recorded, client).finally(() => { open--; });
-      }
-      if (now >= durationMs) return slots.close();
-      await delay(TICK_MS);
-    }
-  }
-
   const status = (state: RunStatus["state"] = "running", reason?: string): RunStatus => {
     const elapsedMs = elapsed();
     const total = totals(recorded, elapsedMs);
@@ -94,7 +71,7 @@ export const local = ({ config, hosts, secrets }: Target): Sender => async (requ
     return final = status(state, reason);
   }
 
-  const sending = send();
+  const sending = load({ scenario, values, stages, startedAt, fromMs: 0, toMs: durationMs, maxOpen: MAX_OPEN }, recorded, client).then(() => slots.close());
   return {
     status: status(),
     pollMs: POLL_MS,

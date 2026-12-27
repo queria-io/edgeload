@@ -30,8 +30,15 @@ export function failure(status: RunStatus) {
   const silent = silentRegions(status).map(({ region }) => region);
   if (silent.length) return `No requests were sent from ${silent.join(", ")}. Run the test again`;
   if (errorRate(total) === 1) {
-    const unreachable = Object.keys(total.errors).every((kind) => kind === "timeout" || kind === "network");
-    return `Every request failed${unreachable ? `. Check that the host can be reached${status.regions.some(({ region }) => region === "local") ? "" : " from the internet"}` : ""}`;
+    const kinds = Object.keys(total.errors);
+    const local = status.regions.some(({ region }) => region === "local");
+    if (kinds.every((kind) => kind === "timeout" || kind === "network")) {
+      return `Every request failed. Check that the host can be reached${local ? "" : " from the internet"}`;
+    }
+    if (kinds.every((kind) => kind === "status_4xx")) {
+      return `Every request failed. The target refused them. Check the URL and the login${local ? "" : ", and whether the target blocks bots or requests from data centers"}`;
+    }
+    return "Every request failed";
   }
   const exceeded = LATENCIES.flatMap((key) => {
     const limit = pass[key];
