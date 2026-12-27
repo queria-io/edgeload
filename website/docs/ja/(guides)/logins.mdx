@@ -1,0 +1,90 @@
+---
+title: 認証
+description: API キー、アクセストークン、ログインが必要な API のテスト
+---
+
+## ヘッダーの指定
+
+URL を直接指定する場合は、`-H` でヘッダーを追加します。ヘッダーの値は保存されません。
+
+```bash
+npx edgeload https://api.example.com/items -H "Authorization: Bearer $API_TOKEN"
+```
+
+## API キー
+
+設定ファイルでは、環境変数の名前を `secrets` に指定します。値は `headers` の引数と、`run` の第 2 引数に渡されます。
+
+```ts title="edgeload.config.ts"
+import { defineConfig } from "edgeload";
+
+export default defineConfig({
+  secrets: ["API_KEY"],
+  scenarios: {
+    items: {
+      url: "https://api.example.com/items",
+      headers: ({ API_KEY }) => ({ Authorization: `Bearer ${API_KEY}` }),
+      rate: 100,
+      duration: "1m",
+    },
+  },
+});
+```
+
+```bash
+API_KEY=... npx edgeload run
+```
+
+値は設定ファイルと結果には保存されません。`--cloud` の場合は、Worker のシークレットとして自分の Cloudflare アカウントに保存されます。
+
+## ログイン処理
+
+ログインしてトークンを取得する場合は、`setup` に処理を記述します。`setup` は各シナリオの開始前にローカル PC で実行され、計測の対象外です。`hosts` にないホストにもリクエストを送信できます。
+
+```ts title="edgeload.config.ts"
+import { defineConfig } from "edgeload";
+
+export default defineConfig({
+  hosts: ["api.example.com"],
+  setup: async (env) => {
+    const response = await fetch("https://login.example.com/oauth/token", {
+      method: "POST",
+      body: new URLSearchParams({
+        grant_type: "client_credentials",
+        client_id: env.CLIENT_ID ?? "",
+        client_secret: env.CLIENT_SECRET ?? "",
+      }),
+    });
+    if (!response.ok) throw new Error(`Login failed: HTTP ${response.status}`);
+    return { token: (await response.json()).access_token };
+  },
+  scenarios: {
+    orders: {
+      rate: 100,
+      duration: "1m",
+      run: async (http, { token }) => {
+        await http.get("https://api.example.com/orders", {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+      },
+    },
+  },
+});
+```
+
+`setup` の戻り値は `run` と `headers` に渡されます。戻り値は JSON に変換できる値にしてください。`--cloud` の場合、戻り値はテストの実行中だけ Worker に保持されます。トークンには、テストの終了まで有効なものを使用してください。
+
+複数のユーザーでテストする場合は、`setup` でトークンの配列を返し、`run` の中で選択します。
+
+```ts
+run: async (http, { tokens }) => {
+  const token = tokens[Math.floor(Math.random() * tokens.length)];
+  await http.get("https://api.example.com/orders", { headers: { Authorization: `Bearer ${token}` } });
+},
+```
+
+## 社内ネットワークの API
+
+ローカル PC から接続できる API は、社内ネットワークにあるものもテストできます。
+
+`--cloud` では、リクエストは Cloudflare のネットワークから送信され、送信元の IP アドレスは固定されません。IP アドレスで接続を制限している API や、社内ネットワークからのみ接続できる API はテストできません。

@@ -24,6 +24,7 @@ export interface Stage {
 export interface Pass {
   /** The longest response time allowed, e.g. "500ms". */
   p50?: string;
+  p75?: string;
   p90?: string;
   p95?: string;
   p99?: string;
@@ -114,6 +115,7 @@ export interface LatencySummary {
   min: number;
   mean: number;
   p50: number;
+  p75: number;
   p90: number;
   p95: number;
   p99: number;
@@ -135,6 +137,8 @@ export interface Totals {
   achievedRps: number;
   /** Request latency in milliseconds. Null before the first response. */
   latencyMs: LatencySummary | null;
+  /** Responses by response time, counted exactly. */
+  responses: { under800ms: number; from800To1200ms: number; from1200ms: number };
 }
 
 export interface RegionStatus extends Totals {

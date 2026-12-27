@@ -31,6 +31,7 @@ export async function readOptional(path: string) {
 
 /** A config with its defaults filled in. */
 export interface Settings {
+  /** Name of the Worker. */
   name: string;
   hosts: string[];
   accountId?: string;
@@ -40,6 +41,8 @@ export interface Settings {
 export interface Project {
   dir: string;
   file: string;
+  /** Name of the test. */
+  name: string;
   settings: Settings;
   /** Names of the scenarios, in the order of the config. */
   scenarios: string[];
@@ -79,10 +82,14 @@ export async function openProject(path?: string): Promise<Project> {
   return { dir: dirname(file), file, code, config, ...readConfig(config) };
 }
 
-export function readConfig(config: Config): Pick<Project, "settings" | "scenarios" | "setup"> {
-  const { setup, name = "edgeload", hosts = [], accountId, secrets = [], scenarios } = config ?? {};
-  if (typeof name !== "string" || !/^[a-z0-9][a-z0-9-]*$/.test(name)) {
-    throw new Error("Expected name to be a Worker name: lowercase letters, digits and hyphens");
+/** The prefix keeps a test from replacing another Worker of the user. */
+const workerName = (name = "edgeload") =>
+  (/^edgeload(-|$)/.test(name) ? name : `edgeload-${name}`).replaceAll(".", "-").slice(0, 63).replace(/-+$/, "");
+
+export function readConfig(config: Config): Pick<Project, "name" | "settings" | "scenarios" | "setup"> {
+  const { setup, name, hosts = [], accountId, secrets = [], scenarios } = config ?? {};
+  if (name !== undefined && !(typeof name === "string" && /^[a-z0-9][a-z0-9.-]*$/.test(name))) {
+    throw new Error("Expected name to have only lowercase letters, digits, dots and hyphens");
   }
   if (!Array.isArray(hosts) || !hosts.every((host: unknown) => typeof host === "string" && /^[a-z0-9.-]+$|^\[[0-9a-f:.]+\]$/i.test(host))) {
     throw new Error("Expected hosts to be a list of hostnames");
@@ -111,7 +118,7 @@ export function readConfig(config: Config): Pick<Project, "settings" | "scenario
   });
   const allHosts = [...new Set([...hosts, ...urlHosts])];
   if (!allHosts.length) throw new Error("Expected hosts to list the hostnames that run sends requests to");
-  return { settings: { name, hosts: allHosts, accountId, secrets }, setup, scenarios: Object.keys(scenarios) };
+  return { name: name ?? allHosts[0] ?? "", settings: { name: workerName(name), hosts: allHosts, accountId, secrets }, setup, scenarios: Object.keys(scenarios) };
 }
 
 export function readSecrets({ secrets }: Pick<Settings, "secrets">, env: NodeJS.ProcessEnv = process.env): Record<string, string> {
@@ -175,6 +182,7 @@ export async function init(dir: string, url = "https://api.example.com/") {
   await writeFile(join(dir, "edgeload.config.ts"), `import { defineConfig } from "edgeload";
 
 export default defineConfig({
+  name: ${JSON.stringify(new URL(url).hostname.replace(/^\W+|\W+$/g, "").replace(/[^a-z0-9.-]+/g, "-"))},
   scenarios: {
     example: { url: ${JSON.stringify(target)}, rate: 1, duration: "30s" },
   },
@@ -184,16 +192,16 @@ export default defineConfig({
 
 /** The project behind `edgeload <url>`. One for all URLs, so that --cloud leaves only one Worker in the account. */
 export async function urlProject(url: string, dir = join(homedir(), ".edgeload", "url")) {
-  const target = new URL(url).href;
+  const target = new URL(url);
   await mkdir(dir, { recursive: true });
   const file = join(dir, "edgeload.config.js");
   await writeFile(file, `export default {
   name: "edgeload-url",
   scenarios: {
     // The headers come with each run, so that no token is saved here.
-    url: { url: ${JSON.stringify(target)}, headers: ({ headers }) => headers, rate: 10, duration: "10s" },
+    url: { url: ${JSON.stringify(target.href)}, headers: ({ headers }) => headers, rate: 10, duration: "10s" },
   },
 };
 `);
-  return openProject(file);
+  return { ...await openProject(file), name: target.hostname };
 }

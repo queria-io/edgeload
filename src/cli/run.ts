@@ -1,11 +1,12 @@
 import { homedir } from "node:os";
 import { relative, sep } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { MAX_IN_FLIGHT, type Finished, type RunStatus, type StartRunRequest } from "../protocol";
+import { MAX_IN_FLIGHT, type Finished, type Point, type RunStatus, type StartRunRequest } from "../protocol";
 import { validate } from "../worker/options";
-import { failure, outcome } from "../outcome";
+import { failure } from "../outcome";
 import type { Project } from "./project";
-import { fileName, saveRun, saveSequence } from "./report";
+import { toRecord, type RunRecord } from "./record";
+import { appendRun, format, readRuns, writeReport, type Format } from "./report";
 import { color, comparison, painter, results, screen, type Ended } from "./screen";
 
 export function formatSummary(status: RunStatus, title: string) {
@@ -53,7 +54,7 @@ export interface Run {
   /** Nothing when the status could not be read this time. */
   poll(stop: boolean): Promise<RunStatus | undefined>;
   /** Once the run has ended. */
-  result(): Promise<Finished>;
+  series(): Promise<Point[]>;
 }
 
 /** Starts a run. The requests come from this computer or from Cloudflare. */
@@ -61,9 +62,10 @@ export type Sender = (request: StartRunRequest, interrupt: AbortSignal) => Promi
 
 /** A scenario to run, with what the report says about it. */
 export interface Planned extends StartRunRequest {
-  /** Runs with the same title are compared in the report. */
+  /** Shown instead of the name of the scenario. */
   title?: string;
   note?: string;
+  labels?: Record<string, string>;
 }
 
 const home = (path: string) => path.startsWith(homedir() + sep) ? `~${path.slice(homedir().length)}` : path;
@@ -74,50 +76,64 @@ const shown = (path: string) => {
   return near.startsWith("..") ? home(path) : near;
 };
 
-/** Runs the scenarios one after another. A failed one does not keep the others from running; Ctrl+C does. */
-export async function runAll(send: Sender, { dir, setup }: Pick<Project, "dir" | "setup">, planned: Planned[], json: boolean) {
-  const sequence = planned.length > 1 ? fileName(Date.now(), "all-scenarios") : null;
+export interface Output {
+  /** Prints only the results to the standard output, in this format. */
+  format?: Format;
+  /** Skips the other scenarios after a failure. */
+  failFast?: boolean;
+}
+
+/** Runs the scenarios one after another. A failed one does not keep the others from running, unless `failFast` is set; Ctrl+C does. */
+export async function runAll(send: Sender, { dir, name, setup }: Pick<Project, "dir" | "name" | "setup">, planned: Planned[], { format: type, failFast }: Output = {}) {
+  const several = planned.length > 1;
+  // Standard output is left to the results.
+  const print = type ? console.error : console.log;
+  const batch = new Date().toISOString();
   const ended: Ended[] = [];
-  const saved: Awaited<ReturnType<typeof saveRun>>[] = [];
+  const records: RunRecord[] = [];
   const unsaved = (error: unknown) => console.error(`Could not save the result: ${error instanceof Error ? error.message : error}`);
   let code = 0;
-  for (const [i, { title: given, note = "", ...request }] of planned.entries()) {
+  for (const [i, { title: given, note = "", labels = {}, ...request }] of planned.entries()) {
     const title = given ?? request.scenario;
-    if (sequence) console.error(`${i ? "\n" : ""}Scenario ${i + 1} of ${planned.length}: ${title}`);
+    if (several) console.error(`${i ? "\n" : ""}Scenario ${i + 1} of ${planned.length}: ${title}`);
     try {
-      const { status, result, interrupted } = await run(send, { ...request, values: await setup?.(process.env) }, title, json);
-      await result().then((finished) => saveRun(dir, request.scenario, { title, note, sequence, ...finished }))
-        .then((run) => { saved.push(run); }, unsaved);
-      const word = outcome(status);
-      ended.push({ title, result: word, status });
-      if (word !== "ok") code = Math.max(code, 1);
-      if (interrupted || status.state === "stopped") break;
+      const { finished, interrupted } = await run(send, { ...request, values: await setup?.(process.env) }, title, print);
+      const { status } = finished;
+      const record = toRecord({ name, scenario: title, note, labels, batch }, finished);
+      records.push(record);
+      await appendRun(dir, record).catch(unsaved);
+      if (type === "json") console.log(format(type, [record], []));
+      ended.push({ title, result: record.result, status });
+      if (record.result !== "ok") code = Math.max(code, 1);
+      if (interrupted || status.state === "stopped" || (failFast && code)) break;
     } catch (error) {
-      if (!sequence) throw error;
+      if (!several) throw error;
       console.error(error instanceof Error ? error.message : String(error));
       ended.push({ title, result: "error" });
       code = 2;
       // A failed setup would fail again. After any other error the run may still be going on, and the next one would add to its load.
-      if (!(error instanceof Rejected)) break;
+      if (failFast || !(error instanceof Rejected)) break;
     }
   }
-  // Standard output is left to the JSON.
-  const print = json ? console.error : console.log;
-  if (sequence) {
+  if (several) {
     const skipped = planned.slice(ended.length).map(({ title, scenario }) => ({ title: title ?? scenario, result: "not run" }));
     if (skipped.length) code = Math.max(code, 1);
     print(["", ...comparison([...ended, ...skipped]), "(response times in ms)"].join("\n"));
   }
-  const path = sequence && saved.length ? await saveSequence(dir, sequence, saved).catch(unsaved) : saved[0]?.path;
-  if (path) print(`\nReport: ${shown(path)}.html (for AI: .md${sequence ? "" : ", data: .json"})`);
+  if (!records.length) return code;
+  // Without the earlier runs, there is still the result of this one.
+  const saved = await readRuns(dir, name).catch(unsaved);
+  if (type === "md" || type === "csv") console.log(format(type, records, saved ?? records));
+  const path = saved && await writeReport(dir, name, saved).catch(unsaved);
+  if (path) print(`\nReport: ${shown(path)} (data: runs.jsonl)`);
   return code;
 }
 
-async function run(send: Sender, request: StartRunRequest, title: string, json: boolean) {
+async function run(send: Sender, request: StartRunRequest, title: string, print: (text: string) => void): Promise<{ finished: Finished; interrupted: boolean }> {
   const interrupt = new AbortController();
   const onInterrupt = () => interrupt.abort();
   process.on("SIGINT", onInterrupt);
-  const live = !json && process.stderr.isTTY;
+  const live = process.stderr.isTTY;
   const { draw, clear } = painter(process.stderr);
   const rates: number[] = [];
   let status: RunStatus;
@@ -143,8 +159,12 @@ async function run(send: Sender, request: StartRunRequest, title: string, json: 
     if (live) clear();
     process.off("SIGINT", onInterrupt);
   }
-  console.log(json ? JSON.stringify(status) : formatSummary(status, title).split("\n").map((line) => color(line, process.stdout)).join("\n"));
+  print(formatSummary(status, title).split("\n").map((line) => color(line, process.stdout)).join("\n"));
   const failed = failure(status);
   if (failed) console.error(failed);
-  return { status, result: started.result, interrupted: interrupt.signal.aborted };
+  const series = await started.series().catch((error) => {
+    console.error(`Could not read the course of the test: ${error instanceof Error ? error.message : error}`);
+    return [];
+  });
+  return { finished: { status, series }, interrupted: interrupt.signal.aborted };
 }

@@ -113,6 +113,6 @@ export const local = ({ config, hosts, secrets }: Target): Sender => async (requ
       return limit !== undefined && current.total.requests >= MIN_REQUESTS && errorRate(current.total) > limit
         ? end("aborted", `error rate ${errorRate(current.total)} > ${limit}`) : current;
     },
-    async result() { return { status: final ?? status(), series }; },
+    async series() { return series; },
   };
 };

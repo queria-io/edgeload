@@ -32,7 +32,7 @@ function histogram({ distribution }: RunStatus, width = 40) {
     `  ${label.padStart(labels)}  ${integer(count).padStart(counts)}  ${"■".repeat(count ? Math.max(1, Math.round((count / max) * width)) : 0)}`.trimEnd());
 }
 
-const COLUMNS = ["p50", "p90", "p95", "p99", "max"] as const;
+const COLUMNS = ["mean", "p50", "p75", "p90", "p95", "p99", "max"] as const;
 
 /** Lines up the columns, with the numbers to the right. The first `texts` columns are not numbers. */
 export function align(rows: string[][], texts = 1) {

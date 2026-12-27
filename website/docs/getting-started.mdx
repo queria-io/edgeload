@@ -1,0 +1,62 @@
+---
+title: Getting Started
+description: Run your first load test and keep it in a config file
+---
+
+## Requirements
+
+Node.js 22.19 or later
+
+## Run your first test
+
+```bash
+npx edgeload https://edgeload.udus.dev/
+```
+
+This sends 10 requests per second for 10 seconds to this documentation site, which anyone may use to try edgeload. To test your own site or API, change the URL. Local URLs such as `http://localhost:3000/` also work.
+
+## Read the result
+
+```text
+region  requests  req/s  mean  p50  p75  p90  p95  p99  max  errors
+local        100   10.0    25   24   27   31   38   52   61       0
+(response times in ms)
+```
+
+The numbers here are an example. The main columns are:
+
+- `p95`: 95% of the requests were answered within this time. It shows slow responses that the mean hides.
+- `errors`: the number of failed requests.
+- `req/s`: the requests per second that were really sent.
+
+The result is also saved on your computer, and `npx edgeload report https://edgeload.udus.dev/` prints all your runs so far as a [report](/results). Nothing is uploaded.
+
+## Change the load
+
+```bash
+npx edgeload https://api.example.com/items -q 100 -z 1m
+```
+
+`-q` sets the requests per second, and `-z` sets the length. `api.example.com` is an example host.
+
+:::warning
+Only test systems that you own or have permission to test. The load also affects the users of the target. Start with a low rate, and raise it while you monitor the target.
+:::
+
+## Create a config file
+
+Keep the URL, the load and the limits in a file to repeat a test with the same settings:
+
+```bash
+npx edgeload init https://api.example.com/items
+npx edgeload run
+```
+
+See [Scenarios](/scenarios) for what you can write in `edgeload.config.ts`.
+
+## Next steps
+
+- [Authentication](/logins): test an API that needs a key or a login
+- [Reports](/results): compare a test with earlier ones
+- [Distributed load testing](/cloud): send from several regions
+- [CI](/ci): set limits and run in GitHub Actions

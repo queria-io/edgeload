@@ -1,0 +1,33 @@
+---
+title: Troubleshooting
+description: Messages of edgeload, their causes and what to do
+---
+
+## Every request failed
+
+Look at the [kind of error](/result-fields#kinds-of-errors) after `Errors` in the result:
+
+- `network`: check the URL and the port, and that the target is running.
+- `timeout`: the target does not answer, or `timeout` is too short.
+- `status_4xx`: the target may need a login or limit the number of requests. See [Authentication](/logins).
+- `host_not_allowed`: add the host that `run` sends requests to in `hosts`.
+
+## iterations were skipped
+
+Some iterations could not start on time, so the target got less load than you set. See [Skipped iterations](/scenarios#skipped-iterations).
+
+## Could not confirm that you own
+
+With `--cloud`, edgeload could not check that the host is yours. Publish the file or the DNS record in the message and run the test again. See [Allowed hosts](/how-it-works#allowed-hosts).
+
+## Nothing was created. Add --yes
+
+There is no terminal to ask in, so edgeload did not create the Worker. Add `--yes` if it may.
+
+## Could not find edgeload.config.ts
+
+There is no config in this directory or above. Create one with `npx edgeload init`, or give its path with `--config`.
+
+## is not valid JSON
+
+A line of `runs.jsonl` can't be read. Correct or delete the line in the message.

@@ -68,6 +68,6 @@ export const cloud = (dir: string): Sender => async (request, signal) => {
         if (stop) await delay(1000);
       }
     },
-    result: () => call("GET", `${path}/result`),
+    series: async () => (await call("GET", `${path}/result`)).series,
   };
 };

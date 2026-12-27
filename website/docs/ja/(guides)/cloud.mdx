@@ -1,0 +1,62 @@
+---
+title: 分散負荷試験
+description: Cloudflare Workers を使った複数のリージョンからの負荷試験
+---
+
+`--cloud` を指定すると、自分のアカウントの Cloudflare Workers から、複数のリージョンに分散してリクエストを送信します。設定ファイルとレポートの形式は、ローカル PC から実行する場合と同じです。
+
+## 前提条件
+
+- Workers Paid プランの Cloudflare アカウント
+- 自分が所有するホスト。ドメインが Cloudflare アカウントにない場合は、[所有権の確認](/ja/how-it-works#テストできるホスト)が必要です
+
+## 実行
+
+```bash
+npx edgeload https://api.example.com/items --cloud
+npx edgeload run --cloud
+```
+
+認証には、環境変数 `CLOUDFLARE_API_TOKEN` の API トークンを使用します。設定されていない場合は、Wrangler のログイン情報を使用します。Wrangler にログインしていない場合は、ブラウザでログイン画面が開きます。
+
+初回は、アカウントに作成する Worker の内容が表示されます。`y` を入力すると作成されます。
+
+```text
+This creates a Worker in your Cloudflare account:
+  Account:  Example
+  Worker:   edgeload-url
+  Sends to: api.example.com
+It publishes no results. It stays in the account until you run edgeload delete.
+Continue? (y/N)
+```
+
+CI などの対話できない環境では、`--yes` を指定してください。指定しない場合は、Worker を作成せずに終了します。2 回目以降は同じ Worker を使用し、設定に変更があれば更新します。
+
+## 結果
+
+```text
+region  requests  req/s  mean  p50  p75  p90  p95  p99  max  errors
+wnam          33    3.3    71   68   80   92  101  118  118       0
+weur          33    3.3    32   31   35   39   42   44   44       0
+apac          34    3.4    60   57   68   77   80   96   96       0
+total        100   10.0    54   48   69   82   92  101  118       0
+(response times in ms)
+```
+
+上の数値は表示例です。`wnam` は北米西部、`weur` は西ヨーロッパ、`apac` はアジア太平洋です。リージョンは `--region` で変更できます。指定できる値は[リージョン](/ja/how-it-works#リージョン)を参照してください。
+
+結果はテストの終了時にローカルに保存されます。Worker 上の結果は 1 日後に削除されます。取得には、ローカルに保存されたトークンが必要です。
+
+## Worker の削除
+
+```bash
+npx edgeload delete
+```
+
+URL を直接指定してテストした場合は、次のコマンドで削除します。
+
+```bash
+npx edgeload delete --config ~/.edgeload/url/edgeload.config.js
+```
+
+ローカルに保存された[結果](/ja/results)は削除されません。

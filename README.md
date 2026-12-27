@@ -6,29 +6,30 @@ edgeload is an open-source load testing tool. Give it a URL and it sends request
 
 ## Quick Start
 
-You need Node.js 22.19+, and no account.
+With Node.js 22.19+:
 
 ```sh
 npx edgeload https://edgeload.udus.dev/
 ```
 
-This site is there for anyone to try edgeload with. To test a site or API of your own, replace the URL.
-
-The command sends 10 requests per second for 10 seconds from your computer. While it runs, the terminal shows the progress, the throughput and the response times. At the end, it prints a summary such as this one and saves a report on your computer. Nothing is uploaded.
+This sends 10 requests per second for 10 seconds from your computer to a site that anyone may use to try edgeload. To test your own, replace the URL; `http://localhost:3000/` works too. While it runs, the terminal shows the progress and the response times. At the end, it prints a summary such as this one:
 
 ```
 https://edgeload.udus.dev/
 
-region  requests  req/s  p50  p90  p95  p99  max  errors
-local        100   10.0   24   31   38   52   61       0
+region  requests  req/s  mean  p50  p75  p90  p95  p99  max  errors
+local        100   10.0    25   24   27   31   38   52   61       0
 (response times in ms)
 ```
 
-Change the rate and the length with flags:
+Change the rate and the length with flags, and print all runs so far as a report:
 
 ```sh
 npx edgeload https://api.example.com/v1/x --rate 100 --duration 1m
+npx edgeload report https://api.example.com/v1/x
 ```
+
+The results stay on your computer. Nothing is uploaded.
 
 ### From Several Regions
 
@@ -36,17 +37,17 @@ npx edgeload https://api.example.com/v1/x --rate 100 --duration 1m
 npx edgeload https://api.example.com/v1/x --cloud --region weur --region apac
 ```
 
-This needs a Cloudflare account on the **Workers Paid** plan and a host that you own. The first time, edgeload shows the Worker it will create in your account and asks before it creates it. See [Send from several regions](https://edgeload.udus.dev/cloud).
+This needs a Cloudflare account on the **Workers Paid** plan and a host that you own. The first time, edgeload shows the Worker it will create in your account and asks before it creates it. See [Distributed load testing](https://edgeload.udus.dev/cloud).
 
 ## What You Can Do
 
 - [Test several requests in order](https://edgeload.udus.dev/scenarios), raise the load in stages and set limits that a run must meet, in `edgeload.config.ts`
 - [Test APIs that need a key or a login](https://edgeload.udus.dev/logins)
-- [Read the results](https://edgeload.udus.dev/results) as a report, or pipe them to your own tools as JSON
+- [Read the results](https://edgeload.udus.dev/results) as a report of all runs in plain text, or pipe them to your own tools as Markdown, CSV or JSON Lines
 - [Fail a build when responses get slower](https://edgeload.udus.dev/ci)
 - [Let an AI agent write and run the tests](https://edgeload.udus.dev/ai-agents): `npx skills add udus122/edgeload`
 
-See the [reference](https://edgeload.udus.dev/reference) for all commands and options, and [how it works](https://edgeload.udus.dev/how-it-works) for the regions, the limits and the cost.
+See the [reference](https://edgeload.udus.dev/cli) for all commands and options, and [how it works](https://edgeload.udus.dev/how-it-works) for the regions, the limits and the cost.
 
 ## Responsible Use
 

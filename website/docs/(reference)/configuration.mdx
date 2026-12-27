@@ -1,0 +1,41 @@
+---
+title: Configuration
+description: Options of edgeload.config.ts and the http client
+---
+
+## Top level
+
+| Key | Description |
+| --- | --- |
+| `scenarios` | Required. The scenarios by name. They run in this order |
+| `name` | Name of the test: lowercase letters, digits, dots and hyphens. The results are in `results/<name>/`, and the Worker for `--cloud` is `edgeload-<name>`. Default: the first host, with the Worker `edgeload` |
+| `hosts` | Hosts that `run` can send requests to. The host of each `url` is added |
+| `accountId` | Cloudflare account for `--cloud`. Default: `CLOUDFLARE_ACCOUNT_ID`, or the account that has the domain of your hosts |
+| `secrets` | Names of environment variables to pass to `run` and `headers` |
+| `setup` | Function that runs on your computer before each scenario |
+
+## Scenario
+
+| Key | Default | Description |
+| --- | --- | --- |
+| `url` | | Sends one GET request to this URL. Set this or `run` |
+| `headers` | | Headers for `url`, as an object or a function that gets the values |
+| `run` | | Function `(http, values)` with the steps. Set this or `url` |
+| `rate` | | Iterations started per second, over all regions |
+| `duration` | | Length, such as `30s`, `2m` or `1h` |
+| `stages` | | List of `{ rate, duration }`, in place of the two above |
+| `pass` | | Limits for `p50`, `p75`, `p90`, `p95`, `p99`, `max` (such as `"500ms"`) and `errorRate` (0 to 1) |
+| `abortOnErrorRate` | | Stops the test when the share of failed requests is above this (0 to 1) |
+| `regions` | `wnam`, `weur`, `apac` | [Regions](/how-it-works#regions) to send from with `--cloud` |
+| `timeout` | `30s` | Longest time to wait for a response |
+| `ratePerRunner` | `50` | Iterations one runner starts per second at most with `--cloud`, up to 50 |
+
+## The http client
+
+| Method | Description |
+| --- | --- |
+| `http.get(url, init?)` | Sends a GET request |
+| `http.post(url, body?, init?)` | Sends a POST request |
+| `http.request(method, url, init?)` | Sends a request with any method |
+
+`init` is the same as for `fetch`, and each method returns the `Response`.

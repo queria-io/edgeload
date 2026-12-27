@@ -1,0 +1,108 @@
+---
+title: シナリオ
+description: 設定ファイルの書き方と、複数のシナリオの実行
+---
+
+設定ファイルを使うと、複数の URL や、複数のリクエストからなる処理をテストできます。
+
+## 設定ファイル
+
+```bash
+npx edgeload init https://api.example.com/items
+```
+
+カレントディレクトリに `edgeload.config.ts` が作成されます。`scenarios` にシナリオを追加します。
+
+```ts title="edgeload.config.ts"
+import { defineConfig } from "edgeload";
+
+export default defineConfig({
+  name: "shop",
+  hosts: ["api.example.com"],
+  scenarios: {
+    items: { url: "https://api.example.com/items", rate: 100, duration: "1m" },
+    order: {
+      rate: 20,
+      duration: "2m",
+      run: async (http) => {
+        await http.get("https://api.example.com/cart");
+        await http.post("https://api.example.com/orders", JSON.stringify({ item: 1 }), {
+          headers: { "Content-Type": "application/json" },
+        });
+      },
+    },
+  },
+});
+```
+
+| 項目 | 説明 |
+| --- | --- |
+| `name` | テスト名。結果は `results/<name>/` に保存される |
+| `hosts` | `run` からのリクエストを許可するホスト |
+| `url` | GET リクエストを送信する URL |
+| `run` | リクエストの手順を記述する関数。`http` で送信したリクエストが計測対象になる |
+| `rate` | 1 秒あたりの開始回数。`--cloud` では全リージョンの合計 |
+| `duration` | 実行時間 |
+
+各シナリオには `url` と `run` のどちらか一方を指定します。
+
+`rate` はシナリオの開始回数で、同時接続ユーザー数とは異なります。上の `order` は 1 回に 2 件のリクエストを送信するため、`rate: 20` の場合は最大 40 リクエスト/秒になります。
+
+:::note
+`--cloud` では `run` が Cloudflare Workers 上で実行されるため、Node.js のモジュールと `process.env` は使用できません。API キーなどは [`secrets`](/ja/logins) で渡してください。
+:::
+
+エディターで補完と型チェックを使う場合は、`npm install -D edgeload` でプロジェクトにインストールします。
+
+## 実行
+
+```bash
+npx edgeload run          # すべてのシナリオを上から順番に
+npx edgeload run order    # 指定したシナリオだけ
+```
+
+シナリオは 1 つずつ順番に実行され、最後に全シナリオの結果が表示されます。途中のシナリオが失敗しても、残りのシナリオは実行されます。失敗した時点で終了する場合は `--fail-fast` を指定します。`Ctrl+C` を押すと、実行中のシナリオを停止して終了します。
+
+## 段階的な負荷
+
+負荷を段階的に上げる場合は、`rate` と `duration` の代わりに `stages` を指定します。
+
+```ts
+items: {
+  url: "https://api.example.com/items",
+  stages: [
+    { rate: 10, duration: "30s" },
+    { rate: 100, duration: "1m" },
+    { rate: 500, duration: "1m" },
+  ],
+},
+```
+
+レスポンスタイムの推移は、[レポート](/ja/results)で確認できます。
+
+## 待機時間
+
+ユーザーがページを読む時間などを再現するには、`wait` で待機時間をミリ秒で指定します。
+
+```ts
+import { defineConfig, wait } from "edgeload";
+
+// シナリオの中
+run: async (http) => {
+  await http.get("https://api.example.com/items");
+  await wait(5_000);
+  await http.get("https://api.example.com/items/1");
+},
+```
+
+待機中に `duration` が経過した場合、以降の手順は実行されません。
+
+## スキップされたイテレーション
+
+シナリオの 1 回の実行をイテレーションと呼びます。対象のレスポンスが遅い場合などに、予定の時刻に開始できなかったイテレーションはスキップされ、結果に `iterations were skipped` と表示されます。スキップが発生したテストでは、実際の負荷が設定値を下回っています。
+
+ローカル PC から実行している場合は、`rate` を下げるか、`--cloud` を使用してください。`--cloud` で発生した場合は、`--rate-per-runner` を下げて再実行してください。推奨値は結果に表示されます。
+
+```bash
+npx edgeload run items --cloud --rate-per-runner 5
+```

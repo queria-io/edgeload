@@ -1,50 +1,41 @@
-import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { sequenceMarkdown, markdown } from "./markdown";
-import { html, sequenceHtml, type Compared } from "./page";
-import { previousRun, type Result } from "./result";
+import { csv } from "./csv";
+import { markdown } from "./markdown";
+import { readOptional } from "./project";
+import type { RunRecord } from "./record";
 
-/** Runs listed in a report at most. */
-const LISTED = 100;
+export type Format = "md" | "csv" | "json";
 
-/** A file name that sorts by time, without the extension. */
-export const fileName = (at: number, name: string) =>
-  `${new Date(at).toISOString().slice(0, 19).replaceAll(":", "-")}Z-${name.replace(/[^\w.-]+/g, "-")}`;
+/** The runs `shown` as text. `runs` are all runs of the test, to compare with earlier ones. */
+export const format = (type: Format, shown: RunRecord[], runs: RunRecord[]) =>
+  type === "md" ? markdown(shown, runs) : type === "csv" ? csv(shown) : shown.map((run) => JSON.stringify(run)).join("\n");
 
-async function readResult(file: string): Promise<Result | undefined> {
-  try {
-    const result = JSON.parse(await readFile(file, "utf8"));
-    return result?.status?.id && result.status.total && Array.isArray(result.series) ? result : undefined;
-  } catch { return; }
+const folder = (dir: string, name: string) => join(dir, "results", name.replace(/[^\w.-]+/g, "-"));
+
+/** All runs of a test, oldest first. */
+export async function readRuns(dir: string, name: string): Promise<RunRecord[]> {
+  const path = join(folder(dir, name), "runs.jsonl");
+  const lines = (await readOptional(path) ?? "").split("\n");
+  return lines.flatMap((line, i) => {
+    if (!line.trim()) return [];
+    try {
+      return [JSON.parse(line)];
+    } catch {
+      throw new Error(`Line ${i + 1} of ${path} is not valid JSON. Correct or delete the line`);
+    }
+  });
 }
 
-/** Saves a run as data (.json) and as a report for people (.html) and for AI (.md). Returns the path without the extension. */
-export async function saveRun(dir: string, scenario: string, result: Result) {
-  const results = join(dir, "results");
-  const name = fileName(result.status.startedAt, scenario);
-  await mkdir(results, { recursive: true });
-  await writeFile(join(results, `${name}.json`), `${JSON.stringify(result, null, 2)}\n`);
-
-  const suffix = `${fileName(0, scenario).slice(fileName(0, "").length)}.json`;
-  const files = (await readdir(results)).filter((file) => file.slice(fileName(0, "").length) === suffix).sort().reverse().slice(0, LISTED);
-  const read = await Promise.all(files.map(async (file) => ({ file: file.slice(0, -".json".length), run: await readResult(join(results, file)) })));
-  const same = read.flatMap(({ file, run }) => run?.title === result.title ? [{ file, run }] : []);
-  const names = new Map(same.map(({ file, run }) => [run.status.id, file]));
-  const runs = same.map(({ run }) => run);
-  const compared: Compared = { result, previous: previousRun(result, runs) };
-  await write(join(results, name), [html, markdown], { ...compared, runs }, (id) => names.get(id) ?? id);
-  return { path: join(results, name), compared, name };
+/** Adds a run to the others of the same test. */
+export async function appendRun(dir: string, run: RunRecord) {
+  await mkdir(folder(dir, run.name), { recursive: true });
+  await appendFile(join(folder(dir, run.name), "runs.jsonl"), `${JSON.stringify(run)}\n`);
 }
 
-/** Saves the report of the scenarios of one command. */
-export async function saveSequence(dir: string, sequence: string, runs: { compared: Compared; name: string }[]) {
-  const names = new Map(runs.map(({ compared, name }) => [compared.result.status.id, name]));
-  const path = join(dir, "results", sequence);
-  await write(path, [sequenceHtml, sequenceMarkdown], runs.map(({ compared }) => compared), (id) => names.get(id) ?? id);
+/** Writes the report of all runs and returns its path. */
+export async function writeReport(dir: string, name: string, runs: RunRecord[]) {
+  const path = join(folder(dir, name), "report.md");
+  await writeFile(path, `${markdown(runs, runs)}\n`);
   return path;
 }
-
-type Render<T> = (content: T, file: (id: string) => string) => string;
-
-const write = <T>(path: string, [page, text]: [Render<T>, Render<T>], content: T, file: (id: string) => string) =>
-  Promise.all([writeFile(`${path}.html`, page(content, file)), writeFile(`${path}.md`, text(content, file))]);

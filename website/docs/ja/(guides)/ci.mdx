@@ -1,0 +1,66 @@
+---
+title: CI
+description: 合格条件の設定、終了コード、GitHub Actions での実行
+---
+
+## 合格条件
+
+シナリオの `pass` に合格条件を指定します。
+
+```ts
+items: {
+  url: "https://api.example.com/items",
+  rate: 50,
+  duration: "1m",
+  pass: { p95: "500ms", errorRate: 0.01 },
+},
+```
+
+この例では、p95 が 500 ミリ秒を超えた場合、またはエラー率が 1% を超えた場合に不合格になります。レスポンスタイムの条件には `p50`、`p75`、`p90`、`p95`、`p99`、`max` を指定できます。判定はテストの終了時に、全体の結果に対して行われます。
+
+エラー率が高いときにテストを中断するには、`abortOnErrorRate` を指定します。判定は、リクエストが 100 件完了した時点から始まります。
+
+## 終了コード
+
+| 終了コード | 意味 |
+| --- | --- |
+| `0` | すべてのシナリオが合格 |
+| `1` | 合格条件を満たさない、中断された、成功したリクエストがない、またはリクエストを送信できなかったリージョンがある |
+| `2` | 設定の誤りなどによるコマンドのエラー |
+
+## GitHub Actions
+
+```yaml title=".github/workflows/load-test.yml"
+name: Load test
+on: workflow_dispatch
+
+jobs:
+  load-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: npx edgeload run --note "$GITHUB_SHA" --md >> "$GITHUB_STEP_SUMMARY"
+```
+
+レポートはワークフローの概要ページに表示されます。過去のテストと比較する場合は、ジョブの最後に `results/` をコミットしてください。
+
+GitHub のランナーは、性能と場所が実行ごとに変わります。合格条件には余裕を持たせてください。
+
+### 分散負荷試験
+
+CI で [`--cloud`](/ja/cloud) を使用する場合は、[Cloudflare の API トークン](https://developers.cloudflare.com/fundamentals/api/get-started/create-token/)を作成します。必要な権限は、アカウントの Workers の編集と、対象のゾーンの読み取りです。トークンとアカウント ID は、リポジトリのシークレットに登録します。
+
+```yaml
+concurrency: load-test
+
+# steps の中
+      - run: npx edgeload run --cloud --yes --note "$GITHUB_SHA"
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+```
+
+`concurrency` を設定すると、ワークフローの同時実行によって Worker が上書きされるのを防げます。ローカル PC でも `--cloud` を使用する場合は、CI 用の設定ファイルに別の `name` を指定してください。

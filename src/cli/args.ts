@@ -1,5 +1,6 @@
 import { parseArgs } from "node:util";
 import type { Overrides, Region } from "../protocol";
+import type { Format } from "./report";
 
 export const help = `Usage:
   edgeload https://edgeload.udus.dev/ [options]
@@ -8,6 +9,8 @@ With scenarios in edgeload.config.ts:
   edgeload init [dir] [https://api.example.com/path]
   edgeload run [name ...] [options]
                        Runs these scenarios, or all of them, one after another
+  edgeload report [https://edgeload.udus.dev/] [--last n] [--csv | --json]
+                       Prints the runs so far as Markdown, CSV or JSON Lines
   edgeload deploy      Creates or updates the Worker for --cloud without running a test
   edgeload delete      Deletes the Worker from your account
 
@@ -16,8 +19,11 @@ Options:
   -z, --duration 2m    Length of the test (default for a URL: 10s)
   -H "Name: value"     Header to send, only with a URL; repeat for several
   --note "text"        Shown with the result, to tell runs apart
+  --label key=value    Shown with the result, for example version=1.4.2; repeat for several
+  --fail-fast          Do not run the other scenarios after one fails
   --config file        Config to use (default: the nearest edgeload.config.ts)
-  --json               Print the result as JSON
+  --md, --csv, --json  Print only the results, as Markdown, CSV or JSON Lines, to pipe them to
+                       another command. Everything else goes to standard error
   --version, --help
 
 The requests come from this computer. To send them from several regions at once:
@@ -38,7 +44,7 @@ export const afterInit = (dir?: string, url?: string) => [
 
 const regions: readonly Region[] = ["wnam", "enam", "sam", "weur", "eeur", "apac", "oc", "afr", "me"];
 
-export interface RunFlags { overrides: Overrides; note?: string; json: boolean; cloud: boolean; yes: boolean }
+export interface RunFlags { overrides: Overrides; note?: string; labels: Record<string, string>; format?: Format; failFast: boolean; cloud: boolean; yes: boolean }
 
 type Command = { command: "help" } | { command: "version" } | {
   command: "init"; path?: string; url?: string;
@@ -46,6 +52,8 @@ type Command = { command: "help" } | { command: "version" } | {
   command: "deploy"; config?: string; yes: boolean;
 } | {
   command: "delete"; config?: string;
+} | {
+  command: "report"; url?: string; config?: string; format: Format; last?: number;
 } | ({
   command: "run"; names: string[]; config?: string;
 } & RunFlags) | ({
@@ -71,6 +79,25 @@ function parseHeaders(lines: string[]) {
   }));
 }
 
+const parseLabels = (labels: string[]) => Object.fromEntries(labels.map((label) => {
+  const [, key, value] = /^([\w.-]+)=(.*)$/s.exec(label) ?? [];
+  if (key === undefined || value === undefined) throw new Error("Expected --label key=value");
+  return [key, value];
+}));
+
+const FORMATS = ["md", "csv", "json"] as const;
+
+function parseReport(values: Record<string, unknown>, given: string[], format?: Format): Command {
+  const { config, last } = values;
+  const other = Object.keys(values).find((flag) => !["config", "last", ...FORMATS].includes(flag));
+  if (other) throw new Error(`--${other} is not available with edgeload report`);
+  const [url, ...extra] = given;
+  if (extra.length || (url !== undefined && (!isUrl(url) || config !== undefined))) throw new Error(help);
+  const count = last === undefined ? undefined : Number(last);
+  if (count !== undefined && !(Number.isSafeInteger(count) && count > 0)) throw new Error("--last must be a positive integer");
+  return { command: "report", format: format ?? "md", url, config: typeof config === "string" ? config : undefined, last: count };
+}
+
 export function parseCommand(args: string[]): Command {
   const { values, positionals: [command, path, ...extra] } = parseArgs({
     args, allowPositionals: true,
@@ -83,6 +110,11 @@ export function parseCommand(args: string[]): Command {
       region: { type: "string", multiple: true },
       header: { type: "string", short: "H", multiple: true },
       note: { type: "string" },
+      label: { type: "string", multiple: true },
+      "fail-fast": { type: "boolean" },
+      last: { type: "string" },
+      md: { type: "boolean" },
+      csv: { type: "boolean" },
       json: { type: "boolean" },
       cloud: { type: "boolean" },
       yes: { type: "boolean", short: "y" },
@@ -100,6 +132,10 @@ export function parseCommand(args: string[]): Command {
   }
   const url = command !== undefined && isUrl(command) ? command : undefined;
   const names = [path, ...extra].filter((value) => value !== undefined);
+  const [format, ...otherFormats] = FORMATS.filter((name) => values[name]);
+  if (otherFormats.length) throw new Error("Expected only one of --md, --csv and --json");
+  if (command === "report") return parseReport(values, names, format);
+  if (values.last !== undefined) throw new Error("--last is only available with edgeload report");
   const bare = command === "deploy" || command === "delete";
   if (url ? names.length || values.config !== undefined : (command !== "init" && !bare && command !== "run") || names.some(isUrl) || (bare && names.length > 0)) throw new Error(help);
   if (!url && values.header) throw new Error("-H is only available with a URL. Set headers in your config");
@@ -127,6 +163,9 @@ export function parseCommand(args: string[]): Command {
     if (!region) throw new Error(`Unknown region: ${value}`);
     return region;
   });
-  const flags = { overrides, json: values.json ?? false, cloud, yes, ...(values.note !== undefined && { note: values.note }) };
+  const flags = {
+    overrides, labels: parseLabels(values.label ?? []), failFast: values["fail-fast"] ?? false, cloud, yes, ...(format && { format }),
+    ...(values.note !== undefined && { note: values.note }),
+  };
   return url ? { command: "url", url: new URL(url).href, headers: parseHeaders(values.header ?? []), ...flags } : { command: "run", names, config: values.config, ...flags };
 }

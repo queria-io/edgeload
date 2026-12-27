@@ -1,0 +1,33 @@
+---
+title: Results
+description: Columns of the CSV and fields of the JSON
+---
+
+New versions may add fields and columns. The existing ones keep their name, unit and meaning.
+
+| CSV | JSON | Meaning |
+| --- | --- | --- |
+| `started_at`, `ended_at` | `startedAt`, `endedAt` | When requests were sent, in UTC. Use them to find the CPU or the memory of the target in your monitoring |
+| `name`, `scenario`, `note` | `name`, `scenario`, `note` | Name of the test, name of the scenario or the URL, and your note |
+| `label_<key>` | `labels.<key>` | Your labels |
+| `load`, `duration_s` | `load`, `elapsedMs` | The load that was set, and how long the test ran |
+| `regions` | `regions[].region` | Where the requests came from. `local` is your computer |
+| `criteria` | `options.pass` | The limits of the scenario |
+| `max_ms`, `mean_ms`, `p50_ms`, `p75_ms`, `p90_ms`, `p95_ms`, `p99_ms` | `latencyMs` | Response times in milliseconds. The percentiles are accurate to about 1.5% |
+| `error_rate` | `errorRate` | Share of failed requests (0 to 1). `errors` in the JSON has the number of each kind |
+| `under_800_ms`, `from_800_to_1200_ms`, `from_1200_ms` | `responses` | Number of responses by response time |
+| `requests`, `requests_per_second` | `requests`, `achievedRps` | Completed requests |
+| `skipped_iterations` | `droppedIterations` | Iterations that could not start on time |
+| `result`, `reason` | `result`, `reason` | `ok`, `failed`, `aborted` or `stopped`, and why |
+
+The JSON also has the numbers of each region (`regions`), the course of the test (`series`) and the time the command started, which its scenarios share (`batch`).
+
+## Kinds of errors
+
+| Kind | Cause |
+| --- | --- |
+| `status_4xx`, `status_5xx` | The target answered with this status |
+| `timeout` | No response within `timeout` |
+| `network` | The connection failed |
+| `host_not_allowed` | The host is not in `hosts` |
+| `script_error` | `run` threw an error |

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { distribution, histogram, merge, quantile, record, since, summarize } from "../../src/worker/histogram";
+import { byTime, distribution, histogram, merge, quantile, record, since, summarize } from "../../src/worker/histogram";
 
 it("merges bucket counts and exact scalar aggregates", () => {
   const a = histogram();
@@ -13,6 +13,7 @@ it("merges bucket counts and exact scalar aggregates", () => {
   merge(a, b);
   expect(a).toEqual(all);
   expect(summarize(a)).toMatchObject({ min: 1, max: 1000, mean: 500.5 });
+  expect(byTime(a)).toEqual({ under800ms: 799, from800To1200ms: 201, from1200ms: 0 });
   for (const q of [0.5, 0.9, 0.95, 0.99]) {
     const expected = Math.ceil(q * 1000);
     expect(Math.abs((quantile(a, q) ?? 0) - expected) / expected).toBeLessThan(0.015);
