@@ -1,0 +1,38 @@
+name: Load test
+
+# Runs this version of edgeload against the target in target/, with 100 requests.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  load-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - uses: actions/cache/restore@v6
+        with:
+          path: target/results
+          key: load-test-${{ github.run_id }}
+          restore-keys: load-test-
+      - run: node dist/cli.js run --config target/edgeload.config.ts --note "$GITHUB_SHA" $SEND
+        env:
+          SEND: ${{ github.event_name == 'pull_request' && '--send github' || '' }}
+          GITHUB_TOKEN: ${{ github.token }}
+      - if: ${{ !cancelled() && github.event_name == 'push' }}
+        uses: actions/cache/save@v6
+        with:
+          path: target/results
+          key: load-test-${{ github.run_id }}
