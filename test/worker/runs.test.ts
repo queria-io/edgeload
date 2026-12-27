@@ -73,16 +73,27 @@ it("paces a short run and freezes its final totals", async () => {
   expect(await status(run.id)).toEqual(done);
 }, 8_000);
 
-it("starts a late runner without counting startup time as dropped iterations", async () => {
+it("starts at the time set, and counts what a late runner missed", async () => {
   const runner = env.RUNNER.get(env.RUNNER.newUniqueId());
   const now = Date.now();
   const config = { scenario: "main", values: {}, stages: [{ rate: 10, durationMs: 3_000 }], phase: 0, startAt: now - 1_000, stopAt: now + 2_000, timeoutMs: 100 };
   await runner.start(config);
   try {
     await expect.poll(async () => (await runner.snapshot()).iterations).toBeGreaterThan(0);
-    expect((await runner.snapshot()).droppedIterations).toBe(0);
+    expect((await runner.snapshot()).droppedIterations).toBeGreaterThanOrEqual(10);
   } finally {
     await runner.stop();
+  }
+  const early = env.RUNNER.get(env.RUNNER.newUniqueId());
+  const startAt = Date.now() + 500;
+  await early.start({ ...config, startAt, stopAt: startAt + 2_000 });
+  try {
+    await scheduler.wait(250);
+    expect(await early.snapshot()).toMatchObject({ iterations: 0, droppedIterations: 0 });
+    await expect.poll(async () => (await early.snapshot()).iterations).toBeGreaterThan(0);
+    expect((await early.snapshot()).droppedIterations).toBe(0);
+  } finally {
+    await early.stop();
   }
 });
 
@@ -111,8 +122,8 @@ it("keeps the total rate when each runner starts less than one iteration", async
   const run = await start({ rate: 10, duration: "2s", ratePerRunner: 0.5, regions: ["wnam", "weur", "apac"] });
   const done = await finished(run.id, "done");
   expect(done.regions[0]?.runners).toBe(7);
-  // Runners that start late have less of the 2 seconds left, so only the upper bound is exact.
-  expect(done.total.iterations + done.total.droppedIterations).toBeLessThanOrEqual(20);
+  // Every iteration that was due counts, also the last one before the end.
+  expect(done.total.iterations + done.total.droppedIterations).toBe(20);
   for (const region of done.regions) expect(region.iterations).toBeGreaterThan(0);
 }, 8_000);
 
@@ -265,7 +276,7 @@ it("runs the stages one after another and checks what must pass", async () => {
   const done = await finished(id, "done");
   expect(done.total.iterations + done.total.droppedIterations).toBeGreaterThan(20);
   const page = await (await SELF.fetch(`https://worker.test/r/${id}`)).text();
-  expect(page).toMatch(/<h1>p95 is \d+ ms, more than 100ms<\/h1>/);
+  expect(page).toMatch(/<h1>p95 is [\d.]+ ms, more than 100ms<\/h1>/);
   expect(page).toContain("5/s for 1s, then 30/s for 1s");
   expect(await (await SELF.fetch(`https://worker.test/r/${id}.md`)).text()).toContain("- Criteria: p95 up to 100ms, errors up to 1%");
 }, 8_000);
@@ -296,7 +307,8 @@ it("keeps what it measured when a runner restarts, and says so", async () => {
   await runInDurableObject(runner(), (_: Runner, state) => state.abort("restart")).catch(() => undefined);
   const done = await finished(run.id, "done");
   expect(done.total.restarts).toBe(1);
-  expect(done.total.requests).toBeGreaterThanOrEqual(38);
+  // The runner saves 2 seconds after it got ready, which is 0.3 seconds before the first request.
+  expect(done.total.requests).toBeGreaterThanOrEqual(33);
   expect(done.total.droppedIterations).toBeGreaterThan(0);
   expect(done.total.iterations + done.total.droppedIterations).toBeGreaterThanOrEqual(95);
 }, 12_000);

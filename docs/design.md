@@ -82,6 +82,7 @@ A deploy does not reach all regions at the same time. For some seconds, a region
 
 - The CLI starts a run with `POST /deploys/<deployed>/runs`. Any other version answers `404`, and the CLI asks again.
 - The Coordinator then asks each Runner of the run, and the History object, for its version. The run starts when all of them have the version of the Coordinator. After 15 seconds, it answers `503`, and the CLI asks again for up to 2 minutes.
+- All Runners begin at the same moment, 0.3 seconds per batch of 6 after the start. What a late Runner missed counts as skipped.
 - A finished run fails if a region started no iteration and skipped none.
 
 ## 7. Pricing Inputs & Worked Example

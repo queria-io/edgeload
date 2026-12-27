@@ -28,8 +28,10 @@ export const cloudflare = (token: string): Api => async (method, path, body) => 
  * The current directory comes first, then what earlier `npx wrangler` commands have downloaded.
  */
 async function wrangler(args: string[], output: "pipe" | "show") {
+  // Set by `npx --package=edgeload`. The npx below would take it over and not find Wrangler.
+  const { npm_config_package: _, ...env } = process.env;
   const child = spawn("npx", ["--yes", "--prefer-offline", "wrangler", ...args], {
-    shell: process.platform === "win32",
+    env, shell: process.platform === "win32",
     stdio: output === "pipe" ? ["ignore", "pipe", "ignore"] : ["inherit", 2, "inherit"],
   });
   let text = "";

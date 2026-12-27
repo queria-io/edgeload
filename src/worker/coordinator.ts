@@ -18,6 +18,8 @@ const DRAIN_MS = 1_000;
 /** How long to wait for every region to have this version, before the CLI asks again. */
 const READY_MS = 15_000;
 const READY_INTERVAL_MS = 500;
+/** Time for a batch of runners to get ready, so that all of them start at the same moment. */
+const BATCH_START_MS = 300;
 const MIN_REQUESTS = 100;
 const BATCH_SIZE = 6;
 const MAX_POINTS = 60;
@@ -76,13 +78,13 @@ export class Coordinator extends DurableObject<Env> {
     return this.#serial(async () => {
       const { stages, durationMs, timeoutMs } = validate(options);
       const { regions, runners } = placement(options);
-      const startedAt = Date.now();
+      const startedAt = Date.now() + BATCH_START_MS * Math.ceil(regions.length * runners / BATCH_SIZE);
       const run: Run = { ...labels, id, scenario, options, regions, startedAt, stopAt: startedAt + durationMs, timeoutMs, runners };
       await Promise.all([this.ctx.storage.put("run", run), this.ctx.storage.setAlarm(Math.min(run.stopAt, startedAt + WATCH_MS))]);
       try {
         await this.#fanOut(run, (runner, region, i) => runner.start({
           scenario, values,
-          stages: stages.map((stage) => ({ ...stage, rate: stage.rate / regions.length / runners })), stopAt: run.stopAt, timeoutMs,
+          stages: stages.map((stage) => ({ ...stage, rate: stage.rate / regions.length / runners })), startAt: startedAt, stopAt: run.stopAt, timeoutMs,
           phase: (i * regions.length + region) / (regions.length * runners),
         }));
       } catch (err) {
@@ -157,7 +159,7 @@ export class Coordinator extends DurableObject<Env> {
   /** Adds a point to the series when enough time has passed since the last one. */
   async #measure(run: Run, samples: Stats[], elapsedMs: number) {
     const last = this.#measured ?? (await this.ctx.storage.get("series") ? undefined : { elapsedMs: 0, stats: stats() });
-    const interval = run.ending ? 1_000 : Math.max(WATCH_MS, (run.stopAt - run.startedAt) / MAX_POINTS);
+    const interval = run.ending ? 500 : Math.max(WATCH_MS, (run.stopAt - run.startedAt) / MAX_POINTS);
     // Alarms come a little early or late.
     if (last && elapsedMs - last.elapsedMs < 0.9 * interval) return;
     const all = stats();

@@ -36,7 +36,7 @@ export function failure(status: RunStatus) {
   const exceeded = LATENCIES.flatMap((key) => {
     const limit = pass[key];
     const value = total.latencyMs?.[key] ?? 0;
-    return limit !== undefined && value > milliseconds(limit) ? `${key} is ${Math.ceil(value)} ms, more than ${limit}` : [];
+    return limit !== undefined && value > milliseconds(limit) ? `${key} is ${Number(value.toFixed(1))} ms, more than ${limit}` : [];
   });
   if (pass.errorRate !== undefined && errorRate(total) > pass.errorRate) {
     exceeded.push(`${percent(errorRate(total))} of the requests failed, more than ${percent(pass.errorRate)}`);

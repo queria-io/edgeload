@@ -22,6 +22,8 @@ export interface RunnerConfig {
   stages: RunnerStage[];
   /** Fraction of an iteration (0..1) this runner starts later than the first one, so that runners take turns. */
   phase: number;
+  /** When the first tick is due: the same moment for every runner. */
+  startAt: number;
   stopAt: number;
   timeoutMs: number;
 }
@@ -135,7 +137,7 @@ export class Runner extends DurableObject<WorkerVars> {
     if (!scenario) return void await this.stop();
     const sliceStart = Date.now();
     let savedAt = 0;
-    const firstTickAt = p.firstTickAt ??= sliceStart;
+    const firstTickAt = p.firstTickAt ??= p.config.startAt;
     const end = Math.min(stopAt, sliceStart + SLICE_MS);
     const slots = (tick: number) => iterationsBefore(tick, stages, phase);
     while (!p.closed) {
