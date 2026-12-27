@@ -10,5 +10,5 @@
     "types": ["node"],
     "noEmit": true
   },
-  "include": ["src/protocol.ts", "src/outcome.ts", "src/config.ts", "src/load.ts", "src/lambda/**/*.ts", "src/worker/config.d.ts", "src/cli/**/*.ts", "test/cli/**/*.ts"]
+  "include": ["src/protocol.ts", "src/outcome.ts", "src/config.ts", "src/load.ts", "src/lambda/**/*.ts", "src/worker/config.d.ts", "src/cli/**/*.ts", "src/executable.ts", "test/cli/**/*.ts", "test/executable/**/*.ts"]
 }

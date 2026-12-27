@@ -21,6 +21,8 @@ concurrency:
 
 jobs:
   release:
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     runs-on: ubuntu-latest
     permissions:
       contents: write # tags and GitHub releases
@@ -34,3 +36,48 @@ jobs:
       - uses: queria-io/workflows/npm-release@main
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
+      - id: version
+        # semantic-release writes the version of a new release here.
+        run: node -p "'version=' + require('./package.json').version.replace('0.0.0-semantic-release', '')" >> "$GITHUB_OUTPUT"
+
+  executable:
+    needs: release
+    if: needs.release.outputs.version
+    uses: ./.github/workflows/executable.yml
+    with:
+      version: ${{ needs.release.outputs.version }}
+
+  # Adds the executables to the GitHub release, and points the formula at them.
+  publish:
+    needs: [release, executable]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.release.outputs.version }}
+      HOMEBREW_TAP_KEY: ${{ secrets.HOMEBREW_TAP_KEY }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          path: archives
+          merge-multiple: true
+      - run: gh release upload "v$VERSION" archives/* --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - if: env.HOMEBREW_TAP_KEY
+        uses: actions/checkout@v5
+        with:
+          repository: udus122/homebrew-tap
+          ssh-key: ${{ env.HOMEBREW_TAP_KEY }}
+          path: tap
+      - if: env.HOMEBREW_TAP_KEY
+        run: |
+          mkdir -p tap/Formula
+          node scripts/formula.mjs "$VERSION" archives > tap/Formula/edgeload.rb
+          cd tap
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Formula/edgeload.rb
+          git diff --cached --quiet || git commit -m "edgeload $VERSION"
+          git push

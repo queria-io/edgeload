@@ -36,7 +36,8 @@ async function wrangler(args: string[], output: "pipe" | "show") {
   });
   let text = "";
   child.stdout?.setEncoding("utf8").on("data", (chunk: string) => { text += chunk; });
-  const [code] = await once(child, "close");
+  // Without Node.js, there is no npx.
+  const [code] = await once(child, "close").catch((error: NodeJS.ErrnoException) => { if (error.code !== "ENOENT") throw error; return []; });
   return code === 0 ? text : undefined;
 }
 

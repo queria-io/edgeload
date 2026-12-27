@@ -2,6 +2,7 @@ import { parseArgs } from "node:util";
 import type { Overrides, Region } from "../protocol";
 import { HINTS, isAws, isHint } from "../worker/options";
 import type { Format } from "./report";
+import { COMMAND } from "./root";
 import { nameSend, parseDestination, type Choice } from "./send";
 
 export const help = `Usage:
@@ -50,7 +51,7 @@ eload is a shorter name for the same command.`;
 export const afterInit = (dir?: string, url?: string) => [
   ...(dir ? [`cd ${dir}`] : []),
   url ? "Edit the rate and the scenarios in edgeload.config.ts" : "Set your URL in edgeload.config.ts",
-  "npx edgeload run",
+  `${COMMAND} run`,
 ].map((step, i) => `  ${i + 1}. ${step}`).join("\n");
 
 const PLACES = ["cloudflare", "lambda"] as const;

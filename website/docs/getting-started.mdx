@@ -3,9 +3,26 @@ title: Getting Started
 description: Run your first load test and keep it in a config file
 ---
 
-## Requirements
+## Install
 
-Node.js 22.19 or later
+With Node.js 22.19 or later, run `npx edgeload` without installing anything. The commands in this documentation are written that way.
+
+Without Node.js, install the executable in one of these ways, and type `edgeload` instead of `npx edgeload`.
+
+### Homebrew
+
+```bash
+brew install udus122/tap/edgeload
+```
+
+### Download
+
+```bash
+curl -L https://github.com/udus122/edgeload/releases/latest/download/edgeload-linux-x64.tar.gz | tar xz edgeload
+./edgeload https://edgeload.udus.dev/
+```
+
+Replace `linux-x64` with `linux-arm64`, `darwin-arm64` (Mac with Apple silicon) or `darwin-x64` (Mac with Intel) for your computer. Linux needs glibc 2.28 or later. On Windows, use `npx edgeload`.
 
 ## Run your first test
 

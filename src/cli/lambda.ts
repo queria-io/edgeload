@@ -17,7 +17,8 @@ import { AwsError, zip, type Aws } from "./aws";
 import { confirm } from "./deploy";
 import { publicHosts } from "./guard";
 import { optionsFor } from "./local";
-import { BUNDLE, ROOT, ensureStateDir, readOptional, readSecrets, type Project } from "./project";
+import { BUNDLE, ensureStateDir, readOptional, readSecrets, type Project } from "./project";
+import { ROOT } from "./root";
 import { Rejected, type Sender } from "./run";
 
 const REGION_OF: Record<Hint, AwsRegion> = {

@@ -11,6 +11,7 @@ import { awsRegions, deployLambda, lambda, undeployLambda } from "./lambda";
 import { local } from "./local";
 import { lastBatches } from "./record";
 import { format, readRuns } from "./report";
+import { COMMAND } from "./root";
 import { runAll } from "./run";
 import { sendTo } from "./send";
 import { validate } from "../worker/options";
@@ -45,7 +46,7 @@ async function main(args: string[]) {
     checkRegions(options.on, regions);
     if (options.on === "lambda") await deployLambda(aws(awsCredentials()), project, awsRegions(regions), options.yes);
     else await deploy(project, options.yes);
-    return console.log(`Ready. Start the test with: npx edgeload run --on ${options.on}`);
+    return console.log(`Ready. Start the test with: ${COMMAND} run --on ${options.on}`);
   }
   if (options.command === "delete") {
     if (options.on === "lambda") await undeployLambda(aws(awsCredentials()), project, awsRegions(regionsOf(project, project.scenarios)));
