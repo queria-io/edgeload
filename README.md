@@ -52,10 +52,23 @@ npx edgeload https://api.example.com/v1/x --note "added an index"
 
 The page shows the response times during the test, by region and as a chart. It compares them with the previous run that had the same rate, duration and regions, and lists the latest 100 runs of the same test with their `--note`. Runs belong to the same test when they have the same URL or scenario name.
 
+- For AI agents, the same link returns Markdown when they ask for it (`Accept: text/markdown`), or with `.md` at the end. `.json` returns the data.
 - When you [run several scenarios](#write-a-config), you get one link that lists all of them.
 - Anyone with the link can see the page and the other runs of the same test. The link cannot be guessed, and it cannot be used to start a run. To require a login, put [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/) in front of `/r/*`.
 - To keep a copy, save the page in your browser. It has no scripts or external files.
-- The Worker keeps the latest 1,000 results. Deleting the Worker deletes them.
+- The Worker keeps the latest 1,000 results. Deleting the Worker deletes them, but not the [files](#query-the-results).
+
+## Query the Results
+
+Each run is also saved as a JSON file in `results/`, next to your config (for a URL, in `~/.edgeload/url/results`). The files need no server, and you can commit them. For example, [DuckDB](https://duckdb.org/) reads them as one table:
+
+```sql
+SELECT title, note, status.total.latencyMs.p95 AS p95
+FROM 'results/*.json'
+ORDER BY status.startedAt;
+```
+
+A file has the URL or the scenario name, your note, the settings and the numbers. It has no headers, response bodies or secrets, but check that the URL and the note have none before you share it.
 
 ## Write a Config
 

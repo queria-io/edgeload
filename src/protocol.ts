@@ -73,7 +73,8 @@ export interface WorkerVars {
 //
 // Without the token, for anyone who has the id of a finished run or of a sequence:
 //
-//   GET    /r/:id                              -> 200 result page
+//   GET    /r/:id                              -> 200 result page; Markdown if Accept has text/markdown
+//   GET    /r/:id.md, /r/:id.json             -> 200 the same as Markdown or data
 //
 // Options come from the bundled config. A request URL whose host is not in
 // ALLOWED_HOSTS fails that request with error kind "host_not_allowed".

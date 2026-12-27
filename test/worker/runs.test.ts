@@ -182,6 +182,13 @@ it("shares the result of a finished run by its link only", async () => {
   expect(body).toContain("before");
   expect(await (await page(first.id)).text()).not.toContain("previous run");
 
+  const forAi = await SELF.fetch(`https://worker.test/r/${second.id}`, { headers: { Accept: "text/markdown, */*" } });
+  expect(forAi.headers.get("Content-Type")).toContain("text/markdown");
+  const text = await forAi.text();
+  expect(text).toContain("# Load test of \\<b\\>search\\</b\\>");
+  expect(text).toMatch(/\| p95 \(ms\) \| [\d.,]+ \| [\d.,]+ \|/);
+  expect(text).toContain(`https://worker.test/r/${first.id}.md`);
+  expect(await (await page(`${second.id}.json`)).json()).toMatchObject({ note: "after", status: { id: second.id } });
   expect((await page(crypto.randomUUID())).status).toBe(404);
   expect((await SELF.fetch(`https://worker.test/runs/${second.id}`)).status).toBe(401);
 }, 15_000);
@@ -207,6 +214,7 @@ it("shows the scenarios of one command on one page, in order", async () => {
   expect(body.indexOf(`href="${ids[0]}"`)).toBeGreaterThan(0);
   expect(body.indexOf(`href="${ids[1]}"`)).toBeGreaterThan(body.indexOf(`href="${ids[0]}"`));
   expect(await page(ids[0] ?? "")).toContain(`href="${sequence}"`);
+  expect(await page(`${sequence}.md`)).toMatch(/\| main \| ok \|.*\n\| broken \| failed \|/);
 }, 12_000);
 
 it("sends a GET request to the url of a scenario", async () => {

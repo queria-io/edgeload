@@ -2,6 +2,7 @@ import config from "edgeload-config";
 import type { StartRunRequest } from "../protocol";
 import { type Env } from "./coordinator";
 import { validate } from "./options";
+import { markdown, sequenceMarkdown } from "./markdown";
 import { html, sequenceHtml } from "./page";
 
 export { History } from "./history";
@@ -19,15 +20,23 @@ async function authorized(header: string | null, token: string | undefined) {
 const ID = /^[0-9a-f-]{36}$/;
 const label = (value: unknown) => typeof value === "string" ? value.slice(0, 500) : "";
 
+const TYPES = { html: "text/html", md: "text/markdown", json: "application/json" };
+type Format = keyof typeof TYPES;
+
 /** For anyone who has the link: the id is random and cannot be guessed. */
-async function resultPage(id: string, env: Env) {
+async function resultPage(base: string, id: string, format: Format, env: Env) {
   const history = env.HISTORY.getByName("history");
   const page = await history.page(id);
   const sequence = page ? [] : await history.sequence(id);
   if (!page && !sequence.length) return new Response("Not found", { status: 404 });
-  return new Response(page ? html(page) : sequenceHtml(sequence), {
+  const body = {
+    html: () => page ? html(page) : sequenceHtml(id, sequence),
+    md: () => page ? markdown(page, base) : sequenceMarkdown(sequence, base),
+    json: () => JSON.stringify(page ? page.result : sequence.map(({ result }) => result)),
+  };
+  return new Response(body[format](), {
     headers: {
-      "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store",
+      "Content-Type": `${TYPES[format]}; charset=utf-8`, Vary: "Accept", "Cache-Control": "no-store",
       "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'",
       "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff", "X-Robots-Tag": "noindex",
     },
@@ -37,8 +46,12 @@ async function resultPage(id: string, env: Env) {
 export default {
   async fetch(request: Request, env: Env) {
     const url = new URL(request.url);
-    const shared = /^\/r\/([0-9a-f-]{36})$/.exec(url.pathname)?.[1];
-    if (shared && request.method === "GET") return resultPage(shared, env);
+    const [, shared, extension] = /^\/r\/([0-9a-f-]{36})(\.md|\.json)?$/.exec(url.pathname) ?? [];
+    if (shared && request.method === "GET") {
+      // AI agents that ask for Markdown get it from the link that people open.
+      const markdownFirst = extension === ".md" || (!extension && request.headers.get("Accept")?.includes("text/markdown"));
+      return resultPage(`${url.origin}/r/`, shared, extension === ".json" ? "json" : markdownFirst ? "md" : "html", env);
+    }
     if (!await authorized(request.headers.get("Authorization"), env.EDGELOAD_TOKEN)) {
       return new Response("Unauthorized", { status: 401 });
     }

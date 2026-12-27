@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { mkdir, writeFile } from "node:fs/promises";
+import { join, relative } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { MAX_IN_FLIGHT, type RunStatus, type StartRunRequest } from "../protocol";
 import { validate } from "../worker/options";
@@ -66,6 +68,9 @@ export async function runAll(dir: string, requests: StartRunRequest[], json: boo
     try {
       const { status, api, interrupted } = await run(dir, { ...request, sequence }, json);
       page = new URL(`/r/${sequence ?? status.id}`, api);
+      await save(dir, request.scenario, status, api).catch((error) => {
+        console.error(`Could not save the result: ${error instanceof Error ? error.message : error}`);
+      });
       const result = outcome(status);
       ended.push({ title, result, status });
       if (result !== "ok") code = Math.max(code, 1);
@@ -87,6 +92,18 @@ export async function runAll(dir: string, requests: StartRunRequest[], json: boo
   }
   if (page) (json ? console.error : console.log)(`${sequence ? "\n" : ""}Results: ${page}`);
   return code;
+}
+
+/** Keeps the result as a file, so that it outlives the Worker. */
+async function save(dir: string, scenario: string, { id, startedAt }: RunStatus, api: URL) {
+  const response = await fetch(new URL(`/r/${id}.json`, api), { redirect: "error", signal: AbortSignal.timeout(30_000) });
+  if (!response.ok) throw new Error(`the Worker returned HTTP ${response.status}`);
+  const result = JSON.stringify(await response.json(), null, 2);
+  const time = new Date(startedAt).toISOString().slice(0, 19).replaceAll(":", "-");
+  await mkdir(join(dir, "results"), { recursive: true });
+  const file = join(dir, "results", `${time}Z-${scenario.replace(/[^\w.-]+/g, "-")}.json`);
+  await writeFile(file, `${result}\n`);
+  console.error(`Saved ${relative(process.cwd(), file)}`);
 }
 
 async function run(dir: string, request: StartRunRequest, json: boolean) {

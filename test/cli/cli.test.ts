@@ -1,8 +1,8 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RunStatus } from "../../src/protocol";
 import { failure } from "../../src/outcome";
 import { afterInit, parseCommand } from "../../src/cli/args";
@@ -253,6 +253,13 @@ describe("deployed config", () => {
 });
 
 describe("run results", () => {
+  let dir = "";
+  beforeEach(async () => { dir = await mkdtemp(join(tmpdir(), "edgeload-cli-")); });
+  afterEach(() => rm(dir, { recursive: true, force: true }));
+  /** `api` answers everything but the saved results. */
+  const stubWorker = (api: typeof fetch) => vi.stubGlobal("fetch", async (url: URL, init: RequestInit) =>
+    url.pathname.startsWith("/r/") ? Response.json({ title: url.pathname }) : api(url, init));
+
   it("formats the distribution, the regions and the reason for aborting", () => {
     const twoRegions = { ...sample, regions: [...sample.regions, { ...totals, region: "apac" as const, runners: 1 }] };
     expect(formatSummary(twoRegions, "scenario.js")).toBe(`scenario.js
@@ -320,13 +327,15 @@ Run aborted: error rate threshold exceeded after 2.0s`);
         return Response.json({ ...sample, state: "running" });
       })
       .mockResolvedValueOnce(Response.json(stopped));
-    vi.stubGlobal("fetch", fetch);
+    stubWorker(fetch);
     try {
-      await expect(runAll(".", [{ scenario: "scenario.js", overrides: { rate: 24 } }], true)).resolves.toBe(1);
+      await expect(runAll(dir, [{ scenario: "scenario.js", overrides: { rate: 24 } }], true)).resolves.toBe(1);
       expect(fetch.mock.calls.map(([url, init]) => [String(url), init?.method])).toEqual([
         ["http://localhost/runs", "POST"], ["http://localhost/runs/sample", "DELETE"],
       ]);
       expect(log).toHaveBeenCalledExactlyOnceWith(JSON.stringify(stopped));
+      expect(await readdir(join(dir, "results"))).toEqual(["1970-01-01T00-00-00Z-scenario.js.json"]);
+      expect(JSON.parse(await readFile(join(dir, "results/1970-01-01T00-00-00Z-scenario.js.json"), "utf8"))).toEqual({ title: "/r/sample.json" });
     } finally {
       vi.unstubAllGlobals();
       credentials.mockRestore();
@@ -342,10 +351,10 @@ Run aborted: error rate threshold exceeded after 2.0s`);
       .mockRejectedValueOnce(new TypeError("fetch failed"))
       .mockResolvedValueOnce(Response.json({ ...sample, state: "done" }))
       .mockResolvedValueOnce(Response.json({ error: "Invalid regions" }, { status: 400 }));
-    vi.stubGlobal("fetch", fetch);
+    stubWorker(fetch);
     try {
-      await expect(runAll(".", [{ scenario: "scenario.js" }], true)).resolves.toBe(0);
-      await expect(runAll(".", [{ scenario: "scenario.js" }], true)).rejects.toThrow("POST /runs returned HTTP 400: Invalid regions");
+      await expect(runAll(dir, [{ scenario: "scenario.js" }], true)).resolves.toBe(0);
+      await expect(runAll(dir, [{ scenario: "scenario.js" }], true)).rejects.toThrow("POST /runs returned HTTP 400: Invalid regions");
     } finally {
       vi.unstubAllGlobals();
       credentials.mockRestore();
@@ -363,9 +372,9 @@ Run aborted: error rate threshold exceeded after 2.0s`);
       const error = vi.spyOn(console, "error").mockImplementation(() => {});
       const fetch = vi.fn<typeof globalThis.fetch>();
       for (const response of responses) fetch.mockImplementationOnce(response);
-      vi.stubGlobal("fetch", fetch);
+      stubWorker(fetch);
       try {
-        const code = await runAll(".", requests, false);
+        const code = await runAll(dir, requests, false);
         const bodies = fetch.mock.calls.map(([, init]) => JSON.parse(String(init?.body ?? "{}")));
         return { code, bodies, output: log.mock.calls.flat().join("\n") };
       } finally {

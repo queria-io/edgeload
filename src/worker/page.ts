@@ -17,14 +17,14 @@ const REGION_NAMES: Record<string, string> = {
 };
 
 const escape = (value: string) => value.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-const integer = (value: number) => Math.round(value).toLocaleString("en-US");
-const ms = (value: number) => value < 10 ? value.toFixed(1) : integer(value);
+export const integer = (value: number) => Math.round(value).toLocaleString("en-US");
+export const ms = (value: number) => value < 10 ? value.toFixed(1) : integer(value);
 const errorCount = ({ status: { total } }: Result) => Object.values(total.errors).reduce((sum, count) => sum + count, 0);
-const errorRate = (result: Result) => result.status.total.requests ? errorCount(result) / result.status.total.requests : 0;
-const percent = (value: number) => `${(100 * value).toFixed(2)}%`;
+export const errorRate = (result: Result) => result.status.total.requests ? errorCount(result) / result.status.total.requests : 0;
+export const percent = (value: number) => `${(100 * value).toFixed(2)}%`;
 /** Such as "Dec 27, 08:40". */
 const shortTime = (at: number) => new Date(at).toLocaleString("en-US", { timeZone: "UTC", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
-const time = (at: number) => `${new Date(at).toISOString().slice(0, 16).replace("T", " ")} UTC`;
+export const time = (at: number) => `${new Date(at).toISOString().slice(0, 16).replace("T", " ")} UTC`;
 
 const STYLE = `
 :root{color-scheme:light dark;--bg:light-dark(#fff,#191919);--ink:light-dark(#191919,#efefef);--sub:light-dark(#666,#9c9c9c);--line:light-dark(#e6e6e6,#333);--now:light-dark(#257de0,#338ced);--hi:light-dark(#f47230,#e76624);--old:light-dark(#c4c4c4,#5c5c5c);--good:light-dark(#006c10,#0aac23);--bad:light-dark(#c42d2e,#eb6263);--tint:light-dark(#f1f7fe,#1d2733)}
@@ -62,7 +62,7 @@ footer{padding-bottom:40px;font-size:13px;color:var(--sub)}
 @media(max-width:640px){.two{grid-template-columns:minmax(0,1fr)}.keys{grid-template-columns:repeat(2,minmax(0,1fr))}}
 `;
 
-function headline({ result, previous }: Page) {
+export function headline({ result, previous }: Compared) {
   const { state, reason, total } = result.status;
   if (state !== "done") return `The run was ${state}${reason ? `: ${reason}` : ""}`;
   if (!total.latencyMs) return "No request got a response";
@@ -148,23 +148,23 @@ function table({ result, runs }: Page) {
   return `<div class="scroll"><table><thead><tr><th>Date (UTC)</th><th class="note">Note</th><th>p95</th><th>Errors</th><th>p50</th><th>p99</th><th>Rate</th><th>Duration</th></tr></thead><tbody>${runs.map(row).join("")}</tbody></table></div>`;
 }
 
-const document = (title: string, body: string) => `<!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="robots" content="noindex"><title>${escape(title)} – edgeload</title><style>${STYLE}</style></head><body>
+const document = (title: string, id: string, body: string) => `<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="robots" content="noindex"><title>${escape(title)} – edgeload</title><link rel="alternate" type="text/markdown" href="${id}.md"><link rel="alternate" type="application/json" href="${id}.json"><style>${STYLE}</style></head><body>
 ${body}
-<footer>Anyone with this link can see these results. It cannot be used to start a run.</footer>
+<footer>Anyone with this link can see these results. It cannot be used to start a run. For AI: add .md or .json to the link.</footer>
 </body></html>`;
 
 /** The runs of one command, in the order they ran. */
-export function sequenceHtml(runs: Compared[]) {
+export function sequenceHtml(id: string, runs: Compared[]) {
   const passed = runs.filter(({ result }) => outcome(result.status) === "ok").length;
   const [first] = runs;
   const rows = runs.map(({ result, previous }) => {
-    const { id, total, options } = result.status;
+    const { id: run, total, options } = result.status;
     const state = outcome(result.status);
     const p95 = total.latencyMs ? `${ms(total.latencyMs.p95)}${change(total.latencyMs.p95, previous?.status.total.latencyMs?.p95, ms)}` : "–";
-    return `<tr><td class="note"><a href="${id}">${escape(result.title)}</a></td><td class="${state === "ok" ? "good" : "bad"}">${state}</td><td>${p95}</td><td>${percent(errorRate(result))}${change(errorRate(result), previous ? errorRate(previous) : undefined, percent)}</td><td>${integer(total.requests)}</td><td>${total.achievedRps.toFixed(1)}</td><td>${options.rate}</td><td>${options.duration}</td></tr>`;
+    return `<tr><td class="note"><a href="${run}">${escape(result.title)}</a></td><td class="${state === "ok" ? "good" : "bad"}">${state}</td><td>${p95}</td><td>${percent(errorRate(result))}${change(errorRate(result), previous ? errorRate(previous) : undefined, percent)}</td><td>${integer(total.requests)}</td><td>${total.achievedRps.toFixed(1)}</td><td>${options.rate}</td><td>${options.duration}</td></tr>`;
   }).join("");
-  return document("Scenarios", `<header><h1>${passed} of ${runs.length} scenarios ended without a failure</h1>
+  return document("Scenarios", id, `<header><h1>${passed} of ${runs.length} scenarios ended without a failure</h1>
 <p>${first ? time(first.result.status.startedAt) : ""}${first?.result.note ? ` · ${escape(first.result.note)}` : ""}</p></header>
 <section><h2>Scenarios, in the order they ran</h2><p class="sub">Response times are in milliseconds. Changes are from the previous run with the same settings. Select a scenario for its details.</p>
 <div class="scroll"><table><thead><tr><th class="note">Scenario</th><th>Result</th><th>p95</th><th>Errors</th><th>Requests</th><th>Req/s</th><th>Rate</th><th>Duration</th></tr></thead><tbody>${rows}</tbody></table></div></section>`);
@@ -175,7 +175,7 @@ export function html(page: Page) {
   const { title, note, sequence, status } = page.result;
   const { options, startedAt, total } = status;
   const errors = Object.entries(total.errors).map(([kind, count]) => `${kind} ${integer(count)}`).join(", ");
-  return document(title, `<header>${sequence ? `<p><a href="${sequence}">All scenarios</a></p>` : ""}<p class="title">${escape(title)}</p><h1>${escape(headline(page))}</h1>
+  return document(title, status.id, `<header>${sequence ? `<p><a href="${sequence}">All scenarios</a></p>` : ""}<p class="title">${escape(title)}</p><h1>${escape(headline(page))}</h1>
 <p>${time(startedAt)} · ${options.rate}/s for ${options.duration} · from ${status.regions.map(({ region }) => region).join(", ")}${note ? ` · ${escape(note)}` : ""}</p>${keys(page)}
 ${errors ? `<p style="margin-top:12px">Errors: ${escape(errors)}</p>` : ""}</header>
 ${timeline(page)}
