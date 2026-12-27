@@ -1,7 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
-import type { Finished, Options, Point, Region, RunStatus, WorkerVars } from "../protocol";
+import type { Finished, Hint, Options, Point, RunStatus, WorkerVars } from "../protocol";
 import type { Runner } from "./runner";
-import { validate } from "./options";
+import { isHint, validate } from "./options";
 import { distribution } from "./histogram";
 import { point, seriesInterval, type Measured } from "./series";
 import { add, stats, totals, type Stats } from "./stats";
@@ -23,12 +23,13 @@ const BATCH_START_MS = 300;
 const KEEP_MS = 86_400_000;
 const MIN_REQUESTS = 100;
 const BATCH_SIZE = 6;
+const MAX_RATE_PER_RUNNER = 50;
 
 interface Run {
   id: string;
   scenario: string;
   options: Options;
-  regions: Region[];
+  regions: Hint[];
   runners: number;
   startedAt: number;
   stopAt: number;
@@ -38,8 +39,12 @@ interface Run {
 }
 
 /** The regions of a run and the runners in each. */
-function placement(options: Options) {
-  const { maxRate, regions, ratePerRunner } = validate(options);
+export function placement(options: Options) {
+  const { ratePerRunner = MAX_RATE_PER_RUNNER } = options;
+  const { maxRate, regions: given } = validate(options);
+  const regions = given.filter(isHint);
+  if (regions.length < given.length) throw new Error("Invalid regions: Cloudflare has no regions of AWS");
+  if (ratePerRunner > MAX_RATE_PER_RUNNER) throw new Error(`Invalid ratePerRunner: expected at most ${MAX_RATE_PER_RUNNER} on Cloudflare`);
   return { regions, runners: Math.max(1, Math.ceil(maxRate / regions.length / ratePerRunner)) };
 }
 

@@ -9,7 +9,7 @@ class HttpError extends Error {
 
 async function errorDetail(response: Response) {
   try {
-    if (response.status === 401) return ". The Worker has a different token, for example from a deploy on another computer. Run edgeload deploy";
+    if (response.status === 401) return ". The Worker has a different token, for example from a deploy on another computer. Run edgeload deploy --on cloudflare";
     const { error } = await response.json();
     return typeof error === "string" ? `: ${error}` : "";
   } catch { return ""; }
@@ -25,7 +25,7 @@ const isSpreading = (error: unknown) => !(error instanceof Rejected) && (!(error
 /** Sends the requests from the Worker that is deployed. */
 export const cloud = (dir: string): Sender => async (request, signal) => {
   const { url, token, deployed } = await readCredentials(dir);
-  if (!url || !token || !deployed) throw new Error("Nothing is deployed yet. Run edgeload deploy first");
+  if (!url || !token || !deployed) throw new Error("Nothing is deployed yet. Run edgeload deploy --on cloudflare first");
   async function call(method: string, path: string, body?: StartRunRequest) {
     const response = await fetch(new URL(path, url), {
       method, redirect: "error", signal: AbortSignal.timeout(30_000),

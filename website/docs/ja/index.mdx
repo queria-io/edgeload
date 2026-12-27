@@ -19,11 +19,11 @@ npx edgeload https://edgeload.udus.dev/
 
 ## 実行環境
 
-| | ローカル PC（既定） | Cloudflare Workers（`--cloud`） |
+| | ローカル PC（既定） | クラウド（`--on`） |
 | --- | --- | --- |
 | 送信元 | 1 か所 | 複数のリージョン |
 | テストできるホスト | `localhost` や社内ネットワークを含む任意のホスト | 所有権を確認できた公開ホスト |
-| 必要なもの | Node.js | Node.js、Cloudflare の Workers Paid プラン |
+| 必要なもの | Node.js | Node.js と、Cloudflare（Workers Paid プラン）または AWS のアカウント |
 | 主な用途 | 開発中の計測、CI | 地域ごとのレスポンスタイムの計測、大きな負荷 |
 
 設定ファイルとレポートの形式は共通です。
@@ -40,5 +40,5 @@ npx edgeload https://edgeload.udus.dev/
 ## ドキュメントの構成
 
 - [はじめに](/ja/getting-started): 最初のテストの手順
-- ガイド: [シナリオ](/ja/scenarios)、[認証](/ja/logins)、[レポート](/ja/results)、[結果の共有](/ja/sharing)、[分散負荷試験](/ja/cloud)、[CI](/ja/ci)、[AI エージェント](/ja/ai-agents)
+- ガイド: [シナリオ](/ja/scenarios)、[認証](/ja/logins)、[レポート](/ja/results)、[結果の共有](/ja/sharing)、[分散負荷試験](/ja/cloud)（[Cloudflare Workers](/ja/cloudflare)、[AWS Lambda](/ja/lambda)）、[CI](/ja/ci)、[AI エージェント](/ja/ai-agents)
 - リファレンス: [コマンドライン](/ja/cli)、[設定ファイル](/ja/configuration)、[結果の項目](/ja/result-fields)、[トラブルシューティング](/ja/troubleshooting)、[仕組みと制限](/ja/how-it-works)

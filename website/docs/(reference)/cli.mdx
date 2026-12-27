@@ -11,8 +11,8 @@ description: Commands, flags and exit codes
 | `edgeload init [dir] [url]` | Creates `edgeload.config.ts` |
 | `edgeload run [name ...]` | Runs the scenarios you name, or all of them |
 | `edgeload report [url]` | Prints the [report](/results) of the runs so far |
-| `edgeload deploy` | Creates or updates the Worker for `--cloud` without running a test |
-| `edgeload delete` | Deletes the Worker from your account |
+| `edgeload deploy --on <place>` | Creates or updates what `--on` needs, without running a test |
+| `edgeload delete --on <place>` | Deletes it from your account |
 
 `eload` is a shorter name for `edgeload`.
 
@@ -29,10 +29,10 @@ description: Commands, flags and exit codes
 | `--config` | Config to use. Default: the nearest `edgeload.config.ts` in this directory or above |
 | `--md`, `--csv`, `--json` | Prints only the results, as Markdown, CSV or [JSON Lines](/results#other-tools) |
 | `--last` | Number of the latest tests to print, only with `report` |
-| `--cloud` | Sends the requests from [several regions](/cloud) instead of your computer |
-| `--region` | Region to send from, only with `--cloud`. Repeat it for several |
-| `--rate-per-runner` | Iterations one runner starts per second at most, only with `--cloud` |
-| `-y`, `--yes` | Creates the Worker without asking first, only with `--cloud` or `deploy` |
+| `--on cloudflare`, `--on lambda` | Sends the requests from [several regions](/cloud) instead of your computer |
+| `--region` | Region to send from, only with `--on`. Repeat it for several |
+| `--rate-per-runner` | Iterations one runner starts per second at most, only with `--on` |
+| `-y`, `--yes` | Creates it without asking first, only with `--on` or `deploy` |
 
 With `edgeload run`, the flags apply to every scenario. `--rate` and `--duration` together replace `stages`.
 

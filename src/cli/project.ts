@@ -190,7 +190,7 @@ export default defineConfig({
 `, { flag: "wx" });
 }
 
-/** The project behind `edgeload <url>`. One for all URLs, so that --cloud leaves only one Worker in the account. */
+/** The project behind `edgeload <url>`. One for all URLs, so that --on leaves only one Worker or function in the account. */
 export async function urlProject(url: string, dir = join(homedir(), ".edgeload", "url")) {
   const target = new URL(url);
   await mkdir(dir, { recursive: true });

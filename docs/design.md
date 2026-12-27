@@ -1,6 +1,6 @@
 # edgeload Design Notes
 
-These notes are about `--cloud`. Without it, `src/cli/local.ts` sends the requests from Node.js, with the same steps, histogram and options as a Runner.
+These notes are about `--on cloudflare`; section 8 is about `--on lambda`. Without `--on`, `src/cli/local.ts` sends the requests from Node.js, with the same steps, histogram and options as a Runner.
 
 Architecture decisions derived from Cloudflare Workers / Durable Objects platform limits and `workerd` runtime behavior. Values marked **estimate (unmeasured)** have not been benchmarked against production Cloudflare infrastructure. All types and HTTP endpoints match [`src/protocol.ts`](../src/protocol.ts).
 
@@ -110,6 +110,15 @@ A deploy does not reach all regions at the same time. For some seconds, a region
   - Worst-case including 140 s non-hibernateable idle tail: `22 × (120 + 140) × 0.125 =` **715 GB-s** (0.18% of included; **$0.0089** overage).
 - **DO SQLite Storage:** < 100 metadata rows written, < 1 KB (**estimate (unmeasured)**) → **$0.00**.
 - **Total:** **$0.00 incremental** within the $5/month included allowance (~560 such runs/month fit in the 400,000 GB-s quota), or **~$0.004–$0.009 per run** at marginal overage rates (dominated by DO duration).
+
+## 8. AWS Lambda
+
+With `--on lambda`, there is no coordinator in the cloud. The CLI invokes one function for each runner and waits for its answer, so the function needs no address, no storage and no permissions.
+
+- A test is cut into parts of 5 seconds. Each part is invoked 1.5 seconds early and waits for its start, so that a cold start does not delay it. A long invocation would go on after the CLI is gone; a part ends the load within seconds.
+- Before the test, the CLI asks each function for its time and corrects the difference between the two clocks. All runners follow one schedule: a part sends exactly the iterations that are due in its 5 seconds, so none is sent twice or left out between two parts.
+- An iteration belongs to the part in which it starts. The function answers when its iterations have ended, so slow responses are in the result.
+- A function has 1,769 MB of memory, which is one vCPU, and at most 500 requests in flight, half of the files it can open.
 
 ## References
 

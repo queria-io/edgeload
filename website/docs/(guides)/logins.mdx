@@ -35,7 +35,7 @@ export default defineConfig({
 API_KEY=... npx edgeload run
 ```
 
-The values are not saved in the config or the results. With `--cloud`, they are stored as secrets of the Worker in your Cloudflare account.
+The values are not saved in the config or the results. With `--on cloudflare`, they are stored as secrets of the Worker in your account. With `--on lambda`, they are passed with each invocation and not stored.
 
 ## Logins
 
@@ -72,7 +72,7 @@ export default defineConfig({
 });
 ```
 
-The return value of `setup` is passed to `run` and `headers`, and must be valid as JSON. With `--cloud`, the Worker keeps it only during the test. The token must stay valid until the test ends.
+The return value of `setup` is passed to `run` and `headers`, and must be valid as JSON. With `--on cloudflare`, the Worker keeps it only during the test. The token must stay valid until the test ends.
 
 To test with several users, return a list of tokens from `setup` and pick one in `run`:
 
@@ -87,4 +87,4 @@ run: async (http, { tokens }) => {
 
 From your computer, you can test any API that your computer can reach, including those on an internal network.
 
-With `--cloud`, requests come from Cloudflare's network, and their IP addresses are not fixed. APIs that only accept certain IP addresses, or that are only reachable from an internal network, cannot be tested.
+With `--on`, requests come from the network of Cloudflare or AWS, and their IP addresses are not fixed. APIs that only accept certain IP addresses, or that are only reachable from an internal network, cannot be tested.

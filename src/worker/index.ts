@@ -1,6 +1,6 @@
 import config from "edgeload-config";
 import type { StartRunRequest } from "../protocol";
-import { type Env } from "./coordinator";
+import { placement, type Env } from "./coordinator";
 import { runOptions } from "./options";
 
 export { Coordinator } from "./coordinator";
@@ -39,6 +39,7 @@ export default {
           throw new Error("Invalid run overrides");
         }
         options = runOptions(scenario, overrides);
+        placement(options);
       } catch (err) {
         return Response.json({ error: err instanceof Error ? err.message : "Invalid run options" }, { status: 400 });
       }

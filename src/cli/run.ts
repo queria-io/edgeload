@@ -1,8 +1,9 @@
 import { homedir } from "node:os";
 import { relative, sep } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { MAX_IN_FLIGHT, type Finished, type Point, type RunStatus, type StartRunRequest } from "../protocol";
-import { validate } from "../worker/options";
+import { MAX_IN_FLIGHT as ON_CLOUDFLARE, type Finished, type Point, type RunStatus, type StartRunRequest } from "../protocol";
+import { MAX_IN_FLIGHT as ON_LAMBDA } from "../lambda/protocol";
+import { isAws, validate } from "../worker/options";
 import { failure } from "../outcome";
 import type { Project } from "./project";
 import { toRecord, type RunRecord } from "./record";
@@ -28,7 +29,7 @@ const twoDigits = (value: number) => Number(value.toPrecision(2));
 export function droppedAdvice({ options, regions, total }: RunStatus) {
   if (!total.droppedIterations) return;
   if (regions.every(({ region }) => region === "local")) {
-    return `${total.droppedIterations} iterations were skipped because this computer was busy or had too many open requests. Try a lower --rate, or --cloud to send from Cloudflare.`;
+    return `${total.droppedIterations} iterations were skipped because this computer was busy or had too many open requests. Try a lower --rate, or --on cloudflare or --on lambda.`;
   }
   const start = `${total.droppedIterations} iterations were skipped because the runners were busy.`;
   const runners = regions.reduce((sum, region) => sum + region.runners, 0);
@@ -36,7 +37,7 @@ export function droppedAdvice({ options, regions, total }: RunStatus) {
   // An iteration holds one of the runner's slots while its requests wait, one after another.
   const iterationSeconds = total.latencyMs && total.iterations
     ? (total.latencyMs.p95 / 1000) * Math.max(1, total.requests / total.iterations) : 0;
-  const suggested = iterationSeconds ? twoDigits(0.8 * MAX_IN_FLIGHT / iterationSeconds) : Infinity;
+  const suggested = iterationSeconds ? twoDigits(0.8 * (regions.some(({ region }) => isAws(region)) ? ON_LAMBDA : ON_CLOUDFLARE) / iterationSeconds) : Infinity;
   return suggested < current
     ? `${start} Try --rate-per-runner ${suggested} (now ${twoDigits(current)}), so that more runners share the rate.`
     : `${start} Try a lower --rate or more regions.`;
@@ -57,7 +58,7 @@ export interface Run {
   series(): Promise<Point[]>;
 }
 
-/** Starts a run. The requests come from this computer or from Cloudflare. */
+/** Starts a run. The requests come from this computer, from Cloudflare or from Lambda. */
 export type Sender = (request: StartRunRequest, interrupt: AbortSignal) => Promise<Run>;
 
 /** A scenario to run, with what the report says about it. */

@@ -51,16 +51,18 @@ The speed and the location of GitHub's runners vary between runs, so leave some 
 
 ### Distributed load testing
 
-To use [`--cloud`](/cloud) in CI, create a [Cloudflare API token](https://developers.cloudflare.com/fundamentals/api/get-started/create-token/) that can edit Workers in your account and read the zone of the target. Save the token and the account ID as secrets of the repository.
+To use [`--on cloudflare`](/cloudflare) in CI, create a [Cloudflare API token](https://developers.cloudflare.com/fundamentals/api/get-started/create-token/) that can edit Workers in your account and read the zone of the target. Save the token and the account ID as secrets of the repository.
 
 ```yaml
 concurrency: load-test
 
 # In the steps
-      - run: npx edgeload run --cloud --yes --note "$GITHUB_SHA"
+      - run: npx edgeload run --on cloudflare --yes --note "$GITHUB_SHA"
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 ```
 
-`concurrency` keeps simultaneous workflow runs from replacing each other's Worker. If you also use `--cloud` on your computer, set another `name` in the config for CI.
+For [`--on lambda`](/lambda), set up AWS credentials in an earlier step, for example with [configure-aws-credentials](https://github.com/aws-actions/configure-aws-credentials).
+
+`concurrency` keeps simultaneous workflow runs from replacing each other's Worker or function. If you also use `--on` on your computer, set another `name` in the config for CI.

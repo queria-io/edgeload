@@ -25,13 +25,13 @@ describe("guard pure helpers", () => {
 
 describe("help for unverified hosts", () => {
   it("names the proof for each host, and what to do about the login", () => {
-    const help = ownershipHelp(["a.test", "b.test"], "tok1", true);
+    const help = ownershipHelp(["a.test", "b.test"], "tok1", "current");
     for (const host of ["a.test", "b.test"]) {
       expect(help).toContain(`https://${host}/.well-known/edgeload-tok1.txt`);
       expect(help).toContain(`_edgeload.${host} TXT "edgeload-verify=tok1"`);
     }
     expect(help).toContain("Your current login has no access to it");
-    expect(ownershipHelp(["a.test"], "tok1", false)).toContain("Log in: npx wrangler login");
+    expect(ownershipHelp(["a.test"], "tok1", "none")).toContain("Log in: npx wrangler login");
   });
 
   it("knows the domains reserved for examples", () => {

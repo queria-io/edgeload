@@ -1,0 +1,91 @@
+---
+title: AWS Lambda
+description: AWS Lambda を使った複数のリージョンからの負荷試験
+---
+
+`--on lambda` を指定すると、自分の AWS アカウントの Lambda 関数から、複数のリージョンに分散してリクエストを送信します。
+
+## 前提条件
+
+- AWS アカウントと、[必要な権限](#必要な権限)を持つ認証情報
+- 自分が所有するホスト。[所有権の確認](/ja/how-it-works#テストできるホスト)が必要です
+
+認証には、環境変数 `AWS_ACCESS_KEY_ID` と `AWS_SECRET_ACCESS_KEY` を使用します。設定されていない場合は、[AWS CLI](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html) のログイン情報を使用します。プロファイルは `AWS_PROFILE` で指定できます。
+
+## 実行
+
+```bash
+npx edgeload run --on lambda --region ap-northeast-1 --region us-east-1
+```
+
+初回は、アカウントに作成するリソースの内容が表示されます。`y` を入力すると作成されます。
+
+```text
+This creates in your AWS account:
+  Account:   123456789012
+  Functions: edgeload-shop in ap-northeast-1, us-east-1
+  IAM role:  edgeload-shop (without permissions)
+  Sends to:  api.example.com
+They stay in the account until you run edgeload delete --on lambda.
+Continue? (y/N)
+```
+
+2 回目以降は同じ関数を使用し、設定に変更があれば更新します。関数に公開 URL はなく、自分の認証情報で呼び出します。`secrets` と `setup` の値は呼び出し時に渡され、AWS には保存されません。
+
+## リージョン
+
+`--region` と `regions` には、AWS のリージョン名を指定できます。Cloudflare と共通の値を指定した場合は、次のリージョンを使用します。
+
+| 値 | AWS リージョン |
+| --- | --- |
+| `wnam`, `enam` | `us-west-2`, `us-east-1` |
+| `sam` | `sa-east-1` |
+| `weur`, `eeur` | `eu-west-1`, `eu-central-1` |
+| `apac` | `ap-northeast-1` |
+| `oc` | `ap-southeast-2` |
+| `afr`, `me` | `af-south-1`, `me-south-1`（アカウントでの有効化が必要） |
+
+## テストの中断
+
+テストは 5 秒ごとに分割して実行されます。`Ctrl+C` を押すか、ローカル PC の接続が切れると、新しい関数の呼び出しが止まります。開始済みのイテレーションは最後まで実行されます。
+
+## 制限
+
+- 1 回のイテレーションは約 4 分以内にしてください。それより長い場合は途中で終了します。
+- 1 つのリージョンで、Runner の数の 2 倍以上の関数を同時に実行します。新しい AWS アカウントは同時実行数の上限が低いため、不足する場合はテストの開始前にエラーを表示します。
+
+## 料金
+
+関数の実行時間に応じて課金されます。関数のメモリは 1,769 MB です。3 リージョンから合計 600 リクエスト/秒以下を 2 分間送信するテストの使用量は、約 800 GB 秒です。Lambda の無料枠は月 400,000 GB 秒です。データ転送の料金は別にかかります。この値は見積もりです。大規模なテストの前に、[最新の料金](https://aws.amazon.com/lambda/pricing/)を確認してください。
+
+## 関数の削除
+
+```bash
+npx edgeload delete --on lambda
+```
+
+すべてのリージョンの関数と IAM ロールが削除されます。URL を直接指定してテストした場合は、`--config ~/.edgeload/url/edgeload.config.js` を追加してください。ローカルに保存された[結果](/ja/results)は削除されません。
+
+## 必要な権限
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": [
+        "lambda:CreateFunction", "lambda:GetFunctionConfiguration", "lambda:UpdateFunctionCode",
+        "lambda:UpdateFunctionConfiguration", "lambda:DeleteFunction", "lambda:InvokeFunction"
+      ],
+      "Resource": "arn:aws:lambda:*:*:function:edgeload*"
+    },
+    {
+      "Effect": "Allow",
+      "Action": ["iam:GetRole", "iam:CreateRole", "iam:DeleteRole", "iam:PassRole"],
+      "Resource": "arn:aws:iam::*:role/edgeload*"
+    },
+    { "Effect": "Allow", "Action": "lambda:GetAccountSettings", "Resource": "*" }
+  ]
+}
+```

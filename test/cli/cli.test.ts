@@ -28,13 +28,13 @@ const sample: RunStatus = {
   total: totals, distribution: [{ upToMs: 3, count: 36 }, { upToMs: 9, count: 4 }], regions: [{ region: "weur", runners: 1, ...totals }],
 };
 
-const plain = { labels: {}, failFast: false, cloud: false, yes: false };
+const plain = { labels: {}, failFast: false, yes: false };
 
 describe("edgeload <url>", () => {
   it("takes the same flags as run", () => {
     const url = "https://api.example.com/x";
     expect(parseCommand([url])).toEqual({ command: "url", url, headers: {}, overrides: {}, ...plain });
-    expect(parseCommand([url, "--cloud", "--region", "weur", "--json"])).toEqual({ command: "url", url, headers: {}, overrides: { regions: ["weur"] }, ...plain, cloud: true, format: "json" });
+    expect(parseCommand([url, "--on", "cloudflare", "--region", "weur", "--json"])).toEqual({ command: "url", url, headers: {}, overrides: { regions: ["weur"] }, ...plain, on: "cloudflare", format: "json" });
     expect(parseCommand([url, "-q", "20", "-z", "30s"])).toMatchObject({ overrides: { rate: 20, duration: "30s" } });
     expect(parseCommand([url, "-H", "Authorization: Bearer a:b", "-H", "X-A:1"])).toMatchObject({ headers: { Authorization: "Bearer a:b", "X-A": "1" } });
     expect(() => parseCommand([url, "-H", "secret"])).toThrow(/^Expected -H "Name: value"$/);
@@ -64,12 +64,12 @@ describe("edgeload <url>", () => {
 
 describe("run flags", () => {
   it("parses duration, rate, repeated regions, and JSON alongside a scenario name", () => {
-    expect(parseCommand(["run", "search", "--duration", "2m", "--rate", "10", "--rate-per-runner", "2.5", "--region", "weur", "--region", "apac", "--note", "after the fix", "--label", "version=1.2=b", "--fail-fast", "--csv", "--cloud", "-y"]))
-      .toEqual({ command: "run", names: ["search"], overrides: { duration: "2m", rate: 10, ratePerRunner: 2.5, regions: ["weur", "apac"] }, note: "after the fix", labels: { version: "1.2=b" }, failFast: true, format: "csv", cloud: true, yes: true });
+    expect(parseCommand(["run", "search", "--duration", "2m", "--rate", "10", "--rate-per-runner", "2.5", "--region", "weur", "--region", "apac", "--note", "after the fix", "--label", "version=1.2=b", "--fail-fast", "--csv", "--on", "cloudflare", "-y"]))
+      .toEqual({ command: "run", names: ["search"], overrides: { duration: "2m", rate: 10, ratePerRunner: 2.5, regions: ["weur", "apac"] }, note: "after the fix", labels: { version: "1.2=b" }, failFast: true, format: "csv", on: "cloudflare", yes: true });
   });
 
-  it.each([["--region", "weur"], ["--rate-per-runner", "5"], ["--yes"]])("needs --cloud for %s", (...flags) => {
-    expect(() => parseCommand(["run", ...flags])).toThrow("only available with --cloud");
+  it.each([["--region", "weur"], ["--rate-per-runner", "5"], ["--yes"]])("needs --on for %s", (...flags) => {
+    expect(() => parseCommand(["run", ...flags])).toThrow("only available with --on");
   });
 
   it("reads the arguments of report", () => {
@@ -91,14 +91,23 @@ describe("run flags", () => {
   });
 
   it("asks nothing else of deploy than whether to go on", () => {
-    expect(parseCommand(["deploy", "--yes"])).toEqual({ command: "deploy", config: undefined, yes: true });
+    expect(parseCommand(["deploy", "--on", "lambda", "--yes"])).toEqual({ command: "deploy", on: "lambda", config: undefined, yes: true });
     expect(() => parseCommand(["deploy", "--rate", "1"])).toThrow("Run flags");
     expect(() => parseCommand(["delete", "--yes"])).toThrow("Run flags");
   });
 
+  it("knows the regions of each place", () => {
+    const run = (...flags: string[]) => parseCommand(["run", ...flags]);
+    expect(run("--on", "lambda", "--region", "ap-northeast-1", "--region", "weur")).toMatchObject({ on: "lambda", overrides: { regions: ["ap-northeast-1", "weur"] } });
+    expect(() => run("--on", "cloudflare", "--region", "ap-northeast-1")).toThrow("is a region of AWS");
+    expect(() => run("--on", "azure")).toThrow("Expected cloudflare or lambda");
+    expect(() => run("--cloud")).toThrow("--cloud is now --on cloudflare");
+    expect(() => parseCommand(["delete"])).toThrow("Add --on cloudflare or --on lambda");
+  });
+
   it.each([["--duration", "0s"], ["--duration", "100"], ["--rate=Infinity"], ["--region", "unknown"], ["--rate=0"], ["--rate-per-runner=0"]])(
     "rejects invalid flags (%s %s)",
-    (...flags) => expect(() => parseCommand(["run", "--cloud", ...flags])).toThrow(),
+    (...flags) => expect(() => parseCommand(["run", "--on", "cloudflare", ...flags])).toThrow(),
   );
 });
 

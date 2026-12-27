@@ -55,14 +55,13 @@ export const hasVerifyTxtRecord = (body: unknown, token: string) => {
 /** Domains reserved for examples, as in the documentation. Nobody can own them. */
 export const isExample = (host: string) => matchesZone(host, ["example.com", "example.net", "example.org", "example"]);
 
-export const ownershipHelp = (hosts: string[], token: string, loggedIn: boolean) => [
-  `Could not confirm that you own ${hosts.join(", ")}. With --cloud, edgeload only sends to hosts of your own.`,
-  "Without --cloud, the requests come from this computer and need no proof.",
+export const ownershipHelp = (hosts: string[], token: string, login?: "current" | "none") => [
+  `Could not confirm that you own ${hosts.join(", ")}. With --on, edgeload only sends to hosts of your own.`,
+  "Without --on, the requests come from this computer and need no proof.",
   "",
   "If the domain is in your Cloudflare account:",
-  loggedIn
-    ? "  Your current login has no access to it. Log in to the account that has it: npx wrangler login"
-    : "  Log in: npx wrangler login",
+  login === "current" ? "  Your current login has no access to it. Log in to the account that has it: npx wrangler login"
+    : login ? "  Log in: npx wrangler login" : "  Set CLOUDFLARE_API_TOKEN to a token that can read its zone",
   "",
   "If it is not on Cloudflare, do one of these:",
   "  Serve a file that contains only this text",
@@ -72,7 +71,7 @@ export const ownershipHelp = (hosts: string[], token: string, loggedIn: boolean)
   "  or add a DNS record",
   ...hosts.map((host) => `    _edgeload.${host} TXT "edgeload-verify=${token}"`),
   "",
-  "More: https://edgeload.udus.dev/how-it-works/#allowed-targets",
+  "More: https://edgeload.udus.dev/how-it-works/#allowed-hosts",
 ].join("\n");
 
 async function listAccountZones(accountId: string | undefined, apiToken: string, fetchFn: typeof fetch): Promise<Zone[]> {

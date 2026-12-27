@@ -18,11 +18,15 @@ Some iterations could not start on time, so the target got less load than you se
 
 ## Could not confirm that you own
 
-With `--cloud`, edgeload could not check that the host is yours. Publish the file or the DNS record in the message and run the test again. See [Allowed hosts](/how-it-works#allowed-hosts).
+With `--on`, edgeload could not check that the host is yours. Publish the file or the DNS record in the message and run the test again. See [Allowed hosts](/how-it-works#allowed-hosts).
 
 ## Nothing was created. Add --yes
 
-There is no terminal to ask in, so edgeload did not create the Worker. Add `--yes` if it may.
+There is no terminal to ask in, so edgeload created nothing in your account. Add `--yes` if it may.
+
+## your account allows
+
+Your AWS account can't run enough Lambda functions at the same time. Lower `--rate`, or ask AWS for a higher quota of concurrent executions.
 
 ## Could not find edgeload.config.ts
 

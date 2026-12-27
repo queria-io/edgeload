@@ -5,14 +5,14 @@ description: Load test an HTTP API or website with the edgeload CLI, from this c
 
 # Load testing with edgeload
 
-edgeload sends requests from this computer. With `--cloud`, it sends them from several regions, with Cloudflare Workers in the user's own account.
+edgeload sends requests from this computer. With `--on cloudflare` or `--on lambda`, it sends them from several regions, with Cloudflare Workers or AWS Lambda in the user's own account.
 
 ## Before a run
 
 - Load costs money and can slow down the target for its real users. Agree with the user on the target, the rate and the duration first, unless they gave them. Start low, such as 10 requests per second for 10 seconds.
 - Prefer a staging environment. Do not send requests that create, change or delete data unless the user asked for it.
 - Only test hosts that the user owns or may test.
-- Use `--cloud` only when the user asks for it: it needs a Cloudflare account on the Workers Paid plan, and the first run creates a Worker in that account. Add `--yes` only after the user has agreed to that.
+- Use `--on` only when the user asks for it: it needs a Cloudflare account on the Workers Paid plan or an AWS account, and the first run creates a Worker, or functions and an IAM role, in that account. Add `--yes` only after the user has agreed to that.
 
 ## One URL
 
@@ -59,7 +59,7 @@ npx edgeload report --last 2  # the report of the last 2 tests, without sending 
 ```
 
 - `rate` is iterations started per second over all regions, not a number of users.
-- With `--cloud`, `run` runs in a Worker: use no Node.js modules and no `process.env` in it. Use `secrets` for keys, and `setup` for a login. `setup` runs on the user's computer before each scenario, and `run` and `headers` get what it returns.
+- With `--on`, `run` runs in a Worker or a Lambda function: use no Node.js modules and no `process.env` in it. Use `secrets` for keys, and `setup` for a login. `setup` runs on the user's computer before each scenario, and `run` and `headers` get what it returns.
 - Never write a key or token in the config, in `--note` or in `--label`.
 
 ## Read the result
@@ -70,7 +70,7 @@ npx edgeload report --last 2  # the report of the last 2 tests, without sending 
 
 Check these before you draw a conclusion:
 
-1. `droppedIterations` above 0: the target got less load than set. Lower the rate, or with `--cloud` lower `ratePerRunner`, and run again.
+1. `droppedIterations` above 0: the target got less load than set. Lower the rate, or with `--on` lower `ratePerRunner`, and run again.
 2. `errors`: look at the kinds. `status_4xx` for every request is often a missing login or a rate limit, not a slow server.
 3. `restarts` above 0: some results are missing. Run again.
 4. Compare only runs with the same settings, and repeat a run before you call a small difference an improvement.
@@ -79,4 +79,4 @@ Check these before you draw a conclusion:
 
 Run once with `--note "before"`, make one change, deploy the target, then run the same scenario with `--note "<the change>"`. Report p95, the error rate and the change from the previous run, with the path of the report.
 
-After `--cloud`, tell the user that the Worker is still in their account and how to delete it: `npx edgeload delete`. The files in `results/` stay.
+After `--on`, tell the user what is still in their account and how to delete it: `npx edgeload delete --on cloudflare` or `npx edgeload delete --on lambda`. The files in `results/` stay.

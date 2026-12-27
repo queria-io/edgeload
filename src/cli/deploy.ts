@@ -46,7 +46,7 @@ export async function waitUntilReady(url: string, token: string, deployed: strin
       if (response.ok && await response.text() === deployed) return;
     } catch { /* The address does not resolve yet. */ }
   }
-  throw new Error(`${url} did not become ready. Run edgeload deploy again`);
+  throw new Error(`${url} did not become ready. Run edgeload deploy --on cloudflare again`);
 }
 
 async function save(dir: string, credentials: Credentials) {
@@ -64,7 +64,7 @@ async function save(dir: string, credentials: Credentials) {
 const LOGIN = "Set CLOUDFLARE_API_TOKEN, or log in with: npx wrangler login";
 
 /** Nothing is created in the account before the user has seen what and where. */
-async function confirm(lines: string[], yes: boolean) {
+export async function confirm(lines: string[], yes: boolean) {
   console.error(lines.join("\n"));
   if (yes) return;
   if (!process.stdin.isTTY || !process.stderr.isTTY) throw new Error("Nothing was created. Add --yes to create it without being asked");
@@ -84,7 +84,7 @@ export async function deploy(project: Project, yes: boolean) {
     verifyToken, accountId: accountId ?? process.env.CLOUDFLARE_ACCOUNT_ID, apiToken: login,
   });
   if (rejected.length) throw new Error(rejected.map(({ host, reason }) => `${host}: ${reason}`).join("\n"));
-  if (unverified.length) throw new Error(ownershipHelp(unverified, verifyToken, login !== undefined));
+  if (unverified.length) throw new Error(ownershipHelp(unverified, verifyToken, login ? "current" : "none"));
   if (!allowed.length) throw new Error("No verified hosts");
   if (!login) throw new Error(LOGIN);
 
@@ -100,7 +100,7 @@ export async function deploy(project: Project, yes: boolean) {
       `  Account:  ${await accountName(api, account)}`,
       `  Worker:   ${name}`,
       `  Sends to: ${allowed.join(", ")}`,
-      "It publishes no results. It stays in the account until you run edgeload delete.",
+      "It publishes no results. It stays in the account until you run edgeload delete --on cloudflare.",
     ], yes);
   }
   console.error("Deploying to Cloudflare");

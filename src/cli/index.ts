@@ -1,15 +1,18 @@
 #!/usr/bin/env node
 import { resolve } from "node:path";
 import { version } from "../../package.json";
-import { afterInit, help, parseCommand, type RunFlags } from "./args";
+import { afterInit, checkRegions, help, parseCommand, type RunFlags } from "./args";
 import { deploy, isDeployed, undeploy } from "./deploy";
 import { init, openProject, readSecrets, urlProject, type Project } from "./project";
+import { awsCredentials, aws } from "./aws";
 import { cloud } from "./cloud";
 import { isExample } from "./guard";
+import { awsRegions, deployLambda, lambda, undeployLambda } from "./lambda";
 import { local } from "./local";
 import { lastBatches } from "./record";
 import { format, readRuns } from "./report";
 import { runAll } from "./run";
+import { validate } from "../worker/options";
 
 async function main(args: string[]) {
   const options = parseCommand(args);
@@ -32,12 +35,16 @@ async function main(args: string[]) {
   }
   const project = await openProject(options.config);
   if (options.command === "deploy") {
-    await deploy(project, options.yes);
-    return console.log("Ready. Start the test with: npx edgeload run --cloud");
+    const regions = regionsOf(project, project.scenarios);
+    checkRegions(options.on, regions);
+    if (options.on === "lambda") await deployLambda(aws(awsCredentials()), project, awsRegions(regions), options.yes);
+    else await deploy(project, options.yes);
+    return console.log(`Ready. Start the test with: npx edgeload run --on ${options.on}`);
   }
   if (options.command === "delete") {
-    await undeploy(project);
-    return console.log(`Deleted the Worker ${project.settings.name}. The files in results/ are still there`);
+    if (options.on === "lambda") await undeployLambda(aws(awsCredentials()), project, awsRegions(regionsOf(project, project.scenarios)));
+    else await undeploy(project);
+    return console.log(`Deleted ${project.settings.name} from your account`);
   }
   const unknown = options.names.find((name) => !project.scenarios.includes(name));
   if (unknown !== undefined) throw new Error(`Unknown scenario ${unknown}. The config has: ${project.scenarios.join(", ")}`);
@@ -45,12 +52,23 @@ async function main(args: string[]) {
   return start(project, options, names.map((name) => ({ scenario: name, title: name })));
 }
 
-async function start(project: Project, { overrides, note, labels, format, failFast, cloud: fromCloud, yes }: RunFlags, runs: { scenario: string; title: string }[]) {
+/** The regions that the scenarios send from. */
+const regionsOf = ({ config }: Project, names: string[]) =>
+  [...new Set(names.flatMap((name) => { const scenario = config.scenarios[name]; return scenario ? validate(scenario).regions : []; }))];
+
+async function start(project: Project, { overrides, note, labels, format, failFast, on, yes }: RunFlags, runs: { scenario: string; title: string }[]) {
   const { dir, config, settings } = project;
   const example = settings.hosts.find(isExample);
   if (example) throw new Error(`${example} is only an example in the documentation. Use the URL of your website or API, or https://edgeload.udus.dev/ to try edgeload`);
   const planned = runs.map((run) => ({ ...run, overrides, note, labels }));
-  if (!fromCloud) return runAll(local({ config, hosts: settings.hosts, secrets: readSecrets(settings) }), project, planned, { format, failFast });
+  if (!on) return runAll(local({ config, hosts: settings.hosts, secrets: readSecrets(settings) }), project, planned, { format, failFast });
+  const regions = overrides.regions ?? regionsOf(project, runs.map(({ scenario }) => scenario));
+  checkRegions(on, regions);
+  if (on === "lambda") {
+    const api = aws(awsCredentials());
+    await deployLambda(api, project, awsRegions(regions), yes);
+    return runAll(lambda(api, project), project, planned, { format, failFast });
+  }
   if (!await isDeployed(project)) await deploy(project, yes);
   return runAll(cloud(dir), project, planned, { format, failFast });
 }
