@@ -59,7 +59,7 @@ const regionsOf = ({ config }: Project, names: string[]) =>
 async function start(project: Project, { overrides, note, labels, format, failFast, on, yes }: RunFlags, runs: { scenario: string; title: string }[]) {
   const { dir, config, settings } = project;
   const example = settings.hosts.find(isExample);
-  if (example) throw new Error(`${example} is only an example in the documentation. Use the URL of your website or API, or https://edgeload.udus.dev/ to try edgeload`);
+  if (example) throw new Error(`${example} is only an example in the documentation. Use the URL of your website or API, or https://edgeload-target.udus.workers.dev/ to try edgeload`);
   const planned = runs.map((run) => ({ ...run, overrides, note, labels }));
   if (!on) return runAll(local({ config, hosts: settings.hosts, secrets: readSecrets(settings) }), project, planned, { format, failFast });
   const regions = overrides.regions ?? regionsOf(project, runs.map(({ scenario }) => scenario));

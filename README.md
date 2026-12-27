@@ -38,7 +38,7 @@ npx edgeload https://api.example.com/v1/x --on cloudflare --region weur --region
 npx edgeload https://api.example.com/v1/x --on lambda --region ap-northeast-1
 ```
 
-This needs a host that you own, and a Cloudflare account on the **Workers Paid** plan or an AWS account. The first time, edgeload shows what it will create in your account and asks before it creates it. See [Distributed load testing](https://edgeload.udus.dev/cloud).
+This needs a target with a public domain name, and a Cloudflare account on the **Workers Paid** plan or an AWS account. The first time, edgeload shows what it will create in your account and asks before it creates it. See [Distributed load testing](https://edgeload.udus.dev/cloud).
 
 ## What You Can Do
 

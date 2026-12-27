@@ -10,6 +10,12 @@ npx edgeload run --on cloudflare
 npx edgeload run --on lambda
 ```
 
+テスト対象がない場合は、動作確認用のサイトを使用できます。共用のサイトのため、負荷は低く設定してください。
+
+```bash
+npx edgeload https://edgeload-target.udus.workers.dev/ --on lambda
+```
+
 ## 実行環境の比較
 
 | | [Cloudflare Workers](/ja/cloudflare) | [AWS Lambda](/ja/lambda) |
@@ -23,7 +29,7 @@ npx edgeload run --on lambda
 
 ## 共通の仕様
 
-- 自分が所有するホストだけをテストできます。詳細は[テストできるホスト](/ja/how-it-works#テストできるホスト)を参照してください。
+- テストできるのは、公開されたドメイン名を持つホストだけです。詳細は[テストできるホスト](/ja/how-it-works#テストできるホスト)を参照してください。
 - アカウントに初めてリソースを作成する前に、内容を表示して確認します。CI などの対話できない環境では `--yes` を指定してください。
 - リージョンは `--region` で変更できます。既定値は `wnam`、`weur`、`apac` です。
 - 作成したリソースは `edgeload delete --on <実行環境>` で削除できます。

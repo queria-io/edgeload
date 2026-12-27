@@ -153,14 +153,13 @@ describe("deployment", () => {
     expect(["v1", "v3"].map((tag) => migration(["Coordinator"], tag))).toEqual([undefined, undefined]);
   });
 
-  it("deploys to the account that is set, has the hosts, or is the only one", async () => {
+  it("deploys to the account that is set or is the only one", async () => {
     const withAccounts = (...ids: string[]) => async <T>() => ids.map((id) => ({ id, name: `name ${id}` })) as T;
     vi.stubEnv("CLOUDFLARE_ACCOUNT_ID", "");
     try {
-      expect(await findAccount(withAccounts("a", "b"), "config", ["owner"])).toBe("config");
-      expect(await findAccount(withAccounts("a", "b"), undefined, ["owner", "owner"])).toBe("owner");
-      expect(await findAccount(withAccounts("a"), undefined, [])).toBe("a");
-      await expect(findAccount(withAccounts("a", "b"), undefined, ["a", "b"])).rejects.toThrow("CLOUDFLARE_ACCOUNT_ID to the Cloudflare account to deploy to\n  a  name a\n  b  name b");
+      expect(await findAccount(withAccounts("a", "b"), "config")).toBe("config");
+      expect(await findAccount(withAccounts("a"))).toBe("a");
+      await expect(findAccount(withAccounts("a", "b"))).rejects.toThrow("CLOUDFLARE_ACCOUNT_ID to the Cloudflare account to deploy to\n  a  name a\n  b  name b");
     } finally {
       vi.unstubAllEnvs();
     }
@@ -224,32 +223,9 @@ export default defineConfig({ hosts: ["api.example.com"], scenarios: { a: { run:
     const dir = await mkdtemp(join(tmpdir(), "edgeload-cli-"));
     try {
       await expect(deploy(projectWith(dir, ["localhost", "127.0.0.1"]), true))
-        .rejects.toThrow("localhost: localhost is not allowed; specify a domain name you own\n127.0.0.1: IP literals are not allowed; specify a domain name you own");
-      expect(await readFile(join(dir, ".gitignore"), "utf8")).toBe(".edgeload/\n");
+        .rejects.toThrow("localhost: localhost is not allowed; specify a public domain name\n127.0.0.1: IP literals are not allowed; specify a public domain name");
+      expect(await readdir(dir)).toEqual([]);
     } finally {
-      await rm(dir, { recursive: true, force: true });
-    }
-  });
-
-  it("uses a fresh local token when deploying a clone without one", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "edgeload-cli-"));
-    const host = "api.one.test";
-    const fetch = vi.fn<typeof globalThis.fetch>(async () => new Response(null, { status: 404 }));
-    vi.stubGlobal("fetch", fetch);
-    vi.stubEnv("CLOUDFLARE_API_TOKEN", "t");
-    try {
-      await writeFile(join(dir, ".gitignore"), "dist/");
-      await expect(deploy(projectWith(dir, [host]), true)).rejects.toThrow("Could not confirm that you own api.one.test");
-      const token = (await readFile(join(dir, ".edgeload", "verify-token"), "utf8")).trim();
-      expect(token).toMatch(/^[0-9a-f]{32}$/);
-      const url = `https://${host}/.well-known/edgeload-${token}.txt`;
-      expect(fetch).toHaveBeenCalledWith(url, expect.any(Object));
-      await expect(deploy(projectWith(dir, [host]), true))
-        .rejects.toThrow(`    ${url}\n  or add a DNS record\n    _edgeload.${host} TXT "edgeload-verify=${token}"`);
-      expect(await readFile(join(dir, ".gitignore"), "utf8")).toBe("dist/\n.edgeload/\n");
-    } finally {
-      vi.unstubAllEnvs();
-      vi.unstubAllGlobals();
       await rm(dir, { recursive: true, force: true });
     }
   });
@@ -258,7 +234,7 @@ export default defineConfig({ hosts: ["api.example.com"], scenarios: { a: { run:
     const dir = await mkdtemp(join(tmpdir(), "edgeload-cli-"));
     const fetch = vi.fn<typeof globalThis.fetch>(async (input) => Response.json({
       success: true,
-      result: String(input).includes("/zones") ? [{ name: "one.test", status: "active", account: { id: "a1" } }] : { id: "a1", name: "My account" },
+      result: String(input).includes("?") ? [{ id: "a1", name: "My account" }] : { id: "a1", name: "My account" },
     }));
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     vi.stubGlobal("fetch", fetch);
@@ -271,6 +247,7 @@ export default defineConfig({ hosts: ["api.example.com"], scenarios: { a: { run:
       expect(error.mock.calls.flat().join("\n")).toMatch(/Account: +My account\n +Worker: +edgeload\n +Sends to: api\.one\.test/);
       expect(fetch.mock.calls.every(([, init]) => (init?.method ?? "GET") === "GET")).toBe(true);
       expect(await project.readCredentials(dir)).toEqual({});
+      expect(await readFile(join(dir, ".gitignore"), "utf8")).toBe(".edgeload/\n");
     } finally {
       error.mockRestore();
       vi.unstubAllEnvs();

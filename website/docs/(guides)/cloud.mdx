@@ -10,6 +10,8 @@ npx edgeload run --on cloudflare
 npx edgeload run --on lambda
 ```
 
+To try it without a target of your own, use the site made for this: `npx edgeload https://edgeload-target.udus.workers.dev/ --on lambda`. Keep the load low, because everyone shares it.
+
 ## Comparison
 
 | | [Cloudflare Workers](/cloudflare) | [AWS Lambda](/lambda) |
@@ -23,7 +25,7 @@ npx edgeload run --on lambda
 
 ## Common to both
 
-- You can only test hosts that you own. See [Allowed hosts](/how-it-works#allowed-hosts).
+- The target needs a public domain name. See [Allowed hosts](/how-it-works#allowed-hosts).
 - Before edgeload creates anything in your account for the first time, it shows what it will create and asks. Without a terminal, for example in CI, set `--yes`.
 - Set the regions with `--region`. The default is `wnam`, `weur` and `apac`.
 - `edgeload delete --on <place>` deletes what edgeload has created.

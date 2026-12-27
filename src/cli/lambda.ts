@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { setMaxListeners } from "node:events";
-import { mkdir, writeFile } from "node:fs/promises";
+import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { build, type BuildOptions } from "esbuild";
@@ -14,9 +14,9 @@ import { point, seriesInterval, type Measured } from "../worker/series";
 import { add, stats, totals, type Stats } from "../worker/stats";
 import { AwsError, zip, type Aws } from "./aws";
 import { confirm } from "./deploy";
-import { inRoute53, ownershipHelp, verifyTargets } from "./guard";
+import { publicHosts } from "./guard";
 import { optionsFor } from "./local";
-import { BUNDLE, ROOT, ensureVerificationToken, readOptional, readSecrets, type Project } from "./project";
+import { BUNDLE, ROOT, ensureStateDir, readOptional, readSecrets, type Project } from "./project";
 import { Rejected, type Sender } from "./run";
 
 const REGION_OF: Record<Hint, AwsRegion> = {
@@ -45,7 +45,7 @@ type Deployed = Record<string, string>;
 const statePath = (dir: string) => join(dir, ".edgeload", "lambda.json");
 const readState = async (dir: string): Promise<Deployed> => JSON.parse(await readOptional(statePath(dir)) ?? "{}");
 const saveState = async (dir: string, state: Deployed) => {
-  await mkdir(join(dir, ".edgeload"), { recursive: true });
+  await ensureStateDir(dir);
   await writeFile(statePath(dir), JSON.stringify(state) + "\n");
 };
 
@@ -118,13 +118,7 @@ export async function deployLambda(aws: Aws, project: Project, regions: AwsRegio
   const missing = regions.filter((region) => state[region] !== current);
   if (!missing.length) return;
 
-  const verifyToken = await ensureVerificationToken(dir);
-  const { allowed, rejected, unverified } = await verifyTargets(hosts, {
-    verifyToken, apiToken: process.env.CLOUDFLARE_API_TOKEN, owns: inRoute53(aws.route53),
-  });
-  if (rejected.length) throw new Error(rejected.map(({ host, reason }) => `${host}: ${reason}`).join("\n"));
-  if (unverified.length) throw new Error(ownershipHelp(unverified, verifyToken, "aws"));
-
+  const allowed = publicHosts(hosts);
   const { outputFiles } = await build(lambdaBundle(file));
   const ZipFile = zip("index.mjs", outputFiles.map(({ text }) => text).join("")).toString("base64");
   const added = regions.filter((region) => state[region] === undefined);

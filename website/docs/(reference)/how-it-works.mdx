@@ -29,17 +29,9 @@ Cloudflare treats the region as a hint and may run a runner somewhere else. `sam
 
 ## Allowed hosts
 
-From your computer, edgeload sends to any host in your config, including `localhost`. With `--on`, it only sends to hosts that you have shown to be yours. It checks these in order:
+From your computer, edgeload sends to any host in your config, including `localhost`. With `--on`, the target needs a public domain name. `localhost` and IP addresses are not allowed. The Worker and the functions only send to the hosts in your config.
 
-1. The domain is in your account.
-   - With `--on cloudflare`: in a Cloudflare account that your login can access.
-   - With `--on lambda`: in a public hosted zone of Route 53 that the domain uses, or in a Cloudflare account that the token in `CLOUDFLARE_API_TOKEN` can read.
-2. `https://<host>/.well-known/edgeload-<token>.txt` returns your token.
-3. The DNS TXT record `_edgeload.<host>` is `edgeload-verify=<token>`.
-
-Your token is in `.edgeload/verify-token`. If the check fails, the error message shows the exact file and record to publish. `localhost` and IP addresses are not allowed with `--on`.
-
-[Cloudflare's terms](https://www.cloudflare.com/terms/) or the [policies of AWS](https://aws.amazon.com/ec2/testing/) apply to the traffic from your account.
+edgeload does not check who owns the target. Only test systems that you own or have permission to test. [Cloudflare's terms](https://www.cloudflare.com/terms/) or the [policies of AWS](https://aws.amazon.com/ec2/testing/) apply to the traffic from your account.
 
 ## Cost
 

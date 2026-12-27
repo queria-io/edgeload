@@ -8,7 +8,7 @@ With `--on lambda`, requests are sent from several regions by Lambda functions i
 ## Requirements
 
 - An AWS account and credentials with the [required permissions](#required-permissions)
-- A host that you own. You need to [verify it](/how-it-works#allowed-hosts)
+- A target with a public domain name. See [Allowed hosts](/how-it-works#allowed-hosts)
 
 edgeload uses `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` from the environment. Without them, edgeload uses your login of the [AWS CLI](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html). Choose a profile with `AWS_PROFILE`.
 
@@ -85,14 +85,7 @@ This deletes the functions in all regions and the IAM role. After a test of a si
       "Action": ["iam:GetRole", "iam:CreateRole", "iam:DeleteRole", "iam:PassRole"],
       "Resource": "arn:aws:iam::*:role/edgeload*"
     },
-    {
-      "Effect": "Allow",
-      "Action": [
-        "lambda:GetAccountSettings", "iam:ListAccountAliases",
-        "route53:ListHostedZonesByName", "route53:GetHostedZone"
-      ],
-      "Resource": "*"
-    }
+    { "Effect": "Allow", "Action": ["lambda:GetAccountSettings", "iam:ListAccountAliases"], "Resource": "*" }
   ]
 }
 ```

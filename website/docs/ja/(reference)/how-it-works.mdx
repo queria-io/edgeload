@@ -31,16 +31,9 @@ Runner は、指定と異なるリージョンで起動することがありま�
 
 ローカル PC からは、`localhost` を含む任意のホストをテストできます。
 
-`--on` を指定した場合は、所有権を確認できたホストに限られます。次のいずれかを満たす必要があります。
+`--on` を指定した場合は、公開されたドメイン名のホストだけをテストできます。`localhost` と IP アドレスは指定できません。Worker と Lambda 関数は、設定ファイルに書かれたホストにだけ送信します。
 
-- `--on cloudflare`: ドメインが、ログイン中のユーザーがアクセスできる Cloudflare アカウントにある
-- `--on lambda`: ドメインが、使用する AWS アカウントの Route 53 のパブリックホストゾーンで管理されている。または、環境変数 `CLOUDFLARE_API_TOKEN` のトークンで Cloudflare のゾーンを読み取れる
-- `https://<ホスト>/.well-known/edgeload-<トークン>.txt` がトークンを返す
-- DNS の TXT レコード `_edgeload.<ホスト>` の値が `edgeload-verify=<トークン>` である
-
-トークンは `.edgeload/verify-token` に保存されています。確認に失敗した場合は、必要なファイルとレコードの内容がエラーメッセージに表示されます。`localhost` と IP アドレスは指定できません。
-
-送信するトラフィックには、[Cloudflare の利用規約](https://www.cloudflare.com/terms/)または [AWS のポリシー](https://aws.amazon.com/ec2/testing/)が適用されます。
+edgeload は対象の所有者を確認しません。自分が所有しているか、許可を得ているシステムだけをテストしてください。送信するトラフィックには、[Cloudflare の利用規約](https://www.cloudflare.com/terms/)または [AWS のポリシー](https://aws.amazon.com/ec2/testing/)が適用されます。
 
 ## 料金
 

@@ -8,7 +8,7 @@ description: AWS Lambda を使った複数のリージョンからの負荷試�
 ## 前提条件
 
 - AWS アカウントと、[必要な権限](#必要な権限)を持つ認証情報
-- 自分が所有するホスト。[所有権の確認](/ja/how-it-works#テストできるホスト)が必要です
+- 公開されたドメイン名を持つテスト対象。詳細は[テストできるホスト](/ja/how-it-works#テストできるホスト)を参照してください
 
 認証には、環境変数 `AWS_ACCESS_KEY_ID` と `AWS_SECRET_ACCESS_KEY` を使用します。設定されていない場合は、[AWS CLI](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html) のログイン情報を使用します。プロファイルは `AWS_PROFILE` で指定できます。
 
@@ -85,14 +85,7 @@ npx edgeload delete --on lambda
       "Action": ["iam:GetRole", "iam:CreateRole", "iam:DeleteRole", "iam:PassRole"],
       "Resource": "arn:aws:iam::*:role/edgeload*"
     },
-    {
-      "Effect": "Allow",
-      "Action": [
-        "lambda:GetAccountSettings", "iam:ListAccountAliases",
-        "route53:ListHostedZonesByName", "route53:GetHostedZone"
-      ],
-      "Resource": "*"
-    }
+    { "Effect": "Allow", "Action": ["lambda:GetAccountSettings", "iam:ListAccountAliases"], "Resource": "*" }
   ]
 }
 ```

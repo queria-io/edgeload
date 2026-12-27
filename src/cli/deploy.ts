@@ -7,8 +7,8 @@ import { build, type BuildOptions } from "esbuild";
 import { version } from "../../package.json";
 import { BINDINGS, CONFIG_MODULE } from "../protocol";
 import { accountName, apiToken, cloudflare, findAccount, remove, upload } from "./cloudflare";
-import { ownershipHelp, validateHost, verifyTargets } from "./guard";
-import { BUNDLE, ROOT, ensureVerificationToken, readCredentials, readSecrets, type Credentials, type Project } from "./project";
+import { publicHosts } from "./guard";
+import { BUNDLE, ROOT, ensureStateDir, readCredentials, readSecrets, type Credentials, type Project } from "./project";
 
 /** Fixed, so that a release behaves the same whenever it is deployed. */
 const COMPATIBILITY_DATE = "2026-12-01";
@@ -50,7 +50,7 @@ export async function waitUntilReady(url: string, token: string, deployed: strin
 }
 
 async function save(dir: string, credentials: Credentials) {
-  const out = join(dir, ".edgeload");
+  const out = await ensureStateDir(dir);
   const scratch = await mkdtemp(join(out, "save-"));
   try {
     const pending = join(scratch, "credentials.json");
@@ -75,31 +75,25 @@ export async function confirm(lines: string[], yes: boolean) {
 
 export async function deploy(project: Project, yes: boolean) {
   const { dir, file, settings } = project;
-  const { name, hosts, accountId, secrets } = settings;
+  const { name, accountId, secrets } = settings;
   const scenarioSecrets = readSecrets(settings);
-  const verifyToken = await ensureVerificationToken(dir);
-  // Without a valid hostname there is nothing to look up.
-  const login = hosts.some((host) => validateHost(host).ok) ? await apiToken() : undefined;
-  const { allowed, rejected, unverified, accounts } = await verifyTargets(hosts, {
-    verifyToken, accountId: accountId ?? process.env.CLOUDFLARE_ACCOUNT_ID, apiToken: login,
-  });
-  if (rejected.length) throw new Error(rejected.map(({ host, reason }) => `${host}: ${reason}`).join("\n"));
-  if (unverified.length) throw new Error(ownershipHelp(unverified, verifyToken, login ? "current" : "none"));
-  if (!allowed.length) throw new Error("No verified hosts");
+  const hosts = publicHosts(settings.hosts);
+  await ensureStateDir(dir);
+  const login = await apiToken();
   if (!login) throw new Error(LOGIN);
 
   const deployed = fingerprint(project);
   const { token = randomBytes(32).toString("hex"), url: existing } = await readCredentials(dir);
   const { outputFiles } = await build(bundleOptions(join(ROOT, "src/worker/index.ts"), file));
   const api = cloudflare(login);
-  const account = await findAccount(api, accountId, accounts);
+  const account = await findAccount(api, accountId);
   // A test with a new name gets another Worker.
   if (!existing || !new URL(existing).hostname.startsWith(`${name}.`)) {
     await confirm([
       "This creates a Worker in your Cloudflare account:",
       `  Account:  ${await accountName(api, account)}`,
       `  Worker:   ${name}`,
-      `  Sends to: ${allowed.join(", ")}`,
+      `  Sends to: ${hosts.join(", ")}`,
       "It publishes no results. It stays in the account until you run edgeload delete --on cloudflare.",
     ], yes);
   }
@@ -107,7 +101,7 @@ export async function deploy(project: Project, yes: boolean) {
   const url = await upload(api, account, {
     name, classes: bindings.map(({ className }) => className), code: outputFiles.map(({ text }) => text).join(""),
     metadata: workerMetadata(
-      { ALLOWED_HOSTS: allowed.join(","), SCENARIO_SECRETS: secrets.join(","), DEPLOYED: deployed },
+      { ALLOWED_HOSTS: hosts.join(","), SCENARIO_SECRETS: secrets.join(","), DEPLOYED: deployed },
       { ...scenarioSecrets, EDGELOAD_TOKEN: token },
     ),
   });

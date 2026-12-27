@@ -1,5 +1,4 @@
-import { randomBytes } from "node:crypto";
-import { appendFile, link, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -127,37 +126,16 @@ export function readSecrets({ secrets }: Pick<Settings, "secrets">, env: NodeJS.
   return Object.fromEntries(secrets.map((name) => [name, env[name] ?? ""]));
 }
 
-export async function ensureVerificationToken(dir: string) {
+/** Where edgeload keeps what it has created. Not for the repository. */
+export async function ensureStateDir(dir: string) {
   const ignorePath = join(dir, ".gitignore");
   const ignore = (await readOptional(ignorePath)) ?? "";
   if (ignore.trimEnd().split(/\r?\n/).at(-1) !== ".edgeload/") {
     await appendFile(ignorePath, (ignore && !ignore.endsWith("\n") ? "\n" : "") + ".edgeload/\n");
   }
-
   const out = join(dir, ".edgeload");
-  const path = join(out, "verify-token");
-  let token = await readOptional(path);
-  if (token === undefined) {
-    await mkdir(out, { recursive: true });
-    const scratch = await mkdtemp(join(out, "verify-"));
-    try {
-      const pending = join(scratch, "verify-token");
-      token = randomBytes(16).toString("hex");
-      await writeFile(pending, token + "\n", { mode: 0o600 });
-      // Publish a complete token without overwriting one from another invocation.
-      try {
-        await link(pending, path);
-      } catch (error) {
-        if (!(error instanceof Error && "code" in error && error.code === "EEXIST")) throw error;
-        token = await readFile(path, "utf8");
-      }
-    } finally {
-      await rm(scratch, { recursive: true, force: true });
-    }
-  }
-  token = token.trim();
-  if (!/^(?:[0-9a-f]{2}){16,}$/i.test(token)) throw new Error(`Invalid verification token in ${path}`);
-  return token;
+  await mkdir(out, { recursive: true });
+  return out;
 }
 
 export interface Credentials {

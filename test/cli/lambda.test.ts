@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { inflateRawSync } from "node:zlib";
@@ -57,13 +57,6 @@ async function fakeLambda(request: Request, region: string): Promise<Response> {
   return Response.json({ State: "Active", LastUpdateStatus: "Successful" });
 }
 
-/** Two zones for one domain, of which only the first is public. */
-const zones = (pathname: string) => pathname.endsWith("/hostedzonesbyname")
-  ? ["A", "B"].map((id) => `<HostedZone><Id>/hostedzone/${id}</Id><Name>shop.test.</Name><Config><PrivateZone>${id === "B"}</PrivateZone></Config></HostedZone>`).join("")
-  : `<NameServer>ns-1.aws${pathname.at(-1)}.test</NameServer><NameServer>ns-2.aws${pathname.at(-1)}.test</NameServer>`;
-
-let publicServers: string[];
-let published = true;
 let role = false;
 async function fakeAws(request: Request): Promise<Response> {
   const { hostname, pathname } = new URL(request.url);
@@ -81,9 +74,6 @@ async function fakeAws(request: Request): Promise<Response> {
     role = action !== "DeleteRole";
     return new Response("<Arn>arn:aws:iam::123456789012:role/edgeload-shop</Arn>");
   }
-  if (hostname === "route53.amazonaws.com") return new Response(zones(pathname));
-  if (hostname === "cloudflare-dns.com") return Response.json({ Status: 0, Answer: publicServers.map((data) => ({ type: 2, data })) });
-  if (pathname.startsWith("/.well-known/") && published) return new Response(await readFile(join(dir, ".edgeload/verify-token"), "utf8"));
   return target(request);
 }
 
@@ -92,8 +82,6 @@ beforeEach(async () => {
   functions = new Map();
   calls = [];
   role = false;
-  published = true;
-  publicServers = [];
   limit = 1_000;
   invoke = () => undefined;
   target = () => new Response("ok");
@@ -172,18 +160,6 @@ it("creates the functions, sends every request once and deletes everything", asy
   await undeployLambda(api, opened, []);
   expect(functions.size).toBe(0);
   expect(role).toBe(false);
-}, 30_000);
-
-it("accepts a domain in Route 53 only if the public DNS uses its zone", async () => {
-  published = false;
-  const opened = await project(`{ url: "https://shop.test/", rate: 1, duration: "1s" }`);
-  for (const servers of [[], ["ns-1.awsA.test.", "ns.other.test."], ["ns-1.awsB.test."]]) {
-    publicServers = servers;
-    await expect(deployLambda(api, opened, regions, true)).rejects.toThrow("If the domain is in Route 53");
-  }
-  publicServers = ["ns-2.awsA.test.", "ns-1.awsA.test."];
-  await deployLambda(api, opened, regions, true);
-  expect(functions.size).toBe(2);
 }, 30_000);
 
 it("stops soon after Ctrl+C and keeps the result", async () => {
