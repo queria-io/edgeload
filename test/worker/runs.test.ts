@@ -135,11 +135,12 @@ it("stops all runners via DELETE", async () => {
 });
 
 it("records host_not_allowed without reaching the outbound target for that host", async () => {
-  const run = await start({ duration: "500ms" }, "blocked");
-  const done = await finished(run.id, "done");
-  expect(done.total.errors.host_not_allowed).toBeGreaterThan(0);
-  expect(done.total.errors.host_not_allowed).toBe(done.total.requests / 2);
-  expect(done.total.latencyMs).not.toBeNull();
+  // The blocked request is the second one of an iteration, so the run lasts until the first has its response.
+  const run = await start({ duration: "20s" }, "blocked");
+  await expect.poll(async () => (await status(run.id)).total.errors.host_not_allowed ?? 0, { timeout: 6_000, interval: 150 }).toBeGreaterThan(0);
+  const { errors, latencyMs } = (await status(run.id, "DELETE")).total;
+  expect(Object.keys(errors)).toEqual(["host_not_allowed"]);
+  expect(latencyMs).not.toBeNull();
 }, 8_000);
 
 it("does not follow redirects to an unlisted host", async () => {
