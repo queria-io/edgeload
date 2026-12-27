@@ -80,7 +80,7 @@ export const fingerprint = ({ settings, code }: Project) =>
 export const isDeployed = async (project: Project) => (await readCredentials(project.dir)).deployed === fingerprint(project);
 
 /** A new workers.dev address or version takes a few seconds to arrive. Until then, the previous deploy may answer. */
-export async function waitUntilReady(url: string, token: string, deployed: string, { attempts = 30, intervalMs = 2000 } = {}) {
+export async function waitUntilReady(url: string, token: string, deployed: string, { attempts = 120, intervalMs = 500 } = {}) {
   for (let i = 0; i < attempts; i++) {
     if (i) await delay(intervalMs);
     try {
