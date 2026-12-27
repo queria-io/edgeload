@@ -3,7 +3,7 @@ import { filesystem } from "blume/sources";
 
 export default defineConfig({
   title: "edgeload",
-  description: "Distributed load testing for your API or website from several regions, with one command",
+  description: "Load testing for your API or website with one command, from your computer or from several regions",
   logo: { image: { light: "/logo-light.svg", dark: "/logo-dark.svg", alt: "" }, text: "edgeload" },
   theme: { accent: "#0f766e" },
   seo: { og: { logo: "/logo-light.svg", fonts: ["Noto Sans JP"] } },

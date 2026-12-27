@@ -17,6 +17,7 @@ npx edgeload init https://api.example.com/items
 import { defineConfig } from "edgeload";
 
 export default defineConfig({
+  name: "shop",
   hosts: ["api.example.com"],
   scenarios: {
     items: { url: "https://api.example.com/items", rate: 100, duration: "1m" },
@@ -34,7 +35,7 @@ export default defineConfig({
 });
 ```
 
-シナリオには、次のどちらかを書きます。
+`name` は試験の名前です。結果は `results/shop/` にまとめて保存されます。シナリオには、次のどちらかを書きます。
 
 - `url`: 1 回につき GET リクエストを 1 件送ります。
 - `run`: 送る手順を関数で書きます。`http` で送ったリクエストが計測の対象です。送信先のホストは `hosts` に書きます。
@@ -54,9 +55,11 @@ npx edgeload run          # すべてのシナリオを上から順番に
 npx edgeload run order    # 指定したシナリオだけ
 ```
 
-1 つのシナリオが失敗しても、残りは実行します。`Ctrl+C` を押すと、実行中のシナリオを止め、残りは実行しません。
+最後に、すべてのシナリオの結果を 1 つのテーブルで表示します。結果は、試験の[レポート](/ja/results)に追加されます。
 
-最後に、すべてのシナリオの結果をまとめたテーブルと、1 つのレポートができます。失敗したシナリオがあっても、残りは実行されます。失敗した時点で止めるには、`--fail-fast` を付けます。[複数の地域から送る](/ja/cloud)には、`--cloud` を付けます。
+シナリオが失敗しても、残りは実行します。失敗した時点で止めるには、`--fail-fast` を付けます。`Ctrl+C` を押すと、実行中のシナリオを止め、残りは実行しません。
+
+[複数の地域から送る](/ja/cloud)には、`--cloud` を付けます。
 
 ## 段階的に負荷を上げる
 

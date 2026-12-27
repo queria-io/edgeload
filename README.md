@@ -6,15 +6,13 @@ edgeload is an open-source load testing tool. Give it a URL and it sends request
 
 ## Quick Start
 
-You need Node.js 22.19+, and no account.
+With Node.js 22.19+:
 
 ```sh
 npx edgeload https://edgeload.udus.dev/
 ```
 
-This site is there for anyone to try edgeload with. To test a site or API of your own, replace the URL.
-
-The command sends 10 requests per second for 10 seconds from your computer. While it runs, the terminal shows the progress, the throughput and the response times. At the end, it prints a summary such as this one and saves a report on your computer. Nothing is uploaded.
+This sends 10 requests per second for 10 seconds from your computer to a site that anyone may use to try edgeload. To test your own, replace the URL; `http://localhost:3000/` works too. While it runs, the terminal shows the progress and the response times. At the end, it prints a summary such as this one:
 
 ```
 https://edgeload.udus.dev/
@@ -24,11 +22,14 @@ local        100   10.0    25   24   27   31   38   52   61       0
 (response times in ms)
 ```
 
-Change the rate and the length with flags:
+Change the rate and the length with flags, and print all runs so far as a report:
 
 ```sh
 npx edgeload https://api.example.com/v1/x --rate 100 --duration 1m
+npx edgeload report https://api.example.com/v1/x
 ```
+
+The results stay on your computer. Nothing is uploaded.
 
 ### From Several Regions
 

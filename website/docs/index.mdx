@@ -3,17 +3,17 @@ title: Get started
 description: Load testing from your computer, or from several regions at once
 ---
 
-edgeload is a load testing tool. It sends requests to your API or website and measures the response times. The requests come from your computer. With `--cloud`, the same test sends them from several regions of the world at once (distributed load testing).
+edgeload sends many requests to your API or website and tells you how fast it answers under that load. The requests come from your computer, or, with `--cloud`, from several regions of the world at once (distributed load testing).
 
 ## Run your first test
 
-You need Node.js 22.19 or later, and no account.
+With Node.js 22.19 or later, run:
 
 ```bash
 npx edgeload https://edgeload.udus.dev/
 ```
 
-This sends 10 requests per second for 10 seconds from your computer. This site is there for anyone to try edgeload with. To test your own site or API, replace the URL. `http://localhost:3000/` works too.
+This sends 10 requests per second for 10 seconds to this site, which anyone may use to try edgeload. Then replace the URL with your own, such as `http://localhost:3000/`.
 
 ## Read the result
 
@@ -23,9 +23,13 @@ local        100   10.0    25   24   27   31   38   52   61       0
 (response times in ms)
 ```
 
-These numbers are only an example. `p95` is the response time that 95% of the requests stayed within.
+The numbers here are an example. Look at three of them first:
 
-The result is also saved on your computer, as a [report in plain text and as data](/results). Nothing is uploaded.
+- `p95`: 95% of the requests were answered within this time. It shows slow responses that the mean hides.
+- `errors`: the number of failed requests.
+- `req/s`: the requests per second that were really sent.
+
+The result is also saved on your computer, and `npx edgeload report https://edgeload.udus.dev/` prints all your runs so far as a [report](/results). Nothing is uploaded.
 
 ## Change the load
 
@@ -33,7 +37,11 @@ The result is also saved on your computer, as a [report in plain text and as dat
 npx edgeload https://api.example.com/items -q 100 -z 1m
 ```
 
-`-q` sets the requests per second, and `-z` sets the length. `api.example.com` stands for your own host here and on the other pages. Only test systems that you own or have permission to test. Start low and raise the rate while you watch the target: the requests are real, and they can slow it down for its users.
+`-q` sets the requests per second, and `-z` sets the length. `api.example.com` stands for your own host here and on the other pages.
+
+:::warning
+Only test systems that you own or have permission to test. The requests are real and can slow down the target for its users, so start with a low rate and raise it while you watch the target.
+:::
 
 ## Send from several regions
 
@@ -47,6 +55,7 @@ The requests then come from Cloudflare Workers in your own account. See [Send fr
 
 ## Next
 
-- [Test several requests in order](/scenarios)
+- [Keep your settings in a file and send several requests in order](/scenarios)
+- [Read the report and compare runs](/results)
 - [Test an API that needs a login](/logins)
 - [Fail a build when responses get slower](/ci)

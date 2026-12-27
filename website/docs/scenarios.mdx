@@ -17,6 +17,7 @@ This creates `edgeload.config.ts` in the current directory. Add your scenarios t
 import { defineConfig } from "edgeload";
 
 export default defineConfig({
+  name: "shop",
   hosts: ["api.example.com"],
   scenarios: {
     items: { url: "https://api.example.com/items", rate: 100, duration: "1m" },
@@ -34,7 +35,7 @@ export default defineConfig({
 });
 ```
 
-A scenario has one of these:
+`name` is the name of the test. Its results are kept together in `results/shop/`. A scenario has one of these:
 
 - `url` sends one GET request each time.
 - `run` is a function with your own steps. Requests sent with `http` are measured. List their hosts in `hosts`.
@@ -54,9 +55,11 @@ npx edgeload run          # all scenarios, from top to bottom
 npx edgeload run order    # only this one
 ```
 
-If one scenario fails, the others still run. `Ctrl+C` stops the current scenario and skips the rest.
+At the end you get one table for all of them. The results are added to the [report](/results) of the test.
 
-At the end you get one table and one report for all of them. A failed scenario does not keep the others from running; add `--fail-fast` to stop there. Add `--cloud` to [send from several regions](/cloud).
+If one scenario fails, the others still run. Add `--fail-fast` to stop there. `Ctrl+C` stops the current scenario and skips the rest.
+
+To [send from several regions](/cloud), add `--cloud`.
 
 ## Raise the load in stages
 

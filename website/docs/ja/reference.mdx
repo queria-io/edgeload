@@ -1,6 +1,6 @@
 ---
 title: リファレンス
-description: コマンド、フラグ、設定の一覧
+description: コマンド、フラグ、設定、結果の項目の一覧
 ---
 
 ## コマンド
@@ -82,3 +82,24 @@ description: コマンド、フラグ、設定の一覧
 | `network` | 接続に失敗した |
 | `host_not_allowed` | ホストが `hosts` にない |
 | `script_error` | `run` でエラーが発生した |
+
+## 結果の項目
+
+新しいバージョンで項目や列を追加することはありますが、既にある項目の名前・単位・意味は変えません。
+
+| CSV | JSON | 意味 |
+| --- | --- | --- |
+| `started_at`, `ended_at` | `startedAt`, `endedAt` | リクエストを送った時刻（UTC）。監視ツールで送信先の CPU やメモリを確認するときに使う |
+| `name`, `scenario`, `note` | `name`, `scenario`, `note` | 試験の名前、シナリオの名前または URL、メモ |
+| `label_<key>` | `labels.<key>` | ラベル |
+| `load`, `duration_s` | `load`, `elapsedMs` | 設定した負荷と、試験の長さ |
+| `regions` | `regions[].region` | 送信元。`local` は手元の PC |
+| `criteria` | `options.pass` | シナリオの合格条件 |
+| `max_ms`, `mean_ms`, `p50_ms`, `p75_ms`, `p90_ms`, `p95_ms`, `p99_ms` | `latencyMs` | 応答時間（ミリ秒）。パーセンタイルの誤差は約 1.5% |
+| `error_rate` | `errorRate` | 失敗したリクエストの割合（0〜1）。種類ごとの件数は JSON の `errors` にある |
+| `under_800_ms`, `from_800_to_1200_ms`, `from_1200_ms` | `responses` | 応答時間ごとの応答の件数 |
+| `requests`, `requests_per_second` | `requests`, `achievedRps` | 完了したリクエスト |
+| `skipped_iterations` | `droppedIterations` | 予定の時刻に始められなかった回数 |
+| `result`, `reason` | `result`, `reason` | `ok`・`failed`・`aborted`・`stopped` のどれかと、その理由 |
+
+JSON には、地域ごとの数値（`regions`）、試験の途中経過（`series`）、コマンドを始めた時刻（`batch`、同時に実行したシナリオで共通）も入ります。
