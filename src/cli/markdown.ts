@@ -1,7 +1,7 @@
 import { criteria, failure, outcome } from "../outcome";
-import type { Result } from "./history";
-import { loadText } from "./options";
-import { errorRate, headline, integer, ms, percent, time, type Compared, type Page } from "./page";
+import type { Result } from "./result";
+import { loadText } from "../worker/options";
+import { errorRate, headline, integer, isLocal, ms, percent, sentFrom, time, type Compared, type FileOf, type Page } from "./page";
 
 type Cell = string | number;
 
@@ -10,7 +10,7 @@ const plain = (value: Cell) => String(value).replace(/\s+/g, " ").replace(/[\\|<
 const row = (cells: string[]) => `| ${cells.join(" | ")} |`;
 const table = (head: string[], rows: string[][]) => [row(head), row(head.map(() => "---")), ...rows.map(row)].join("\n");
 const latency = ({ status: { total } }: Result, key: "p50" | "p95" | "p99" | "max") => total.latencyMs ? ms(total.latencyMs[key]) : "–";
-const settings = ({ status: { options, regions } }: Result) => `${loadText(options)} from ${regions.map(({ region }) => region).join(", ")}`;
+const settings = ({ status }: Result) => `${loadText(status.options)} from ${sentFrom(status)}`;
 
 function comparison({ result, previous }: Compared) {
   const line = (name: string, value: (run: Result) => string) => [name, value(result), ...(previous ? [value(previous)] : [])];
@@ -23,8 +23,8 @@ function comparison({ result, previous }: Compared) {
   ]);
 }
 
-/** The result page for AI: the same facts in the same order every time. `base` is the address the ids are added to. */
-export function markdown(page: Page, base: string) {
+/** The result page for AI: the same facts in the same order every time. */
+export function markdown(page: Page, file: FileOf) {
   const { result, runs } = page;
   const { title, note, sequence, series, status } = result;
   const { id, total, regions, startedAt } = status;
@@ -37,11 +37,11 @@ ${plain(headline(page))}.
 - Criteria: ${criteria(status) || "none set"}
 - Started: ${time(startedAt)}
 - Load: ${settings(result)}
-${note ? `- Note: ${plain(note)}\n` : ""}${errors ? `- Errors: ${errors}\n` : ""}- Raw data: ${base}${id}.json
-${sequence ? `- All scenarios of this command: ${base}${sequence}.md\n` : ""}
+${note ? `- Note: ${plain(note)}\n` : ""}${errors ? `- Errors: ${errors}\n` : ""}- Raw data: ${file(id)}.json
+${sequence ? `- All scenarios of this command: ${file(sequence)}.md\n` : ""}
 ${comparison(page)}
 
-The previous run is the latest earlier one with the same scenario, rate, duration and regions.${total.droppedIterations ? "\n\nSome iterations were skipped because the runners were busy, so the target got less load than set. A lower `ratePerRunner` adds runners." : ""}${total.restarts ? `\n\nRunners restarted ${total.restarts} times. Each time, the results of up to 2 seconds are missing.` : ""}
+The previous run is the latest earlier one with the same scenario, rate, duration and regions.${total.droppedIterations ? `\n\nSome iterations were skipped because ${isLocal(status) ? "the computer was" : "the runners were"} busy, so the target got less load than set.${isLocal(status) ? "" : " A lower `ratePerRunner` adds runners."}` : ""}${total.restarts ? `\n\nRunners restarted ${total.restarts} times. Each time, the results of up to 2 seconds are missing.` : ""}
 
 ## Regions
 
@@ -59,12 +59,12 @@ ${table(["Seconds", "p50 (ms)", "p95 (ms)", "Requests per second"], series.map((
 ## Runs of this test
 
 ${table(["Started", "Note", "Load", "p95 (ms)", "Errors", "Details"], runs.slice(0, 20).map((run) => [
-    time(run.status.startedAt), plain(run.note), settings(run), latency(run, "p95"), percent(errorRate(run)), run.status.id === id ? "this run" : `${base}${run.status.id}.md`,
+    time(run.status.startedAt), plain(run.note), settings(run), latency(run, "p95"), percent(errorRate(run)), run.status.id === id ? "this run" : `${file(run.status.id)}.md`,
   ]))}
 `;
 }
 
-export function sequenceMarkdown(runs: Compared[], base: string) {
+export function sequenceMarkdown(runs: Compared[], file: FileOf) {
   const passed = runs.filter(({ result }) => outcome(result.status) === "ok").length;
   return `# Load test of ${runs.length} scenarios
 
@@ -72,7 +72,7 @@ ${passed} of ${runs.length} scenarios ended without a failure. They ran one afte
 
 ${table(["Scenario", "Result", "Load", "p95 (ms)", "Previous p95 (ms)", "Errors", "Details"], runs.map(({ result, previous }) => [
     plain(result.title), outcome(result.status), settings(result), latency(result, "p95"), previous ? latency(previous, "p95") : "–",
-    percent(errorRate(result)), `${base}${result.status.id}.md`,
+    percent(errorRate(result)), `${file(result.status.id)}.md`,
   ]))}
 `;
 }

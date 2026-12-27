@@ -68,11 +68,10 @@ export const CONFIG_MODULE = "edgeload-config";
 /** Iterations a runner has in flight at most: Cloudflare allows 6 simultaneous outbound connections. */
 export const MAX_IN_FLIGHT = 6;
 
-/** Worker bindings. The CLI writes them into the generated wrangler config. `since` is the migration that adds the class. */
+/** Worker bindings. The CLI writes them into the generated wrangler config. */
 export const BINDINGS = {
-  coordinator: { binding: "COORDINATOR", className: "Coordinator", since: "v1" },
-  runner: { binding: "RUNNER", className: "Runner", since: "v1" },
-  history: { binding: "HISTORY", className: "History", since: "v2" },
+  coordinator: { binding: "COORDINATOR", className: "Coordinator" },
+  runner: { binding: "RUNNER", className: "Runner" },
 } as const;
 
 export interface WorkerVars {
@@ -94,12 +93,8 @@ export interface WorkerVars {
 //                       body: StartRunRequest  -> 201 RunStatus; 404 from any other version,
 //                                                 503 while some region does not have this one yet
 //   GET    /runs/:id                           -> 200 RunStatus
+//   GET    /runs/:id/result                    -> 200 Finished, for a day after the end
 //   DELETE /runs/:id                           -> 200 RunStatus (stops all runners)
-//
-// Without the token, for anyone who has the id of a finished run or of a sequence:
-//
-//   GET    /r/:id                              -> 200 result page; Markdown if Accept has text/markdown
-//   GET    /r/:id.md, /r/:id.json             -> 200 the same as Markdown or data
 //
 // Options come from the bundled config. A request URL whose host is not in
 // ALLOWED_HOSTS fails that request with error kind "host_not_allowed".
@@ -107,16 +102,10 @@ export interface WorkerVars {
 export interface StartRunRequest {
   /** Name of the scenario in the config. */
   scenario: string;
-  /** Random UUID shared by the runs of one command. Its result page lists them all. */
-  sequence?: string;
   /** What `setup` returned. Kept only while the run lasts. */
   values?: Record<string, unknown>;
   /** Overrides for the bundled options (e.g. from CLI flags). */
   overrides?: Overrides;
-  /** What is tested. Runs with the same title are compared on the result page. */
-  title?: string;
-  /** Shown on the result page. */
-  note?: string;
 }
 
 export type RunState = "starting" | "running" | "done" | "aborted" | "stopped";
@@ -149,7 +138,8 @@ export interface Totals {
 }
 
 export interface RegionStatus extends Totals {
-  region: Region;
+  /** "local" for the computer that runs the CLI. */
+  region: Region | "local";
   runners: number;
 }
 
@@ -166,3 +156,15 @@ export interface RunStatus {
   distribution: { upToMs: number; count: number }[];
   regions: RegionStatus[];
 }
+
+/** Response times and throughput between two moments of a run. */
+export interface Point {
+  /** End of the interval, from the start of the run. */
+  elapsedMs: number;
+  rps: number;
+  p50: number | null;
+  p95: number | null;
+}
+
+/** A run that has ended, with its course. */
+export interface Finished { status: RunStatus; series: Point[] }

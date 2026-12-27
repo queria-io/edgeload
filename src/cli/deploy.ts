@@ -1,22 +1,19 @@
 import { createHash, randomBytes } from "node:crypto";
 import { mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { createInterface } from "node:readline/promises";
 import { setTimeout as delay } from "node:timers/promises";
 import { build, type BuildOptions } from "esbuild";
 import { version } from "../../package.json";
 import { BINDINGS, CONFIG_MODULE } from "../protocol";
-import { apiToken, cloudflare, findAccount, remove, upload } from "./cloudflare";
-import { validateHost, verifyTargets } from "./guard";
+import { accountName, apiToken, cloudflare, findAccount, remove, upload } from "./cloudflare";
+import { ownershipHelp, validateHost, verifyTargets } from "./guard";
 import { BUNDLE, ROOT, ensureVerificationToken, readCredentials, readSecrets, type Credentials, type Project } from "./project";
 
 /** Fixed, so that a release behaves the same whenever it is deployed. */
 const COMPATIBILITY_DATE = "2026-12-01";
 
 const bindings = Object.values(BINDINGS);
-
-export const migrations = [...new Set(bindings.map(({ since }) => since))].map((tag) => ({
-  tag, new_sqlite_classes: bindings.filter(({ since }) => since === tag).map(({ className }) => className),
-}));
 
 export const workerMetadata = (vars: Record<string, string>, secrets: Record<string, string>) => ({
   compatibility_date: COMPATIBILITY_DATE,
@@ -66,27 +63,48 @@ async function save(dir: string, credentials: Credentials) {
 
 const LOGIN = "Set CLOUDFLARE_API_TOKEN, or log in with: npx wrangler login";
 
-export async function deploy(project: Project) {
+/** Nothing is created in the account before the user has seen what and where. */
+async function confirm(lines: string[], yes: boolean) {
+  console.error(lines.join("\n"));
+  if (yes) return;
+  if (!process.stdin.isTTY || !process.stderr.isTTY) throw new Error("Nothing was created. Add --yes to create it without being asked");
+  const prompt = createInterface({ input: process.stdin, output: process.stderr });
+  const answer = await prompt.question("Continue? (y/N) ").finally(() => prompt.close());
+  if (!/^y(es)?$/i.test(answer.trim())) throw new Error("Nothing was created");
+}
+
+export async function deploy(project: Project, yes: boolean) {
   const { dir, file, settings } = project;
   const { name, hosts, accountId, secrets } = settings;
   const scenarioSecrets = readSecrets(settings);
   const verifyToken = await ensureVerificationToken(dir);
   // Without a valid hostname there is nothing to look up.
   const login = hosts.some((host) => validateHost(host).ok) ? await apiToken() : undefined;
-  const { allowed, rejected, accounts } = await verifyTargets(hosts, {
+  const { allowed, rejected, unverified, accounts } = await verifyTargets(hosts, {
     verifyToken, accountId: accountId ?? process.env.CLOUDFLARE_ACCOUNT_ID, apiToken: login,
   });
   if (rejected.length) throw new Error(rejected.map(({ host, reason }) => `${host}: ${reason}`).join("\n"));
+  if (unverified.length) throw new Error(ownershipHelp(unverified, verifyToken, login !== undefined));
   if (!allowed.length) throw new Error("No verified hosts");
   if (!login) throw new Error(LOGIN);
 
   const deployed = fingerprint(project);
-  const token = (await readCredentials(dir)).token ?? randomBytes(32).toString("hex");
+  const { token = randomBytes(32).toString("hex"), url: existing } = await readCredentials(dir);
   const { outputFiles } = await build(bundleOptions(join(ROOT, "src/worker/index.ts"), file));
   const api = cloudflare(login);
   const account = await findAccount(api, accountId, accounts);
+  if (!existing) {
+    await confirm([
+      "This creates a Worker in your Cloudflare account:",
+      `  Account:  ${await accountName(api, account)}`,
+      `  Worker:   ${name}`,
+      `  Sends to: ${allowed.join(", ")}`,
+      "It publishes no results. It stays in the account until you run edgeload delete.",
+    ], yes);
+  }
+  console.error("Deploying to Cloudflare");
   const url = await upload(api, account, {
-    name, migrations, code: outputFiles.map(({ text }) => text).join(""),
+    name, classes: bindings.map(({ className }) => className), code: outputFiles.map(({ text }) => text).join(""),
     metadata: workerMetadata(
       { ALLOWED_HOSTS: allowed.join(","), SCENARIO_SECRETS: secrets.join(","), DEPLOYED: deployed },
       { ...scenarioSecrets, EDGELOAD_TOKEN: token },
@@ -99,7 +117,7 @@ export async function deploy(project: Project) {
   await save(dir, { url, token, accountId: account, deployed });
 }
 
-/** Deletes the Worker, with the result pages it serves. */
+/** Deletes the Worker. */
 export async function undeploy({ dir, settings: { name, accountId } }: Project) {
   const { deployed: _, url: _url, ...credentials } = await readCredentials(dir);
   const login = await apiToken();

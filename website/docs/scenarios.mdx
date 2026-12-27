@@ -42,7 +42,7 @@ A scenario has one of these:
 `rate` is how many times per second the scenario starts, over all regions. It is not a number of users. The `order` scenario sends two requests each time, so a rate of 20 makes up to 40 requests per second.
 
 :::note
-`run` runs inside a Worker, so it can't use Node.js modules or `process.env`. Pass keys through [`secrets`](/logins).
+With `--cloud`, `run` runs inside a Worker, so don't use Node.js modules or `process.env` in it. Pass keys through [`secrets`](/logins).
 :::
 
 To get completion and type checks in your editor, install edgeload in the project with `npm install -D edgeload`.
@@ -54,9 +54,9 @@ npx edgeload run          # all scenarios, from top to bottom
 npx edgeload run order    # only this one
 ```
 
-When you change the config, the next run deploys it first. If one scenario fails, the others still run. `Ctrl+C` stops the current scenario and skips the rest.
+If one scenario fails, the others still run. `Ctrl+C` stops the current scenario and skips the rest.
 
-At the end you get one table and one link for all of them.
+At the end you get one table and one report for all of them. Add `--cloud` to [send from several regions](/cloud).
 
 ## Raise the load in stages
 
@@ -73,7 +73,7 @@ items: {
 },
 ```
 
-The chart on the result page shows the response times over the course of the test.
+The chart in the report shows the response times over the course of the test.
 
 ## Pause between requests
 
@@ -94,8 +94,10 @@ When the test ends during a pause, the steps after it are not run. If you want t
 
 ## When iterations are skipped
 
-A slow target can keep edgeload from starting scenarios on time. The result then says how many iterations were skipped, which means that the target got less load than you set. The CLI suggests a value for `--rate-per-runner`. With a lower value, more runners share the rate.
+A slow target can keep edgeload from starting scenarios on time. The result then says how many iterations were skipped, which means that the target got less load than you set. From your computer, lower the rate or use `--cloud`.
+
+With `--cloud`, the CLI suggests a value for `--rate-per-runner`. With a lower value, more runners share the rate.
 
 ```bash
-npx edgeload run items --rate-per-runner 5
+npx edgeload run items --cloud --rate-per-runner 5
 ```

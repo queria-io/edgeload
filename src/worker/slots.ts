@@ -9,17 +9,20 @@ export class Closed extends Error {}
  */
 export class Slots {
   active = 0;
+
+  constructor(readonly limit = MAX_IN_FLIGHT) {}
+
   #closed = false;
   #waiting: { resolve: () => void; reject: (reason: Error) => void }[] = [];
 
   /** How many iterations can start and send their first request at once. */
-  get free() { return this.#waiting.length ? 0 : MAX_IN_FLIGHT - this.active; }
+  get free() { return this.#waiting.length ? 0 : this.limit - this.active; }
   get closed() { return this.#closed; }
 
   /** Returns nothing when there is a slot at once, so that the request starts in the same tick. */
   take(): Promise<void> | undefined {
     if (this.#closed) throw new Closed();
-    if (this.active < MAX_IN_FLIGHT) {
+    if (this.active < this.limit) {
       this.active++;
       return;
     }

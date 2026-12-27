@@ -1,3 +1,4 @@
+import type { Scenario } from "../config";
 import type { Options, Overrides, Region, Stage } from "../protocol";
 
 const REGIONS: readonly Region[] = ["wnam", "enam", "sam", "weur", "eeur", "apac", "oc", "afr", "me"];
@@ -16,7 +17,7 @@ const stagesOf = (options: Options): Stage[] => options.stages ?? [{ rate: optio
 /** Such as "10/s for 30s, then 200/s for 2m". */
 export const loadText = (options: Options) => stagesOf(options).map(({ rate, duration }) => `${rate}/s for ${duration}`).join(", then ");
 
-export function override(options: Options, { rate, duration, ...others }: Overrides): Options {
+function override(options: Options, { rate, duration, ...others }: Overrides): Options {
   if (rate === undefined && duration === undefined) return { ...options, ...others };
   const { stages, rate: oldRate, duration: oldDuration, ...rest } = options;
   if (stages && (rate === undefined || duration === undefined)) throw new Error("Give both --rate and --duration to replace the stages");
@@ -55,4 +56,11 @@ export function validate(options: Options) {
   const timeoutMs = milliseconds(options.timeout === undefined ? "30s" : options.timeout);
   if (!Number.isSafeInteger(Date.now() + durationMs) || timeoutMs > 2_147_483_647) throw new Error("Duration or timeout is too large");
   return { stages, maxRate: Math.max(...stages.map(({ rate }) => rate)), regions, durationMs, timeoutMs, ratePerRunner };
+}
+
+/** What a run uses: the options of the scenario with the flags of the CLI. */
+export function runOptions({ url: _url, headers: _headers, run: _run, ...defaults }: Scenario, overrides: Overrides = {}): Options {
+  const options = override(defaults, overrides);
+  validate(options);
+  return options;
 }

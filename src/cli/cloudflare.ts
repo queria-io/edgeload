@@ -58,6 +58,10 @@ export async function apiToken() {
   return await wrangler(["login"], "show") === undefined ? undefined : saved();
 }
 
+/** The name of the account, or its ID if the token cannot read the name. */
+export const accountName = async (api: Api, id: string) =>
+  (await api<Account>("GET", `/accounts/${id}`).catch(() => undefined))?.name ?? id;
+
 /** The account to deploy to: the one set, else the one that has the hosts, else the only one. */
 export async function findAccount(api: Api, configured?: string, owners: string[] = []) {
   const set = configured ?? process.env.CLOUDFLARE_ACCOUNT_ID;
@@ -73,27 +77,25 @@ export async function findAccount(api: Api, configured?: string, owners: string[
   ].join("\n"));
 }
 
-interface Migration { tag: string; new_sqlite_classes: string[] }
-
 export interface Upload {
   name: string;
   code: string;
   metadata: Record<string, unknown>;
-  migrations: Migration[];
+  /** The Durable Object classes. */
+  classes: string[];
 }
 
-/** The migrations a Worker still needs. Nothing when it has them all. */
-export function pendingMigrations(migrations: Migration[], current?: string) {
-  const steps = migrations.slice(migrations.findIndex(({ tag }) => tag === current) + 1);
-  if (!steps.length) return;
-  return {
-    ...(current && { old_tag: current }), new_tag: steps.at(-1)?.tag,
-    steps: steps.map(({ new_sqlite_classes }) => ({ new_sqlite_classes })),
-  };
+/**
+ * What Cloudflare has to create or delete with this upload. Workers of earlier versions are at v1, or at v2,
+ * which added the class History.
+ */
+export function migration(classes: string[], current?: string) {
+  if (!current) return { new_tag: "v1", steps: [{ new_sqlite_classes: classes }] };
+  if (current === "v2") return { old_tag: "v2", new_tag: "v3", steps: [{ deleted_classes: ["History"] }] };
 }
 
 /** Creates or replaces the Worker and returns its workers.dev address. */
-export async function upload(api: Api, accountId: string, { name, code, metadata, migrations }: Upload) {
+export async function upload(api: Api, accountId: string, { name, code, metadata, classes }: Upload) {
   const workers = `/accounts/${accountId}/workers`;
   const [scripts, { subdomain }] = await Promise.all([
     api<{ id: string; migration_tag?: string }[]>("GET", `${workers}/scripts`),
@@ -104,7 +106,7 @@ export async function upload(api: Api, accountId: string, { name, code, metadata
   const form = new FormData();
   form.set("metadata", JSON.stringify({
     ...metadata, main_module: "worker.js",
-    migrations: pendingMigrations(migrations, scripts.find(({ id }) => id === name)?.migration_tag),
+    migrations: migration(classes, scripts.find(({ id }) => id === name)?.migration_tag),
   }));
   form.set("worker.js", new File([code], "worker.js", { type: "application/javascript+module" }));
   await api("PUT", `${workers}/scripts/${name}`, form);

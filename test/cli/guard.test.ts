@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { hasVerifyTxtRecord, matchesZone, parseTxtData, verifyTargets } from "../../src/cli/guard";
+import { hasVerifyTxtRecord, isExample, matchesZone, ownershipHelp, parseTxtData, verifyTargets } from "../../src/cli/guard";
 
 const toUrl = (input: Parameters<typeof fetch>[0]) =>
   input instanceof URL ? input : new URL(typeof input === "string" ? input : input.url);
@@ -20,6 +20,23 @@ describe("guard pure helpers", () => {
     expect(hasVerifyTxtRecord({ Status: 0, Answer: [{ type: 16, data: '"edgeload-verify=tok123456"' }] }, "tok123")).toBe(false);
     expect(hasVerifyTxtRecord({ Status: 0, Answer: [{ type: 5, data: '"edgeload-verify=tok123"' }] }, "tok123")).toBe(false);
     expect(hasVerifyTxtRecord({ Status: 3, Answer: [{ type: 16, data: '"edgeload-verify=tok123"' }] }, "tok123")).toBe(false);
+  });
+});
+
+describe("help for unverified hosts", () => {
+  it("names the proof for each host, and what to do about the login", () => {
+    const help = ownershipHelp(["a.test", "b.test"], "tok1", true);
+    for (const host of ["a.test", "b.test"]) {
+      expect(help).toContain(`https://${host}/.well-known/edgeload-tok1.txt`);
+      expect(help).toContain(`_edgeload.${host} TXT "edgeload-verify=tok1"`);
+    }
+    expect(help).toContain("Your current login has no access to it");
+    expect(ownershipHelp(["a.test"], "tok1", false)).toContain("Log in: npx wrangler login");
+  });
+
+  it("knows the domains reserved for examples", () => {
+    expect(["example.com", "api.example.com", "example.org"].every(isExample)).toBe(true);
+    expect(["myexample.com", "example.dev"].some(isExample)).toBe(false);
   });
 });
 
@@ -55,7 +72,7 @@ describe("verifyTargets", () => {
       { verifyToken: "tok", accountId: "acc-1", apiToken: "cf-tok" },
       fetchFn,
     );
-    expect(result).toEqual({ allowed: ["one.test", "api.two.test"], rejected: [], accounts: [] });
+    expect(result).toEqual({ allowed: ["one.test", "api.two.test"], rejected: [], unverified: [], accounts: [] });
     expect(fetchFn).toHaveBeenCalledTimes(2);
   });
 
@@ -65,7 +82,7 @@ describe("verifyTargets", () => {
       return Response.json({ success: true, result: [{ name: "one.test", status: "active" }], result_info: { total_pages: 1 } });
     });
     const result = await verifyTargets(["api.one.test"], { verifyToken: "tok", apiToken: "cf-tok" }, fetchFn);
-    expect(result).toEqual({ allowed: ["api.one.test"], rejected: [], accounts: [] });
+    expect(result).toEqual({ allowed: ["api.one.test"], rejected: [], unverified: [], accounts: [] });
   });
 
   it("verifies via a single non-redirecting .well-known GET and skips DoH on success", async () => {
@@ -77,7 +94,7 @@ describe("verifyTargets", () => {
     });
 
     const result = await verifyTargets(["api.example.com"], { verifyToken: "deadbeef" }, fetchFn);
-    expect(result).toEqual({ allowed: ["api.example.com"], rejected: [], accounts: [] });
+    expect(result).toEqual({ allowed: ["api.example.com"], rejected: [], unverified: [], accounts: [] });
     expect(fetchFn).toHaveBeenCalledTimes(1);
   });
 
@@ -100,10 +117,7 @@ describe("verifyTargets", () => {
 
     const result = await verifyTargets(["redirect.test", "mismatch.test"], { verifyToken: "tok1" }, fetchFn);
     expect(result.allowed).toEqual(["redirect.test"]);
-    expect(result.rejected).toHaveLength(1);
-    expect(result.rejected[0]?.reason).toContain("https://mismatch.test/.well-known/edgeload-tok1.txt");
-    expect(result.rejected[0]?.reason).toContain("_edgeload.mismatch.test");
-    expect(result.rejected[0]?.reason).toContain("edgeload-verify=tok1");
+    expect(result.unverified).toEqual(["mismatch.test"]);
   });
 
   it("falls through to .well-known and DoH when Cloudflare API fails", async () => {
@@ -123,7 +137,7 @@ describe("verifyTargets", () => {
       { verifyToken: "tok-xyz", accountId: "acc", apiToken: "bad" },
       fetchFn,
     );
-    expect(result).toEqual({ allowed: ["wk.test", "dns.test"], rejected: [], accounts: [] });
+    expect(result).toEqual({ allowed: ["wk.test", "dns.test"], rejected: [], unverified: [], accounts: [] });
   });
 
   it("checks methods in order: zone -> .well-known -> DNS TXT", async () => {
@@ -137,7 +151,7 @@ describe("verifyTargets", () => {
     });
 
     const result = await verifyTargets(["target.test"], { verifyToken: "ord", accountId: "acc", apiToken: "api" }, fetchFn);
-    expect(result).toEqual({ allowed: ["target.test"], rejected: [], accounts: [] });
+    expect(result).toEqual({ allowed: ["target.test"], rejected: [], unverified: [], accounts: [] });
     expect(order).toEqual([
       "api.cloudflare.com/client/v4/zones",
       "target.test/.well-known/edgeload-ord.txt",

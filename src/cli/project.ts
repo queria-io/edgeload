@@ -7,7 +7,6 @@ import { build, type BuildOptions } from "esbuild";
 import type { Config } from "../config";
 import { BINDINGS } from "../protocol";
 import { validate } from "../worker/options";
-import { validateHost } from "./guard";
 
 const CONFIGS = ["edgeload.config.ts", "edgeload.config.js", "edgeload.config.mts", "edgeload.config.mjs"];
 
@@ -45,6 +44,7 @@ export interface Project {
   /** Names of the scenarios, in the order of the config. */
   scenarios: string[];
   setup: Config["setup"];
+  config: Pick<Config, "scenarios">;
   /** The bundled config, to tell whether it has changed. */
   code: string;
 }
@@ -76,7 +76,7 @@ export async function openProject(path?: string): Promise<Project> {
   });
   const code = outputFiles.map(({ text }) => text).join("");
   const { default: config } = await import(`data:text/javascript;base64,${Buffer.from(code).toString("base64")}`);
-  return { dir: dirname(file), file, code, ...readConfig(config) };
+  return { dir: dirname(file), file, code, config, ...readConfig(config) };
 }
 
 export function readConfig(config: Config): Pick<Project, "settings" | "scenarios" | "setup"> {
@@ -84,7 +84,7 @@ export function readConfig(config: Config): Pick<Project, "settings" | "scenario
   if (typeof name !== "string" || !/^[a-z0-9][a-z0-9-]*$/.test(name)) {
     throw new Error("Expected name to be a Worker name: lowercase letters, digits and hyphens");
   }
-  if (!Array.isArray(hosts) || !hosts.every((host: unknown) => typeof host === "string" && /^[a-z0-9.-]+$/i.test(host))) {
+  if (!Array.isArray(hosts) || !hosts.every((host: unknown) => typeof host === "string" && /^[a-z0-9.-]+$|^\[[0-9a-f:.]+\]$/i.test(host))) {
     throw new Error("Expected hosts to be a list of hostnames");
   }
   if (accountId !== undefined && !(typeof accountId === "string" && /^[0-9a-f]{32}$/i.test(accountId))) {
@@ -167,19 +167,11 @@ export async function readCredentials(dir: string) {
   return JSON.parse(input ?? "{}") as Credentials;
 }
 
-function targetUrl(url: string) {
-  const target = new URL(url);
-  const host = validateHost(target.hostname);
-  if (!host.ok) throw new Error(`${target.hostname}: ${host.reason}`);
-  return target.href;
-}
-
 export async function init(dir: string, url = "https://api.example.com/") {
-  const target = targetUrl(url);
+  const target = new URL(url).href;
   await mkdir(dir, { recursive: true });
   const existing = (await readdir(dir)).find((name) => CONFIGS.includes(name));
   if (existing) throw new Error(`${existing} already exists`);
-  await ensureVerificationToken(dir);
   await writeFile(join(dir, "edgeload.config.ts"), `import { defineConfig } from "edgeload";
 
 export default defineConfig({
@@ -190,9 +182,9 @@ export default defineConfig({
 `, { flag: "wx" });
 }
 
-/** The project behind `edgeload <url>`. One for all URLs, so that only one Worker is left in the account. */
+/** The project behind `edgeload <url>`. One for all URLs, so that --cloud leaves only one Worker in the account. */
 export async function urlProject(url: string, dir = join(homedir(), ".edgeload", "url")) {
-  const target = targetUrl(url);
+  const target = new URL(url).href;
   await mkdir(dir, { recursive: true });
   const file = join(dir, "edgeload.config.js");
   await writeFile(file, `export default {

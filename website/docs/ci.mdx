@@ -30,13 +30,9 @@ To stop a test early when the target is failing, set `abortOnErrorRate`. It is c
 
 ## Run in GitHub Actions
 
-Create a [Cloudflare API token](https://developers.cloudflare.com/fundamentals/api/get-started/create-token/) that can edit Workers in your account and read the zone of your target. Save it and your account ID as secrets of the repository.
-
 ```yaml title=".github/workflows/load-test.yml"
 name: Load test
 on: workflow_dispatch
-
-concurrency: load-test
 
 jobs:
   load-test:
@@ -47,11 +43,26 @@ jobs:
         with:
           node-version: 22
       - run: npx edgeload run --note "$GITHUB_SHA"
+      - if: always()
+        run: cat results/*.md >> "$GITHUB_STEP_SUMMARY"
+```
+
+The last step shows the reports on the page of the workflow run, for everyone who can read the repository. If you commit `results/`, name the new files there instead of `results/*.md`.
+
+The requests come from the GitHub runner. Its speed and location vary, so set limits with some room.
+
+### From several regions
+
+To use [`--cloud`](/cloud), create a [Cloudflare API token](https://developers.cloudflare.com/fundamentals/api/get-started/create-token/) that can edit Workers in your account and read the zone of your target. Save it and your account ID as secrets of the repository.
+
+```yaml
+concurrency: load-test
+
+# In the steps
+      - run: npx edgeload run --cloud --yes --note "$GITHUB_SHA"
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 ```
 
-`concurrency` keeps two workflow runs from replacing each other's Worker. For the same reason, give the config in CI its own `name` if you also run tests from your computer.
-
-The runs in CI use the same Worker each time, so the result page compares them with each other.
+`concurrency` keeps two workflow runs from replacing each other's Worker. `--yes` creates the Worker without asking. If your computer also uses `--cloud`, give the config in CI its own `name`.

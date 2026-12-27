@@ -1,10 +1,10 @@
 import { DurableObject } from "cloudflare:workers";
 import config from "edgeload-config";
 import type { Scenario, Values } from "../config";
-import type { Http, WorkerVars } from "../protocol";
-import { client } from "./http";
-import { Closed, Slots } from "./slots";
-import { error, stats, type Stats } from "./stats";
+import type { WorkerVars } from "../protocol";
+import { iterate, iterationsWithin, type Stage } from "./iteration";
+import { Slots } from "./slots";
+import { stats, type Stats } from "./stats";
 
 const TICK_MS = 100;
 const SLICE_MS = 10_000;
@@ -12,14 +12,12 @@ const SAVE_MS = 2_000;
 /** Iterations a runner has open at most, most of them in a pause. Bounds the memory. */
 const MAX_OPEN = 2_000;
 
-interface RunnerStage { rate: number; durationMs: number }
-
 export interface RunnerConfig {
   /** Name of the scenario in the config. */
   scenario: string;
   /** What `setup` returned. Removed when the runner stops. */
   values: Record<string, unknown>;
-  stages: RunnerStage[];
+  stages: Stage[];
   /** Fraction of an iteration (0..1) this runner starts later than the first one, so that runners take turns. */
   phase: number;
   /** When the first tick is due: the same moment for every runner. */
@@ -29,28 +27,13 @@ export interface RunnerConfig {
 }
 
 /** Iterations a runner is due to start before a tick. */
-export function iterationsBefore(tick: number, stages: RunnerStage[], phase: number) {
-  let left = tick * TICK_MS;
-  let started = 0;
-  for (const { rate, durationMs } of stages) {
-    started += rate * Math.min(left, durationMs) / 1000;
-    left = Math.max(0, left - durationMs);
-  }
-  // Without the margin, a rounding error can add an iteration.
-  return Math.ceil(started - phase - 1e-9);
-}
+export const iterationsBefore = (tick: number, stages: Stage[], phase: number) => iterationsWithin(tick * TICK_MS, stages, phase);
 
 /** The values the scenario asked for by name, without the Worker's own bindings. */
 export function scenarioSecrets(env: WorkerVars): Record<string, string> {
   const values = new Map<string, unknown>(Object.entries(env));
   return Object.fromEntries((env.SCENARIO_SECRETS ?? "").split(",").filter(Boolean)
     .map(name => [name, String(values.get(name) ?? "")]));
-}
-
-async function steps(scenario: Scenario, http: Http, values: Values) {
-  if (scenario.run) return scenario.run(http, values);
-  const { url, headers } = scenario;
-  return http.get(url, { headers: typeof headers === "function" ? headers(values) : headers });
 }
 
 interface Progress {
@@ -168,28 +151,8 @@ export class Runner extends DurableObject<WorkerVars> {
   }
 
   async #iteration(scenario: Scenario, values: Values, s: Stats, timeoutMs: number) {
-    s.iterations++;
     this.#open++;
-    const signal = this.#stop.signal;
-    const { http, close } = client(s, this.#slots, this.#allowed, timeoutMs, signal);
-    let abort: () => void = () => undefined;
-    try {
-      await Promise.race([
-        new Promise<void>(resolve => {
-          abort = resolve;
-          signal.addEventListener("abort", abort, { once: true });
-        }),
-        steps(scenario, http, values),
-      ]);
-    } catch (err) {
-      if (!signal.aborted && !(err instanceof Closed)) {
-        s.requests++;
-        error(s, "script_error");
-      }
-    } finally {
-      signal.removeEventListener("abort", abort);
-      close();
-      this.#open--;
-    }
+    await iterate(scenario, values, s, { slots: this.#slots, allowed: this.#allowed, timeoutMs, run: this.#stop.signal });
+    this.#open--;
   }
 }

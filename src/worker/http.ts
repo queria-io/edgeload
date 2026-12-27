@@ -4,7 +4,18 @@ import { record } from "./histogram";
 import type { Slots } from "./slots";
 import { error, type Stats } from "./stats";
 
-export function client(s: Stats, slots: Slots, allowed: Set<string>, timeoutMs: number, run: AbortSignal) {
+export interface Client {
+  slots: Slots;
+  /** Hostnames that may be requested. */
+  allowed: Set<string>;
+  timeoutMs: number;
+  /** Aborted when the run stops. */
+  run: AbortSignal;
+  /** Reads the bodies that the scenario left. Without it, Node.js would open a new connection for every request. */
+  drain?: boolean;
+}
+
+export function client(s: Stats, { slots, allowed, timeoutMs, run, drain = false }: Client) {
   const bodies = new Set<ReadableStream>();
   const iteration = new AbortController();
   const active = AbortSignal.any([run, iteration.signal]);
@@ -53,7 +64,14 @@ export function client(s: Stats, slots: Slots, allowed: Set<string>, timeoutMs: 
     post: (url, body, init) => request("POST", url, { ...init, body }),
     request,
   };
-  return { http, close() { iteration.abort(); for (const body of bodies) cancel(body); } };
+  return {
+    http,
+    async close() {
+      if (drain) await Promise.allSettled([...bodies].filter((body) => !body.locked).map((body) => body.pipeTo(new WritableStream())));
+      iteration.abort();
+      for (const body of bodies) cancel(body);
+    },
+  };
 }
 
 function cancel(body: ReadableStream) {

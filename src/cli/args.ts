@@ -2,26 +2,30 @@ import { parseArgs } from "node:util";
 import type { Overrides, Region } from "../protocol";
 
 export const help = `Usage:
-  edgeload https://api.example.com/path [options]
+  edgeload https://edgeload.udus.dev/ [options]
 
 With scenarios in edgeload.config.ts:
   edgeload init [dir] [https://api.example.com/path]
   edgeload run [name ...] [options]
                        Runs these scenarios, or all of them, one after another
-  edgeload deploy
-  edgeload delete      Deletes the Worker and its result pages from your account
+  edgeload deploy      Creates or updates the Worker for --cloud without running a test
+  edgeload delete      Deletes the Worker from your account
 
 Options:
   -q, --rate n         Iterations started per second (default for a URL: 10)
   -z, --duration 2m    Length of the test (default for a URL: 10s)
   -H "Name: value"     Header to send, only with a URL; repeat for several
-  --region apac        Where to send from; repeat for several (default: wnam, weur, apac)
-                       One of wnam, enam, sam, weur, eeur, apac, oc, afr, me
-  --rate-per-runner n  Lower this when iterations are skipped
   --note "text"        Shown with the result, to tell runs apart
   --config file        Config to use (default: the nearest edgeload.config.ts)
   --json               Print the result as JSON
   --version, --help
+
+The requests come from this computer. To send them from several regions at once:
+  --cloud              Send from Cloudflare, with a Worker in your own account
+  --region apac        Where to send from; repeat for several (default: wnam, weur, apac)
+                       One of wnam, enam, sam, weur, eeur, apac, oc, afr, me
+  --rate-per-runner n  Lower this when iterations are skipped
+  -y, --yes            Create the Worker without asking first, for example in CI
 
 eload is a shorter name for the same command.`;
 
@@ -34,12 +38,12 @@ export const afterInit = (dir?: string, url?: string) => [
 
 const regions: readonly Region[] = ["wnam", "enam", "sam", "weur", "eeur", "apac", "oc", "afr", "me"];
 
-export interface RunFlags { overrides: Overrides; note?: string; json: boolean }
+export interface RunFlags { overrides: Overrides; note?: string; json: boolean; cloud: boolean; yes: boolean }
 
 type Command = { command: "help" } | { command: "version" } | {
   command: "init"; path?: string; url?: string;
 } | {
-  command: "deploy"; config?: string;
+  command: "deploy"; config?: string; yes: boolean;
 } | {
   command: "delete"; config?: string;
 } | ({
@@ -80,6 +84,8 @@ export function parseCommand(args: string[]): Command {
       header: { type: "string", short: "H", multiple: true },
       note: { type: "string" },
       json: { type: "boolean" },
+      cloud: { type: "boolean" },
+      yes: { type: "boolean", short: "y" },
       config: { type: "string" },
     },
   });
@@ -97,10 +103,14 @@ export function parseCommand(args: string[]): Command {
   const bare = command === "deploy" || command === "delete";
   if (url ? names.length || values.config !== undefined : (command !== "init" && !bare && command !== "run") || names.some(isUrl) || (bare && names.length > 0)) throw new Error(help);
   if (!url && values.header) throw new Error("-H is only available with a URL. Set headers in your config");
-  if (command === "init" || (bare && Object.keys(values).some((flag) => flag !== "config"))) {
+  if (command === "init" || (bare && Object.keys(values).some((flag) => flag !== "config" && !(command === "deploy" && flag === "yes")))) {
     throw new Error("Run flags are only available with a URL or edgeload run");
   }
-  if (bare) return { command, config: values.config };
+  const { cloud = false, yes = false } = values;
+  if (command === "deploy") return { command, config: values.config, yes };
+  if (command === "delete") return { command, config: values.config };
+  const cloudOnly = (["region", "rate-per-runner", "yes"] as const).find((flag) => values[flag] !== undefined);
+  if (cloudOnly && !cloud) throw new Error(`--${cloudOnly} is only available with --cloud`);
   const overrides: Overrides = {};
   if (values.rate !== undefined) overrides.rate = positive("--rate", values.rate);
   if (values["rate-per-runner"] !== undefined) {
@@ -117,6 +127,6 @@ export function parseCommand(args: string[]): Command {
     if (!region) throw new Error(`Unknown region: ${value}`);
     return region;
   });
-  const flags = { overrides, json: values.json ?? false, ...(values.note !== undefined && { note: values.note }) };
+  const flags = { overrides, json: values.json ?? false, cloud, yes, ...(values.note !== undefined && { note: values.note }) };
   return url ? { command: "url", url: new URL(url).href, headers: parseHeaders(values.header ?? []), ...flags } : { command: "run", names, config: values.config, ...flags };
 }

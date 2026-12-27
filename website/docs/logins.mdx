@@ -35,7 +35,7 @@ export default defineConfig({
 API_KEY=... npx edgeload run
 ```
 
-The values are stored as secrets of the Worker in your account. They are not in the config, the results or the result page.
+The values are not in the config or the results. With `--cloud`, they are stored as secrets of the Worker in your account.
 
 ## With a token from a login
 
@@ -72,7 +72,7 @@ export default defineConfig({
 });
 ```
 
-`run` and `headers` get what `setup` returns, so it must be valid as JSON. The Worker keeps it only while the test runs. The token has to stay valid for the whole test.
+`run` and `headers` get what `setup` returns, so it must be valid as JSON. With `--cloud`, the Worker keeps it only while the test runs. The token has to stay valid for the whole test.
 
 To test with several users, return a list of tokens and pick one in `run`:
 
@@ -83,6 +83,6 @@ run: async (http, { tokens }) => {
 },
 ```
 
-## What doesn't work yet
+## Targets inside your network
 
-The requests come from Cloudflare's network, and their IP addresses are not fixed. You can't test a target that only accepts certain IP addresses or that is only reachable from inside your network.
+From your computer, you can test every target that your computer can reach. With `--cloud`, the requests come from Cloudflare's network, and their IP addresses are not fixed. You can't test a target that only accepts certain IP addresses or that is only reachable from inside your network.

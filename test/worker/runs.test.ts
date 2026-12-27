@@ -1,7 +1,7 @@
-import { runInDurableObject, SELF } from "cloudflare:test";
+import { runDurableObjectAlarm, runInDurableObject, SELF } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { expect, it, vi } from "vitest";
-import type { Overrides, RunStatus } from "../../src/protocol";
+import type { Finished, Overrides, RunStatus } from "../../src/protocol";
 import worker from "../../src/worker/index";
 import type { Env } from "../../src/worker/coordinator";
 import { iterationsBefore, Runner } from "../../src/worker/runner";
@@ -182,66 +182,26 @@ it("drops iterations that would exceed the in-flight limit", async () => {
   expect(done.total.errors).toEqual({});
 }, 8_000);
 
-it("shares the result of a finished run by its link only", async () => {
-  await env.TARGET.fetch("https://target.test/mode", { method: "POST", body: "ok" });
-  const begin = async (note: string) => {
-    const response = await SELF.fetch("https://worker.test/deploys/this-deploy/runs", {
-      method: "POST", headers, body: JSON.stringify({ scenario: "main", title: "<b>search</b>", note, overrides: { duration: "3s" } }),
-    });
-    return response.json<RunStatus>();
-  };
-  const first = await begin("before");
-  const page = (id: string) => SELF.fetch(`https://worker.test/r/${id}`);
-  expect((await page(first.id)).status).toBe(404);
-  await finished(first.id, "done");
-  const second = await begin("after");
-  await finished(second.id, "done");
+it("gives the result of a finished run only with the token, and forgets it later", async () => {
+  const run = await start({ duration: "3s" });
+  const url = `https://worker.test/runs/${run.id}/result`;
+  expect((await SELF.fetch(url, { headers })).status).toBe(404);
+  const done = await finished(run.id, "done");
+  expect((await SELF.fetch(url)).status).toBe(401);
+  const { status: saved, series } = await (await SELF.fetch(url, { headers })).json<Finished>();
+  expect(saved).toEqual(done);
+  expect(series.length).toBeGreaterThan(0);
+  expect(series.at(-1)?.elapsedMs).toBe(3_000);
+  await runDurableObjectAlarm(env.COORDINATOR.getByName(run.id));
+  expect((await SELF.fetch(url, { headers })).status).toBe(404);
+}, 8_000);
 
-  const response = await page(second.id);
-  expect(response.headers.get("Content-Security-Policy")).toContain("default-src 'none'");
-  const body = await response.text();
-  expect(body).toContain("&#60;b&#62;search&#60;/b&#62;");
-  expect(body).not.toContain("<b>search");
-  expect(body).toContain("Response time during the test");
-  expect(body).toMatch(/than the previous run|the same as the previous run/);
-  expect(body).toContain(`href="${first.id}"`);
-  expect(body).toContain("before");
-  expect(await (await page(first.id)).text()).not.toContain("previous run");
-
-  const forAi = await SELF.fetch(`https://worker.test/r/${second.id}`, { headers: { Accept: "text/markdown, */*" } });
-  expect(forAi.headers.get("Content-Type")).toContain("text/markdown");
-  const text = await forAi.text();
-  expect(text).toContain("# Load test of \\<b\\>search\\</b\\>");
-  expect(text).toMatch(/\| p95 \(ms\) \| [\d.,]+ \| [\d.,]+ \|/);
-  expect(text).toContain(`https://worker.test/r/${first.id}.md`);
-  expect(await (await page(`${second.id}.json`)).json()).toMatchObject({ note: "after", status: { id: second.id } });
-  expect((await page(crypto.randomUUID())).status).toBe(404);
-  expect((await SELF.fetch(`https://worker.test/runs/${second.id}`)).status).toBe(401);
-}, 15_000);
-
-it("shows the scenarios of one command on one page, in order", async () => {
-  await env.TARGET.fetch("https://target.test/mode", { method: "POST", body: "ok" });
-  const sequence = crypto.randomUUID();
-  const begin = (body: object) => SELF.fetch("https://worker.test/deploys/this-deploy/runs", {
-    method: "POST", headers, body: JSON.stringify({ sequence, overrides: { duration: "1s" }, ...body }),
-  });
-  expect((await begin({ scenario: "missing" })).status).toBe(400);
-  expect((await begin({ scenario: "toString" })).status).toBe(400);
-  expect((await begin({ scenario: "main", sequence: "guessable" })).status).toBe(400);
-  const ids: string[] = [];
-  for (const scenario of ["main", "broken"]) {
-    const { id } = await (await begin({ scenario, title: scenario })).json<RunStatus>();
-    await finished(id, "done");
-    ids.push(id);
+it("rejects scenarios that are not in the config", async () => {
+  for (const scenario of ["missing", "toString"]) {
+    const response = await SELF.fetch("https://worker.test/deploys/this-deploy/runs", { method: "POST", headers, body: JSON.stringify({ scenario }) });
+    expect(response.status).toBe(400);
   }
-  const page = async (id: string) => (await SELF.fetch(`https://worker.test/r/${id}`)).text();
-  const body = await page(sequence);
-  expect(body).toContain("1 of 2 scenarios ended without a failure");
-  expect(body.indexOf(`href="${ids[0]}"`)).toBeGreaterThan(0);
-  expect(body.indexOf(`href="${ids[1]}"`)).toBeGreaterThan(body.indexOf(`href="${ids[0]}"`));
-  expect(await page(ids[0] ?? "")).toContain(`href="${sequence}"`);
-  expect(await page(`${sequence}.md`)).toMatch(/\| main \| ok \|.*\n\| broken \| failed \|/);
-}, 12_000);
+});
 
 it("sends a GET request to the url of a scenario", async () => {
   await env.TARGET.fetch("https://target.test/mode", { method: "POST", body: "ok" });
@@ -262,7 +222,7 @@ it("passes what setup returned to the scenario and forgets it after the run", as
   expect(done.total.errors).toEqual({});
   const stored = await runInDurableObject(env.RUNNER.getByName(`${id}:wnam:0`), (_, state) => state.storage.get("progress"));
   expect(JSON.stringify(stored)).not.toContain("secret-value");
-  expect(await (await SELF.fetch(`https://worker.test/r/${id}.json`)).text()).not.toContain("secret-value");
+  expect(await (await SELF.fetch(`https://worker.test/runs/${id}/result`, { headers })).text()).not.toContain("secret-value");
 }, 8_000);
 
 it("runs the stages one after another and checks what must pass", async () => {
@@ -275,10 +235,7 @@ it("runs the stages one after another and checks what must pass", async () => {
   const { id } = await (await begin({})).json<RunStatus>();
   const done = await finished(id, "done");
   expect(done.total.iterations + done.total.droppedIterations).toBeGreaterThan(20);
-  const page = await (await SELF.fetch(`https://worker.test/r/${id}`)).text();
-  expect(page).toMatch(/<h1>p95 is [\d.]+ ms, more than 100ms<\/h1>/);
-  expect(page).toContain("5/s for 1s, then 30/s for 1s");
-  expect(await (await SELF.fetch(`https://worker.test/r/${id}.md`)).text()).toContain("- Criteria: p95 up to 100ms, errors up to 1%");
+  expect(done.options).toMatchObject({ pass: { p95: "100ms" } });
 }, 8_000);
 
 it("does not count the pauses of a scenario against the requests a runner can have in flight", async () => {

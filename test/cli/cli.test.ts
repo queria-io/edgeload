@@ -6,9 +6,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Pass, RunStatus } from "../../src/protocol";
 import { failure } from "../../src/outcome";
 import { afterInit, parseCommand } from "../../src/cli/args";
-import { cloudflare, findAccount, parseAuthToken, pendingMigrations, upload } from "../../src/cli/cloudflare";
-import { deploy, fingerprint, isDeployed, migrations, waitUntilReady, workerMetadata } from "../../src/cli/deploy";
+import { cloudflare, findAccount, migration, parseAuthToken, upload } from "../../src/cli/cloudflare";
+import { deploy, fingerprint, isDeployed, waitUntilReady, workerMetadata } from "../../src/cli/deploy";
 import * as project from "../../src/cli/project";
+import { cloud } from "../../src/cli/cloud";
 import { droppedAdvice, formatSummary, runAll } from "../../src/cli/run";
 import { painter, screen } from "../../src/cli/screen";
 
@@ -19,18 +20,20 @@ const totals = {
 };
 const get = { url: "https://api.example.com/", rate: 1, duration: "1s" };
 const projectWith = (dir: string, hosts: string[]): project.Project =>
-  ({ dir, file: "/missing/edgeload.config.ts", code: "", setup: undefined, scenarios: ["a"], settings: { name: "load-test", hosts, secrets: [] } });
+  ({ dir, file: "/missing/edgeload.config.ts", code: "", setup: undefined, config: { scenarios: { a: get } }, scenarios: ["a"], settings: { name: "load-test", hosts, secrets: [] } });
 const sample: RunStatus = {
   id: "sample", state: "aborted", reason: "error rate threshold exceeded",
   options: { rate: 24, duration: "2m" }, startedAt: 100, elapsedMs: 2000,
   total: totals, distribution: [{ upToMs: 3, count: 36 }, { upToMs: 9, count: 4 }], regions: [{ region: "weur", runners: 1, ...totals }],
 };
 
+const plain = { json: false, cloud: false, yes: false };
+
 describe("edgeload <url>", () => {
   it("takes the same flags as run", () => {
     const url = "https://api.example.com/x";
-    expect(parseCommand([url])).toEqual({ command: "url", url, headers: {}, overrides: {}, json: false });
-    expect(parseCommand([url, "--region", "weur", "--json"])).toEqual({ command: "url", url, headers: {}, overrides: { regions: ["weur"] }, json: true });
+    expect(parseCommand([url])).toEqual({ command: "url", url, headers: {}, overrides: {}, ...plain });
+    expect(parseCommand([url, "--cloud", "--region", "weur", "--json"])).toEqual({ command: "url", url, headers: {}, overrides: { regions: ["weur"] }, cloud: true, yes: false, json: true });
     expect(parseCommand([url, "-q", "20", "-z", "30s"])).toMatchObject({ overrides: { rate: 20, duration: "30s" } });
     expect(parseCommand([url, "-H", "Authorization: Bearer a:b", "-H", "X-A:1"])).toMatchObject({ headers: { Authorization: "Bearer a:b", "X-A": "1" } });
     expect(() => parseCommand([url, "-H", "secret"])).toThrow(/^Expected -H "Name: value"$/);
@@ -47,7 +50,8 @@ describe("edgeload <url>", () => {
       expect(settings).toMatchObject({ name: "edgeload-url", hosts: ["b.example.com"] });
       expect(scenarios).toEqual(["url"]);
       expect(await readFile(file, "utf8")).toContain('"https://b.example.com/x"');
-      await expect(project.urlProject("http://localhost:3000/", dir)).rejects.toThrow("localhost is not allowed");
+      expect((await project.urlProject("http://localhost:3000/", dir)).settings.hosts).toEqual(["localhost"]);
+      expect((await project.urlProject("http://[::1]:3000/", dir)).settings.hosts).toEqual(["[::1]"]);
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
@@ -56,13 +60,23 @@ describe("edgeload <url>", () => {
 
 describe("run flags", () => {
   it("parses duration, rate, repeated regions, and JSON alongside a scenario name", () => {
-    expect(parseCommand(["run", "search", "--duration", "2m", "--rate", "10", "--rate-per-runner", "2.5", "--region", "weur", "--region", "apac", "--note", "after the fix", "--json"]))
-      .toEqual({ command: "run", names: ["search"], overrides: { duration: "2m", rate: 10, ratePerRunner: 2.5, regions: ["weur", "apac"] }, note: "after the fix", json: true });
+    expect(parseCommand(["run", "search", "--duration", "2m", "--rate", "10", "--rate-per-runner", "2.5", "--region", "weur", "--region", "apac", "--note", "after the fix", "--json", "--cloud", "-y"]))
+      .toEqual({ command: "run", names: ["search"], overrides: { duration: "2m", rate: 10, ratePerRunner: 2.5, regions: ["weur", "apac"] }, note: "after the fix", json: true, cloud: true, yes: true });
+  });
+
+  it.each([["--region", "weur"], ["--rate-per-runner", "5"], ["--yes"]])("needs --cloud for %s", (...flags) => {
+    expect(() => parseCommand(["run", ...flags])).toThrow("only available with --cloud");
+  });
+
+  it("asks nothing else of deploy than whether to go on", () => {
+    expect(parseCommand(["deploy", "--yes"])).toEqual({ command: "deploy", config: undefined, yes: true });
+    expect(() => parseCommand(["deploy", "--rate", "1"])).toThrow("Run flags");
+    expect(() => parseCommand(["delete", "--yes"])).toThrow("Run flags");
   });
 
   it.each([["--duration", "0s"], ["--duration", "100"], ["--rate=Infinity"], ["--region", "unknown"], ["--rate=0"], ["--rate-per-runner=0"]])(
     "rejects invalid flags (%s %s)",
-    (...flags) => expect(() => parseCommand(["run", ...flags])).toThrow(),
+    (...flags) => expect(() => parseCommand(["run", "--cloud", ...flags])).toThrow(),
   );
 });
 
@@ -74,10 +88,10 @@ describe("next commands", () => {
 });
 
 describe("deployment", () => {
-  it("uploads the bindings, the secrets and the migrations the Worker still needs", async () => {
+  it("uploads the bindings and the secrets, and deletes the results that earlier versions kept", async () => {
     const calls: { method: string; path: string; body?: unknown }[] = [];
     const answers: Record<string, unknown> = {
-      "/accounts/a1/workers/scripts": [{ id: "other", migration_tag: "v2" }, { id: "load-test", migration_tag: "v1" }],
+      "/accounts/a1/workers/scripts": [{ id: "other", migration_tag: "v2" }, { id: "load-test", migration_tag: "v2" }],
       "/accounts/a1/workers/subdomain": { subdomain: "example-account" },
     };
     const api = async <T>(method: string, path: string, body?: unknown) => {
@@ -85,7 +99,7 @@ describe("deployment", () => {
       return answers[path] as T;
     };
     const metadata = workerMetadata({ ALLOWED_HOSTS: "api.example.com" }, { API_KEY: "k" });
-    const url = await upload(api, "a1", { name: "load-test", code: "export {}", metadata, migrations });
+    const url = await upload(api, "a1", { name: "load-test", code: "export {}", metadata, classes: ["Coordinator", "Runner"] });
     expect(url).toBe("https://load-test.example-account.workers.dev");
     expect(calls.map(({ method, path }) => `${method} ${path}`)).toEqual([
       "GET /accounts/a1/workers/scripts", "GET /accounts/a1/workers/subdomain",
@@ -97,16 +111,15 @@ describe("deployment", () => {
       bindings: [
         { type: "durable_object_namespace", name: "COORDINATOR", class_name: "Coordinator" },
         { type: "durable_object_namespace", name: "RUNNER", class_name: "Runner" },
-        { type: "durable_object_namespace", name: "HISTORY", class_name: "History" },
         { type: "plain_text", name: "ALLOWED_HOSTS", text: "api.example.com" },
         { type: "secret_text", name: "API_KEY", text: "k" },
       ],
-      migrations: { old_tag: "v1", new_tag: "v2", steps: [{ new_sqlite_classes: ["History"] }] },
+      migrations: { old_tag: "v2", new_tag: "v3", steps: [{ deleted_classes: ["History"] }] },
     });
     expect((form.get("worker.js") as File).type).toBe("application/javascript+module");
     expect(calls[3]?.body).toEqual({ enabled: true, previews_enabled: false });
-    expect(pendingMigrations(migrations)).toEqual({ new_tag: "v2", steps: [{ new_sqlite_classes: ["Coordinator", "Runner"] }, { new_sqlite_classes: ["History"] }] });
-    expect(pendingMigrations(migrations, "v2")).toBeUndefined();
+    expect(migration(["Coordinator", "Runner"])).toEqual({ new_tag: "v1", steps: [{ new_sqlite_classes: ["Coordinator", "Runner"] }] });
+    expect(["v1", "v3"].map((tag) => migration(["Coordinator"], tag))).toEqual([undefined, undefined]);
   });
 
   it("deploys to the account that is set, has the hosts, or is the only one", async () => {
@@ -179,7 +192,7 @@ export default defineConfig({ hosts: ["api.example.com"], scenarios: { a: { run:
   it("reports every guard rejection before it logs in or bundles", async () => {
     const dir = await mkdtemp(join(tmpdir(), "edgeload-cli-"));
     try {
-      await expect(deploy(projectWith(dir, ["localhost", "127.0.0.1"])))
+      await expect(deploy(projectWith(dir, ["localhost", "127.0.0.1"]), true))
         .rejects.toThrow("localhost: localhost is not allowed; specify a domain name you own\n127.0.0.1: IP literals are not allowed; specify a domain name you own");
       expect(await readFile(join(dir, ".gitignore"), "utf8")).toBe(".edgeload/\n");
     } finally {
@@ -189,19 +202,19 @@ export default defineConfig({ hosts: ["api.example.com"], scenarios: { a: { run:
 
   it("uses a fresh local token when deploying a clone without one", async () => {
     const dir = await mkdtemp(join(tmpdir(), "edgeload-cli-"));
-    const host = "api.example.com";
+    const host = "api.one.test";
     const fetch = vi.fn<typeof globalThis.fetch>(async () => new Response(null, { status: 404 }));
     vi.stubGlobal("fetch", fetch);
     vi.stubEnv("CLOUDFLARE_API_TOKEN", "t");
     try {
       await writeFile(join(dir, ".gitignore"), "dist/");
-      await expect(deploy(projectWith(dir, [host]))).rejects.toThrow("ownership not verified");
+      await expect(deploy(projectWith(dir, [host]), true)).rejects.toThrow("Could not confirm that you own api.one.test");
       const token = (await readFile(join(dir, ".edgeload", "verify-token"), "utf8")).trim();
       expect(token).toMatch(/^[0-9a-f]{32}$/);
       const url = `https://${host}/.well-known/edgeload-${token}.txt`;
       expect(fetch).toHaveBeenCalledWith(url, expect.any(Object));
-      await expect(deploy(projectWith(dir, [host])))
-        .rejects.toThrow(`serve "${token}" at ${url}, or add TXT record _edgeload.${host} = "edgeload-verify=${token}"`);
+      await expect(deploy(projectWith(dir, [host]), true))
+        .rejects.toThrow(`    ${url}\n  or add a DNS record\n    _edgeload.${host} TXT "edgeload-verify=${token}"`);
       expect(await readFile(join(dir, ".gitignore"), "utf8")).toBe("dist/\n.edgeload/\n");
     } finally {
       vi.unstubAllEnvs();
@@ -210,14 +223,38 @@ export default defineConfig({ hosts: ["api.example.com"], scenarios: { a: { run:
     }
   });
 
-  it("initializes a local verification token separately from the shareable config", async () => {
+  it("shows what it would create, and creates nothing without a yes", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "edgeload-cli-"));
+    const fetch = vi.fn<typeof globalThis.fetch>(async (input) => Response.json({
+      success: true,
+      result: String(input).includes("/zones") ? [{ name: "one.test", status: "active", account: { id: "a1" } }] : { id: "a1", name: "My account" },
+    }));
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.stubGlobal("fetch", fetch);
+    vi.stubEnv("CLOUDFLARE_API_TOKEN", "t");
+    vi.stubEnv("CLOUDFLARE_ACCOUNT_ID", "");
+    try {
+      const file = join(dir, "edgeload.config.js");
+      await writeFile(file, `export default ${JSON.stringify({ scenarios: { a: { ...get, url: "https://api.one.test/" } } })};`);
+      await expect(deploy(await project.openProject(file), false)).rejects.toThrow("Nothing was created. Add --yes");
+      expect(error.mock.calls.flat().join("\n")).toMatch(/Account: +My account\n +Worker: +edgeload\n +Sends to: api\.one\.test/);
+      expect(fetch.mock.calls.every(([, init]) => (init?.method ?? "GET") === "GET")).toBe(true);
+      expect(await project.readCredentials(dir)).toEqual({});
+    } finally {
+      error.mockRestore();
+      vi.unstubAllEnvs();
+      vi.unstubAllGlobals();
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("creates only the config", async () => {
     const dir = await mkdtemp(join(tmpdir(), "edgeload-cli-"));
     try {
       await project.init(dir);
       expect(await project.openProject(join(dir, "edgeload.config.ts")))
         .toMatchObject({ settings: { name: "edgeload", hosts: ["api.example.com"] }, scenarios: ["example"] });
-      expect(await readFile(join(dir, ".edgeload", "verify-token"), "utf8")).toMatch(/^[0-9a-f]{32}\n$/);
-      expect(await readFile(join(dir, ".gitignore"), "utf8")).toBe(".edgeload/\n");
+      expect(await readdir(dir)).toEqual(["edgeload.config.ts"]);
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
@@ -241,7 +278,6 @@ describe("init with a URL", () => {
       await project.init(dir, "https://www.example.org/a?b=\"c\"");
       expect(await readFile(join(dir, "edgeload.config.ts"), "utf8")).toContain('url: "https://www.example.org/a?b=%22c%22"');
       await expect(project.init(dir)).rejects.toThrow("already exists");
-      await expect(project.init(join(dir, "local"), "http://localhost:8787/")).rejects.toThrow("localhost is not allowed");
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
@@ -301,9 +337,9 @@ describe("run results", () => {
   let dir = "";
   beforeEach(async () => { dir = await mkdtemp(join(tmpdir(), "edgeload-cli-")); });
   afterEach(() => rm(dir, { recursive: true, force: true }));
-  /** `api` answers everything but the saved results. */
+  /** `api` answers everything but the results. */
   const stubWorker = (api: typeof fetch) => vi.stubGlobal("fetch", async (url: URL, init: RequestInit) =>
-    url.pathname.startsWith("/r/") ? Response.json({ title: url.pathname }) : api(url, init));
+    url.pathname.endsWith("/result") ? Response.json({ status: { ...sample, state: "done" }, series: [] }) : api(url, init));
 
   it("formats the distribution, the regions and the reason for aborting", () => {
     const twoRegions = { ...sample, regions: [...sample.regions, { ...totals, region: "apac" as const, runners: 1 }] };
@@ -388,13 +424,14 @@ Run aborted: error rate threshold exceeded after 2.0s`);
       .mockResolvedValueOnce(Response.json(stopped));
     stubWorker(fetch);
     try {
-      await expect(runAll({ dir, setup: undefined }, [{ scenario: "scenario.js", overrides: { rate: 24 } }], true)).resolves.toBe(1);
+      await expect(runAll(cloud(dir), { dir, setup: undefined }, [{ scenario: "scenario.js", overrides: { rate: 24 } }], true)).resolves.toBe(1);
       expect(fetch.mock.calls.map(([url, init]) => [String(url), init?.method])).toEqual([
         ["http://localhost/deploys/abc/runs", "POST"], ["http://localhost/runs/sample", "DELETE"],
       ]);
       expect(log).toHaveBeenCalledExactlyOnceWith(JSON.stringify(stopped));
-      expect(await readdir(join(dir, "results"))).toEqual(["1970-01-01T00-00-00Z-scenario.js.json"]);
-      expect(JSON.parse(await readFile(join(dir, "results/1970-01-01T00-00-00Z-scenario.js.json"), "utf8"))).toEqual({ title: "/r/sample.json" });
+      expect((await readdir(join(dir, "results"))).sort()).toEqual(["html", "json", "md"].map((type) => `1970-01-01T00-00-00Z-scenario.js.${type}`));
+      expect(JSON.parse(await readFile(join(dir, "results/1970-01-01T00-00-00Z-scenario.js.json"), "utf8")))
+        .toMatchObject({ title: "scenario.js", note: "", sequence: null, status: { id: "sample" }, series: [] });
     } finally {
       vi.unstubAllGlobals();
       credentials.mockRestore();
@@ -412,8 +449,8 @@ Run aborted: error rate threshold exceeded after 2.0s`);
       .mockResolvedValueOnce(Response.json({ error: "Invalid regions" }, { status: 400 }));
     stubWorker(fetch);
     try {
-      await expect(runAll({ dir, setup: undefined }, [{ scenario: "scenario.js" }], true)).resolves.toBe(0);
-      await expect(runAll({ dir, setup: undefined }, [{ scenario: "scenario.js" }], true)).rejects.toThrow("POST /deploys/abc/runs returned HTTP 400: Invalid regions");
+      await expect(runAll(cloud(dir), { dir, setup: undefined }, [{ scenario: "scenario.js" }], true)).resolves.toBe(0);
+      await expect(runAll(cloud(dir), { dir, setup: undefined }, [{ scenario: "scenario.js" }], true)).rejects.toThrow("POST /deploys/abc/runs returned HTTP 400: Invalid regions");
     } finally {
       vi.unstubAllGlobals();
       credentials.mockRestore();
@@ -432,7 +469,7 @@ Run aborted: error rate threshold exceeded after 2.0s`);
       .mockResolvedValueOnce(Response.json({ ...sample, state: "done" }));
     stubWorker(fetch);
     try {
-      await expect(runAll({ dir, setup: undefined }, [{ scenario: "a" }], true)).resolves.toBe(0);
+      await expect(runAll(cloud(dir), { dir, setup: undefined }, [{ scenario: "a" }], true)).resolves.toBe(0);
       expect(fetch.mock.calls.map(([, init]) => init?.method)).toEqual(["POST", "POST", "POST", "GET", "GET"]);
     } finally {
       vi.unstubAllGlobals();
@@ -454,7 +491,7 @@ Run aborted: error rate threshold exceeded after 2.0s`);
       for (const response of responses) fetch.mockImplementationOnce(response);
       stubWorker(fetch);
       try {
-        const code = await runAll({ dir, setup: async () => ({ token: `token ${++logins}` }) }, requests, false);
+        const code = await runAll(cloud(dir), { dir, setup: async () => ({ token: `token ${++logins}` }) }, requests, false);
         const bodies = fetch.mock.calls.map(([, init]) => JSON.parse(String(init?.body ?? "{}")));
         return { code, bodies, output: log.mock.calls.flat().join("\n") };
       } finally {
@@ -463,7 +500,7 @@ Run aborted: error rate threshold exceeded after 2.0s`);
       }
     }
 
-    it("goes on after a failure and ends with one table and one link", async () => {
+    it("goes on after a failure and ends with one table and one report", async () => {
       const { code, bodies, output } = await runWith(
         async () => Response.json(sample),
         async () => Response.json({ error: "Invalid regions" }, { status: 400 }),
@@ -471,7 +508,6 @@ Run aborted: error rate threshold exceeded after 2.0s`);
       );
       expect(code).toBe(2);
       expect(bodies.map(({ scenario }) => scenario)).toEqual(["a.js", "b.js", "c.js"]);
-      expect(new Set(bodies.map(({ sequence }) => sequence)).size).toBe(1);
       expect(bodies.map(({ values }) => values.token)).toEqual(["token 1", "token 2", "token 3"]);
       expect(output).toContain(`
 scenario  result   requests  req/s  p50  p95  errors
@@ -480,7 +516,8 @@ b.js      error           -      -    -    -       -
 c.js      ok             40   20.0  2.0  5.0   7.50%
 (response times in ms)
 
-Results: http://localhost/r/${bodies[0].sequence}`);
+Report: `);
+      expect(output).toMatch(/-all-scenarios\.html \(for AI: \.md\)$/);
     });
 
     it("does not start the others after Ctrl+C or a lost connection", async () => {
