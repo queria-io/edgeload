@@ -2,14 +2,16 @@ import { appendFile, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { csv } from "./csv";
 import { markdown } from "./markdown";
+import type { ReportTexts } from "../protocol";
+import { reportData, textOf } from "./template";
 import { readOptional } from "./project";
 import type { RunRecord } from "./record";
 
 export type Format = "md" | "csv" | "json";
 
 /** The runs `shown` as text. `runs` are all runs of the test, to compare with earlier ones. */
-export const format = (type: Format, shown: RunRecord[], runs: RunRecord[]) =>
-  type === "md" ? markdown(shown, runs) : type === "csv" ? csv(shown) : shown.map((run) => JSON.stringify(run)).join("\n");
+export const format = async (type: Format, shown: RunRecord[], runs: RunRecord[], texts?: ReportTexts) =>
+  type === "md" ? textOf(texts, "report", reportData(shown, runs), () => markdown(shown, runs)) : type === "csv" ? csv(shown) : shown.map((run) => JSON.stringify(run)).join("\n");
 
 const folder = (dir: string, name: string) => join(dir, "results", name.replace(/[^\w.-]+/g, "-"));
 
@@ -34,8 +36,8 @@ export async function appendRun(dir: string, run: RunRecord) {
 }
 
 /** Writes the report of all runs and returns its path. */
-export async function writeReport(dir: string, name: string, runs: RunRecord[]) {
+export async function writeReport(dir: string, name: string, runs: RunRecord[], texts?: ReportTexts) {
   const path = join(folder(dir, name), "report.md");
-  await writeFile(path, `${markdown(runs, runs)}\n`);
+  await writeFile(path, `${await format("md", runs, runs, texts)}\n`);
   return path;
 }

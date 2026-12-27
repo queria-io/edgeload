@@ -37,6 +37,7 @@ export interface Settings {
   accountId?: string;
   secrets: string[];
   send?: Config["send"];
+  report?: string;
 }
 
 export interface Project {
@@ -88,7 +89,7 @@ const workerName = (name = "edgeload") =>
   (/^edgeload(-|$)/.test(name) ? name : `edgeload-${name}`).replaceAll(".", "-").slice(0, 63).replace(/-+$/, "");
 
 export function readConfig(config: Config): Pick<Project, "name" | "settings" | "scenarios" | "setup"> {
-  const { setup, name, hosts = [], accountId, secrets = [], send, scenarios } = config ?? {};
+  const { setup, name, hosts = [], accountId, secrets = [], send, report, scenarios } = config ?? {};
   if (name !== undefined && !(typeof name === "string" && /^[a-z0-9][a-z0-9.-]*$/.test(name))) {
     throw new Error("Expected name to have only lowercase letters, digits, dots and hyphens");
   }
@@ -103,6 +104,7 @@ export function readConfig(config: Config): Pick<Project, "name" | "settings" | 
     throw new Error(`Expected secrets to be names of environment variables, other than ${RESERVED.join(", ")}`);
   }
   checkSend(send);
+  if (report !== undefined && (typeof report !== "string" || !report)) throw new Error("Expected report to be the path of a file, such as \"./report.ts\"");
   if (setup !== undefined && typeof setup !== "function") throw new Error("Expected setup to be a function");
   if (!scenarios || typeof scenarios !== "object" || !Object.keys(scenarios).length) {
     throw new Error("Expected the config to export scenarios as its default export");
@@ -122,7 +124,7 @@ export function readConfig(config: Config): Pick<Project, "name" | "settings" | 
   });
   const allHosts = [...new Set([...hosts, ...urlHosts])];
   if (!allHosts.length) throw new Error("Expected hosts to list the hostnames that run sends requests to");
-  return { name: name ?? allHosts[0] ?? "", settings: { name: workerName(name), hosts: allHosts, accountId, secrets, ...(send && { send }) }, setup, scenarios: Object.keys(scenarios) };
+  return { name: name ?? allHosts[0] ?? "", settings: { name: workerName(name), hosts: allHosts, accountId, secrets, ...(send && { send }), ...(report && { report }) }, setup, scenarios: Object.keys(scenarios) };
 }
 
 export function readSecrets({ secrets }: Pick<Settings, "secrets">, env: NodeJS.ProcessEnv = process.env): Record<string, string> {

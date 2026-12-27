@@ -198,3 +198,56 @@ export interface Point {
 
 /** A run that has ended, with its course. */
 export interface Finished { status: RunStatus; series: Point[] }
+
+/** What the user says about a run. */
+export interface About {
+  /** The name of the test. Its runs are kept together. */
+  name: string;
+  /** The name of the scenario, or the URL. */
+  scenario: string;
+  note: string;
+  labels: Record<string, string>;
+  /** When the command started, the same for all its scenarios. */
+  batch: string;
+}
+
+/** A finished run: one line of runs.jsonl. Other tools read it, so fields are only added, never renamed. */
+export interface RunRecord extends About, Totals, Pick<RunStatus, "id" | "options" | "elapsedMs" | "distribution" | "regions" | "endpoints">, Pick<Finished, "series"> {
+  startedAt: string;
+  endedAt: string;
+  result: string;
+  /** Why it did not end well. */
+  reason?: string;
+  /** Such as "10/s to 200/s over 30s, then 200/s for 2m". */
+  load: string;
+  /** Failed requests / requests (0..1). */
+  errorRate: number;
+}
+
+/** A scenario without a result, such as one that was not run. */
+export interface MissingRun { title: string; result: string }
+
+/** What a text of your own gets. */
+export interface Report {
+  /** The name of the test. */
+  name: string;
+  /** The runs of the latest test, each with the one before it that had the same load and regions. */
+  latest: (RunRecord & { previous?: RunRecord })[];
+  /** All runs to show, oldest first. */
+  runs: RunRecord[];
+  /** The scenarios of the latest test that have no result. */
+  missing: MissingRun[];
+  /** The commit of the pull request, for `comment` in GitHub Actions. */
+  commit?: { sha: string; url: string };
+}
+
+type Text = (report: Report) => string | Promise<string>;
+
+export interface ReportTexts {
+  /** `report.md` and `--md`. */
+  report?: Text;
+  /** The pull request comment. */
+  comment?: Text;
+  /** The Slack message. */
+  slack?: Text;
+}

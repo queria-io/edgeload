@@ -1,0 +1,73 @@
+---
+title: レポートのカスタマイズ
+description: レポート、プルリクエストのコメント、Slack のメッセージの言語と書式の変更
+---
+
+レポートの言語や書式は、TypeScript または JavaScript のファイルで変更できます。設定ファイルの `report` にファイルのパスを指定します。
+
+```ts title="edgeload.config.ts"
+export default defineConfig({
+  name: "search-api",
+  report: "./report.ts",
+  scenarios: { /* ... */ },
+});
+```
+
+次の例は、日本語のレポートを作成します。
+
+```ts title="report.ts"
+import { defineReport, type Report } from "edgeload";
+
+const ms = (value?: number) => value === undefined ? "-" : `${Math.round(value)} ms`;
+
+const table = ({ latest, missing }: Report) => [
+  "| シナリオ | 結果 | p95 | 前回 | エラー率 |",
+  "| --- | --- | --- | --- | --- |",
+  ...latest.map((run) => `| ${run.scenario} | ${run.result === "ok" ? "✅ 成功" : "❌ 失敗"} | ${ms(run.latencyMs?.p95)} | ${ms(run.previous?.latencyMs?.p95)} | ${(run.errorRate * 100).toFixed(2)}% |`),
+  ...missing.map(({ title }) => `| ${title} | ❌ 結果なし | - | - | - |`),
+].join("\n");
+
+export default defineReport({
+  report: (data) => `# ${data.name} の負荷テスト\n\n${table(data)}`,
+  comment: (data) => `### ${data.name} の負荷テスト\n\n${table(data)}`,
+  slack: ({ name, latest, missing }) => [
+    `*${name} の負荷テスト*`,
+    ...latest.map((run) => `${run.result === "ok" ? "✅" : "❌"} ${run.scenario}: p95 ${ms(run.latencyMs?.p95)}`),
+    ...missing.map(({ title }) => `❌ ${title}: 結果なし`),
+  ].join("\n"),
+});
+```
+
+```bash
+npx edgeload report --last 1
+```
+
+`edgeload report` は保存済みの結果を使用するため、テストを実行せずに表示を確認できます。
+
+## 関数
+
+| 関数 | 変更されるもの |
+| --- | --- |
+| `report` | `report.md` と `--md` の出力 |
+| `comment` | `--send github` のコメント |
+| `slack` | `--send slack` のメッセージ |
+
+それぞれ文字列を返します。省略した関数には、標準の文面が使用されます。
+
+関数で例外が発生した場合は、警告が表示され、標準の文面が使用されます。[終了コード](/ja/ci#終了コード)は変わりません。
+
+## データ
+
+| 項目 | 内容 |
+| --- | --- |
+| `name` | テスト名 |
+| `latest` | 最新のテストの結果。シナリオごとに 1 件。`previous` は、同じ負荷とリージョンで実行した前回の結果 |
+| `runs` | 出力対象のすべての結果（古い順） |
+| `missing` | 最新のテストで結果がないシナリオ。`title` はシナリオ名、`result` は `error` または `not run` |
+| `commit` | プルリクエストのコミットの `sha` と `url`。GitHub Actions で実行した場合の `comment` のみ |
+
+`latest` と `runs` の各項目は、`runs.jsonl` と同じ形式です。[結果の項目](/ja/result-fields)を参照してください。
+
+## 複数のプロジェクトでの共有
+
+`report` には npm パッケージ名も指定できます。パッケージは、設定ファイルのあるプロジェクトにインストールしてください。`report` のコードは、ローカル PC または CI の環境で実行されます。

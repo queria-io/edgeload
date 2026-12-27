@@ -206,6 +206,7 @@ describe("deployment", () => {
     expect(read({ url: get.url, stages: [] })).toThrow("Invalid stages");
     expect(read({ ...get, pass: { p59: "1s" } })).toThrow("Unknown pass.p59");
     expect(read({ ...get, pass: { p95: 500 } })).toThrow("Expected a positive duration");
+    expect(() => project.readConfig({ report: (() => "") as never, scenarios: { a: get } })).toThrow("Expected report to be the path of a file");
     expect(() => project.readConfig(undefined as never)).toThrow("default export");
   });
 

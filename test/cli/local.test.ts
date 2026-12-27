@@ -128,7 +128,7 @@ it("names the scenarios without a result in what it sends", async () => {
   const setup = vi.fn(() => ({})).mockImplementationOnce(() => ({})).mockImplementationOnce(() => { throw new Error("no login"); });
   const code = await runAll(local({ config: { scenarios: { a: get, b: get, c: get } }, hosts: ["127.0.0.1"], secrets: {} }), { dir, name: "api", setup }, [{ scenario: "a" }, { scenario: "b" }, { scenario: "c" }], { send });
   expect(code).toBe(2);
-  expect(send).toHaveBeenCalledExactlyOnceWith([expect.objectContaining({ scenario: "a" })], expect.any(Array), ["b: error", "c: not run"]);
+  expect(send).toHaveBeenCalledExactlyOnceWith([expect.objectContaining({ scenario: "a" })], expect.any(Array), [{ title: "b", result: "error" }, { title: "c", result: "not run" }]);
 });
 
 it("stops on Ctrl+C", async () => {

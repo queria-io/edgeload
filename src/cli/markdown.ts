@@ -91,7 +91,7 @@ export function markdown(shown: RunRecord[], runs: RunRecord[]) {
 }
 
 /** Cuts at the end of a line. */
-const shorten = (text: string, limit: number) => text.length <= limit ? text
+export const shorten = (text: string, limit: number) => text.length <= limit ? text
   : `${text.slice(0, text.lastIndexOf("\n", limit))}\n\nThe rest is left out because the report is too long for a comment.`;
 
 /** The result of the latest test in a few lines, with everything else folded. `facts` are lines above the table. */
