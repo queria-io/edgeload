@@ -68,6 +68,8 @@ GitHub Actions のワークフローの例は、[CI](/ja/ci#プルリクエス�
 送信先を設定ファイルの `send` に記述すると、`--send` に送信先の名前を付けずに実行できます。
 
 ```ts title="edgeload.config.ts"
+import { defineConfig } from "edgeload";
+
 export default defineConfig({
   name: "search-api",
   scenarios: { /* ... */ },

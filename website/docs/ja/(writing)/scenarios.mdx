@@ -39,6 +39,8 @@ npm install -D edgeload
 `url` を指定したシナリオは、その URL に GET リクエストを送信します。POST リクエストを送信する場合や、複数のリクエストを順番に送信する場合は、`url` の代わりに `run` に関数を記述します。
 
 ```ts title="edgeload.config.ts"
+import { defineConfig } from "edgeload";
+
 export default defineConfig({
   name: "shop",
   hosts: ["api.example.com"],
