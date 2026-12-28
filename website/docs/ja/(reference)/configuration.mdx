@@ -13,6 +13,7 @@ description: edgeload.config.ts の項目と http クライアント
 | `name` | テスト名。使用できる文字は英小文字、数字、ドット、ハイフン。既定値は最初のホスト名。結果の保存先は `results/<name>/`、`--on` で作成する Worker や関数の名前は `edgeload-<name>`（省略時は `edgeload`） |
 | `hosts` | `run` からのリクエストを許可するホスト。`url` のホストは自動的に追加される |
 | `accountId` | `--on cloudflare` で使用する Cloudflare アカウント。既定値は `CLOUDFLARE_ACCOUNT_ID`。アカウントが 1 つだけの場合は省略可 |
+| `lambda` | `--on lambda` の設定。`role` は関数に使う既存の IAM ロールの ARN、`vpc` は AWS リージョンごとのサブネットとセキュリティグループ。[AWS Lambda](/ja/lambda#vpc-内からの送信)を参照 |
 | `secrets` | `run` と `headers` に渡す環境変数の名前 |
 | `setup` | 各シナリオの開始前に手元の PC で実行する関数 |
 | `send` | `--send` の送信先。`slack: { webhook }`、`github: {}`、`datadog: { site }` を指定。[結果の共有](/ja/sharing#設定ファイルでの送信先の指定)を参照 |

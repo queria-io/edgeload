@@ -44,6 +44,50 @@ IAM ロールは、Lambda 関数の作成に必要なため作成します。ロ
 | `oc` | `ap-southeast-2` |
 | `afr`, `me` | `af-south-1`, `me-south-1`（アカウントでの有効化が必要） |
 
+## VPC 内からの送信
+
+社内ネットワークのホストをテストするには、設定ファイルに VPC のサブネットとセキュリティグループを指定します。関数は VPC の中からリクエストを送信します。
+
+```ts title="edgeload.config.ts"
+import { defineConfig } from "edgeload";
+
+export default defineConfig({
+  name: "orders",
+  lambda: {
+    vpc: {
+      "ap-northeast-1": { subnets: ["subnet-0a1b2c3d", "subnet-4e5f6a7b"], securityGroups: ["sg-0a1b2c3d"] },
+    },
+  },
+  scenarios: {
+    items: { url: "http://orders.internal/items", rate: 50, duration: "1m" },
+  },
+});
+```
+
+```bash
+npx edgeload run --on lambda
+```
+
+- `vpc` のキーは、サブネットがある AWS リージョンです。`--region` と `regions` を指定しない場合は、`vpc` に書いたリージョンから送信します。
+- テスト対象には、内部のホスト名や IP アドレスを指定できます。
+- セキュリティグループでテスト対象への送信を許可し、テスト対象でこのセキュリティグループからの接続を許可してください。
+- VPC 内の関数がインターネットに接続するには、NAT ゲートウェイが必要です。NAT ゲートウェイを通すと送信元が NAT ゲートウェイの IP アドレスになるため、IP アドレスで接続を制限しているホストもテストできます。
+- VPC で初めて実行するときは、AWS がネットワークインターフェースを作成するため、開始までに 1〜2 分かかります。
+
+VPC では、関数のロールにネットワークインターフェースを作成する権限が必要です。edgeload は、作成するロールに AWS の管理ポリシー `AWSLambdaVPCAccessExecutionRole` をアタッチします。
+
+### 既存のロールの使用
+
+IAM ロールを作成できない場合は、Lambda が引き受けられるロールの ARN を指定します。この場合、edgeload は IAM に何も作成せず、削除もしません。
+
+```ts
+lambda: {
+  role: "arn:aws:iam::123456789012:role/load-test",
+},
+```
+
+VPC で使う場合は、このロールにポリシー `AWSLambdaVPCAccessExecutionRole` が必要です。
+
 ## 料金
 
 関数の実行時間に応じて課金されます。3 リージョンから合計 600 リクエスト/秒以下を 2 分間送信するテストの使用量は、約 800 GB 秒です。Lambda には月 400,000 GB 秒の無料枠があります。データ転送の料金は別にかかります。
@@ -79,3 +123,15 @@ IAM ロールは、Lambda 関数の作成に必要なため作成します。ロ
   ]
 }
 ```
+
+`lambda.vpc` を指定する場合は、2 つ目のステートメントに `iam:AttachRolePolicy` と `iam:DetachRolePolicy` を追加し、次のステートメントも追加します。
+
+```json
+{
+  "Effect": "Allow",
+  "Action": ["ec2:DescribeSecurityGroups", "ec2:DescribeSubnets", "ec2:DescribeVpcs", "ec2:GetSecurityGroupsForVpc"],
+  "Resource": "*"
+}
+```
+
+`lambda.role` を指定する場合、2 つ目のステートメントに必要なのは、そのロールに対する `iam:PassRole` だけです。

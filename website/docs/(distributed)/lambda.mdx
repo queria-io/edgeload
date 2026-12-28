@@ -44,6 +44,50 @@ Lambda needs an IAM role to create a function. edgeload gives this role no permi
 | `oc` | `ap-southeast-2` |
 | `afr`, `me` | `af-south-1`, `me-south-1` (must be enabled in your account) |
 
+## Sending from inside a VPC
+
+To test a host on an internal network, set the subnets and the security groups of your VPC in the config. The functions then send the requests from inside the VPC:
+
+```ts title="edgeload.config.ts"
+import { defineConfig } from "edgeload";
+
+export default defineConfig({
+  name: "orders",
+  lambda: {
+    vpc: {
+      "ap-northeast-1": { subnets: ["subnet-0a1b2c3d", "subnet-4e5f6a7b"], securityGroups: ["sg-0a1b2c3d"] },
+    },
+  },
+  scenarios: {
+    items: { url: "http://orders.internal/items", rate: 50, duration: "1m" },
+  },
+});
+```
+
+```bash
+npx edgeload run --on lambda
+```
+
+- The key of `vpc` is the AWS region of the subnets. Without `--region` and `regions`, the test sends from the regions in `vpc`.
+- The target can have an internal name or an IP address.
+- The security group must allow outgoing connections to the target, and the target must accept connections from the security group.
+- A function in a VPC reaches the internet only through a NAT gateway. With one, the requests come from its IP address, so you can also test hosts that only accept certain addresses.
+- The first run in a VPC takes a minute or two, while AWS creates the network interfaces.
+
+In a VPC, the role of the functions needs permission to create network interfaces. edgeload attaches the policy `AWSLambdaVPCAccessExecutionRole` of AWS to the role it creates.
+
+### Using an existing role
+
+If you cannot create IAM roles, set the ARN of a role that Lambda can assume. edgeload then creates and deletes nothing in IAM:
+
+```ts
+lambda: {
+  role: "arn:aws:iam::123456789012:role/load-test",
+},
+```
+
+For a VPC, this role needs the policy `AWSLambdaVPCAccessExecutionRole`.
+
 ## Cost
 
 You pay for the time the functions run. A test with up to 600 requests per second in total from 3 regions for 2 minutes uses about 800 GB-seconds. Lambda has a free tier of 400,000 GB-seconds a month. Data transfer costs extra.
@@ -79,3 +123,15 @@ This is an estimate, so check the [current prices](https://aws.amazon.com/lambda
   ]
 }
 ```
+
+With `lambda.vpc`, add `iam:AttachRolePolicy` and `iam:DetachRolePolicy` to the second statement, and this statement:
+
+```json
+{
+  "Effect": "Allow",
+  "Action": ["ec2:DescribeSecurityGroups", "ec2:DescribeSubnets", "ec2:DescribeVpcs", "ec2:GetSecurityGroupsForVpc"],
+  "Resource": "*"
+}
+```
+
+With `lambda.role`, the second statement needs only `iam:PassRole` for that role.

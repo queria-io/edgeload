@@ -4,7 +4,7 @@ import { dirname, join, resolve } from "node:path";
 import { build, type BuildOptions } from "esbuild";
 import type { Config } from "../config";
 import { BINDINGS } from "../protocol";
-import { validate } from "../worker/options";
+import { isAws, validate } from "../worker/options";
 import { importModule, ROOT } from "./root";
 import { checkSend } from "./send";
 
@@ -34,6 +34,7 @@ export interface Settings {
   accountId?: string;
   secrets: string[];
   send?: Config["send"];
+  lambda?: Config["lambda"];
 }
 
 export interface Project {
@@ -86,8 +87,29 @@ export async function openProject(path?: string, contents?: string): Promise<Pro
 const workerName = (name = "edgeload") =>
   (/^edgeload(-|$)/.test(name) ? name : `edgeload-${name}`).replaceAll(".", "-").slice(0, 63).replace(/-+$/, "");
 
+const ids = (value: unknown, prefix: string) =>
+  Array.isArray(value) && value.length > 0 && value.every((id: unknown) => typeof id === "string" && id.startsWith(prefix));
+
+function checkLambda(lambda: Config["lambda"]) {
+  if (lambda === undefined) return;
+  const { role, vpc, ...unknown } = lambda;
+  const extra = Object.keys(unknown)[0];
+  if (extra) throw new Error(`Unknown lambda.${extra}`);
+  if (role !== undefined && !(typeof role === "string" && /^arn:aws[a-z-]*:iam::\d{12}:role\/.+$/.test(role))) {
+    throw new Error("Expected lambda.role to be the ARN of an IAM role, such as arn:aws:iam::123456789012:role/load-test");
+  }
+  if (vpc === undefined) return;
+  if (typeof vpc !== "object" || vpc === null || !Object.keys(vpc).length) throw new Error("Expected lambda.vpc to have subnets and securityGroups for each AWS region");
+  for (const [region, network] of Object.entries(vpc)) {
+    if (!isAws(region)) throw new Error(`lambda.vpc: ${region} is not an AWS region, such as ap-northeast-1`);
+    if (!ids(network?.subnets, "subnet-") || !ids(network?.securityGroups, "sg-")) {
+      throw new Error(`lambda.vpc: expected ${region} to have subnets (subnet-...) and securityGroups (sg-...)`);
+    }
+  }
+}
+
 export function readConfig(config: Config): Pick<Project, "name" | "settings" | "scenarios" | "setup"> {
-  const { setup, name, hosts = [], accountId, secrets = [], send, scenarios } = config ?? {};
+  const { setup, name, hosts = [], accountId, secrets = [], send, lambda, scenarios } = config ?? {};
   if (name !== undefined && !(typeof name === "string" && /^[a-z0-9][a-z0-9.-]*$/.test(name))) {
     throw new Error("Expected name to have only lowercase letters, digits, dots and hyphens");
   }
@@ -102,6 +124,7 @@ export function readConfig(config: Config): Pick<Project, "name" | "settings" | 
     throw new Error(`Expected secrets to be names of environment variables, other than ${RESERVED.join(", ")}`);
   }
   checkSend(send);
+  checkLambda(lambda);
   if (setup !== undefined && typeof setup !== "function") throw new Error("Expected setup to be a function");
   if (!scenarios || typeof scenarios !== "object" || !Object.keys(scenarios).length) {
     throw new Error("Expected the config to export scenarios as its default export");
@@ -121,7 +144,7 @@ export function readConfig(config: Config): Pick<Project, "name" | "settings" | 
   });
   const allHosts = [...new Set([...hosts, ...urlHosts])];
   if (!allHosts.length) throw new Error("Expected hosts to list the hostnames that run sends requests to");
-  return { name: name ?? allHosts[0] ?? "", settings: { name: workerName(name), hosts: allHosts, accountId, secrets, ...(send && { send }) }, setup, scenarios: Object.keys(scenarios) };
+  return { name: name ?? allHosts[0] ?? "", settings: { name: workerName(name), hosts: allHosts, accountId, secrets, ...(send && { send }), ...(lambda && { lambda }) }, setup, scenarios: Object.keys(scenarios) };
 }
 
 export function readSecrets({ secrets }: Pick<Settings, "secrets">, env: NodeJS.ProcessEnv = process.env): Record<string, string> {

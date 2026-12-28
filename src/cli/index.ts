@@ -7,14 +7,15 @@ import { init, openProject, readSecrets, urlProject, type Project } from "./proj
 import { awsCredentials, aws } from "./aws";
 import { cloud } from "./cloud";
 import { isExample } from "./guard";
-import { awsRegions, deployLambda, lambda, undeployLambda } from "./lambda";
+import { awsRegions, deployLambda, lambda, undeployLambda, vpcRegions } from "./lambda";
 import { local } from "./local";
 import { lastBatches } from "./record";
 import { format, readRuns } from "./report";
 import { COMMAND } from "./root";
 import { runAll } from "./run";
 import { sendTo } from "./send";
-import { validate } from "../worker/options";
+import { isAws, validate } from "../worker/options";
+import type { Region } from "../protocol";
 
 async function main(args: string[]) {
   const options = parseCommand(args);
@@ -42,14 +43,14 @@ async function main(args: string[]) {
   }
   const project = await openProject(options.config);
   if (options.command === "deploy") {
-    const regions = regionsOf(project, project.scenarios);
+    const regions = regionsOf(project, project.scenarios, inVpc(project, options.on));
     checkRegions(options.on, regions);
     if (options.on === "lambda") await deployLambda(aws(awsCredentials()), project, awsRegions(regions), options.yes);
     else await deploy(project, options.yes);
     return console.log(`Ready. Start the test with: ${COMMAND} run --on ${options.on}`);
   }
   if (options.command === "delete") {
-    if (options.on === "lambda") await undeployLambda(aws(awsCredentials()), project, awsRegions(regionsOf(project, project.scenarios)));
+    if (options.on === "lambda") await undeployLambda(aws(awsCredentials()), project, awsRegions(regionsOf(project, project.scenarios, inVpc(project, "lambda"))));
     else await undeploy(project);
     return console.log(`Deleted ${project.settings.name} from your account`);
   }
@@ -59,18 +60,26 @@ async function main(args: string[]) {
   return start(project, options, names.map((name) => ({ scenario: name, title: name })));
 }
 
-/** The regions that the scenarios send from. */
-const regionsOf = ({ config }: Project, names: string[]) =>
-  [...new Set(names.flatMap((name) => { const scenario = config.scenarios[name]; return scenario ? validate(scenario).regions : []; }))];
+/** The regions that the scenarios send from. With `fallback`, a scenario that names none sends from those. */
+const regionsOf = ({ config }: Project, names: string[], fallback?: Region[]) =>
+  [...new Set(names.flatMap((name) => { const scenario = config.scenarios[name]; return scenario ? scenario.regions ?? fallback ?? validate(scenario).regions : []; }))];
+
+/** With a VPC in the config, Lambda sends from its regions. */
+const inVpc = (project: Project, on?: string) => on === "lambda" ? vpcRegions(project)?.filter(isAws) : undefined;
 
 async function start(project: Project, { overrides, note, labels, format, failFast, send, on, yes }: RunFlags, runs: { scenario: string; title: string }[]) {
   const { dir, config, settings } = project;
   const example = settings.hosts.find(isExample);
   if (example) throw new Error(`${example} is only an example in the documentation. Use the URL of your website or API, or https://edgeload-target.udus.workers.dev/ to try edgeload`);
   const output = { format, failFast, send: await sendTo(send, settings.send) };
-  const planned = runs.map((run) => ({ ...run, overrides, note, labels }));
+  const vpc = inVpc(project, on);
+  // A scenario without regions would send from the default ones, where the VPC is not.
+  const planned = runs.map((run) => ({
+    ...run, note, labels,
+    overrides: vpc && !overrides.regions && !config.scenarios[run.scenario]?.regions ? { ...overrides, regions: vpc } : overrides,
+  }));
   if (!on) return runAll(local({ config, hosts: settings.hosts, secrets: readSecrets(settings) }), project, planned, output);
-  const regions = overrides.regions ?? regionsOf(project, runs.map(({ scenario }) => scenario));
+  const regions = overrides.regions ?? regionsOf(project, runs.map(({ scenario }) => scenario), vpc);
   checkRegions(on, regions);
   if (on === "lambda") {
     const api = aws(awsCredentials());
