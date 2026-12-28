@@ -1,0 +1,78 @@
+---
+title: Architecture
+description: The parts that send the requests from your computer, Cloudflare Workers and AWS Lambda, and how your computer leads them
+---
+
+## Parts
+
+| Part | What it does | Where it runs |
+| --- | --- | --- |
+| CLI | Reads the config, starts the runners, reads what they measured, decides when the test ends, and saves the results | Your computer |
+| Runner | Starts iterations on schedule, sends the requests and measures the response times | Your computer, Cloudflare or AWS Lambda |
+
+The runners use the same code in all three places, so the results are measured the same way. Without `--on`, one runner works inside the CLI.
+
+## Cloudflare Workers
+
+```mermaid
+flowchart LR
+  cli["CLI on your computer"] -- "start, read, stop" --> worker["Worker in your account"]
+  worker --> wnam["Runners in wnam"]
+  worker --> weur["Runners in weur"]
+  worker --> apac["Runners in apac"]
+  wnam --> target["Target"]
+  weur --> target
+  apac --> target
+```
+
+The first `--on cloudflare` uploads one Worker with your config to your account. edgeload uploads it again when the config changes.
+
+### Runners in each region
+
+A runner is a [Durable Object](https://developers.cloudflare.com/durable-objects/). Cloudflare creates a Durable Object in the area that a location hint names, and the object stays in that area. For each test, edgeload creates new runners with the hints of the [regions](/cloudflare#regions) you chose. One Worker therefore sends from several areas, and you set up no servers in them.
+
+A runner has at most 6 open requests and starts at most 50 iterations a second. edgeload divides the rate among the regions and starts as many runners as each region needs. A rate of 1,000 in 3 regions uses 7 runners in each.
+
+### During the test
+
+1. The Worker sets a start time a moment ahead, and all runners begin then. Each runner starts its iterations a little later than the one before, so that the requests of all runners are spread evenly.
+2. Every second, the CLI asks the Worker what the runners have measured. The Worker adds up the answers by region. Percentiles are computed from the response times of all requests together.
+3. At the end of `duration`, on `Ctrl+C`, or when the errors exceed `abortOnErrorRate`, the CLI tells the runners to stop and saves the result on your computer.
+
+A runner saves its counts every 2 seconds. If Cloudflare restarts it, the result says so, and the counts of up to 2 seconds are missing.
+
+Runners that have not been asked for a minute stop sending, so a test does not go on when your computer is offline. A runner deletes what it stored a minute after the test. The Worker stays in your account until you run `edgeload delete --on cloudflare`.
+
+## AWS Lambda
+
+```mermaid
+flowchart LR
+  cli["CLI on your computer"] -- "invoke for 5 seconds of the test" --> west["Function in us-west-2"]
+  cli --> tokyo["Function in ap-northeast-1"]
+  west --> target["Target"]
+  tokyo --> target
+```
+
+The first `--on lambda` creates one function with your config in each region, with your own AWS credentials. A function has no URL. Only the CLI invokes it, with requests that your credentials sign.
+
+A runner is one invocation of the function. It has at most 500 open requests and starts at most 200 iterations a second.
+
+### During the test
+
+1. Before the test, the CLI asks each function for its time and corrects the difference between the clocks, so that all runners follow one schedule.
+2. The CLI invokes the runners for 5 seconds of the test at a time. An invocation sends the iterations that are due in its 5 seconds and returns what it measured.
+3. The CLI adds up the answers and saves the result on your computer.
+
+A function that is not invoked sends nothing. When your computer goes offline, the requests stop within seconds.
+
+To reach hosts on an internal network, [put the functions in a VPC](/lambda#sending-from-inside-a-vpc).
+
+## Where data is kept
+
+| Data | Place |
+| --- | --- |
+| Results | `results/` on your computer |
+| Config and scenarios | In the Worker and in the functions, as part of their code |
+| Values of `secrets` | Cloudflare: secrets of the Worker. Lambda: sent with each invocation, not stored in AWS |
+| What `setup` returned | Sent to the runners at the start of a test. Cloudflare: deleted when the runners stop |
+| Counts of a test | Cloudflare: in the runners, until a minute after the test. Lambda: not stored |

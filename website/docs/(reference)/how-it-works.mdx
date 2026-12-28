@@ -25,7 +25,7 @@ When you test a site that uses Cloudflare, the requests stay inside Cloudflare's
 
 With `--on lambda`, edgeload creates a Lambda function in each region you choose. Your computer invokes the functions for 5 seconds of the test at a time and adds up the results that they return.
 
-In both cases, keep your computer online until the test ends. Without it, the load stops: on Cloudflare after a minute, on Lambda within seconds.
+In both cases, keep your computer online until the test ends. Without it, the load stops: on Cloudflare after a minute, on Lambda within seconds. [Architecture](/architecture) describes the parts and what they do during a test.
 
 ## What edgeload does not do
 
