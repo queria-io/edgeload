@@ -21,7 +21,8 @@ export const criteria = ({ pass = {} }: Options) => [
 
 /** Regions that should have sent something but did not, so that the result does not stand for them. */
 function silentRegions({ options, regions }: RunStatus) {
-  const { stages, durationMs } = validate(options);
+  const { stages, concurrency, durationMs } = validate(options);
+  if (concurrency !== undefined) return [];
   const expected = iterationsWithin(durationMs, stages) / regions.length;
   // With fewer iterations, some region may have none.
   return expected < 2 ? [] : regions.filter(({ iterations, droppedIterations }) => !iterations && !droppedIterations);

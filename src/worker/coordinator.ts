@@ -43,7 +43,8 @@ interface Run {
 /** The regions of a run and the runners in each. */
 export function placement(options: Options) {
   const { ratePerRunner = MAX_RATE_PER_RUNNER } = options;
-  const { maxRate, regions: given } = validate(options);
+  const { maxRate, concurrency, regions: given } = validate(options);
+  if (concurrency !== undefined) throw new Error("concurrency is not available with --on yet. Set a rate");
   const regions = given.filter(isHint);
   if (regions.length < given.length) throw new Error("Invalid regions: Cloudflare has no regions of AWS");
   if (ratePerRunner > MAX_RATE_PER_RUNNER) throw new Error(`Invalid ratePerRunner: expected at most ${MAX_RATE_PER_RUNNER} on Cloudflare`);

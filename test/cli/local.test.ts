@@ -247,3 +247,19 @@ it("waits between two scenarios", async () => {
   expect(Date.now() - started).toBeGreaterThanOrEqual(3_500);
   expect(error.mock.calls.flat().join("\n")).toContain("Waiting 1.5s before the next scenario");
 });
+
+it("keeps a number of iterations going at a time with concurrency", async () => {
+  let open = 0;
+  let most = 0;
+  respond = (_, response) => {
+    most = Math.max(most, ++open);
+    setTimeout(() => { open--; response.end("ok"); }, 20);
+  };
+  const { code, first } = await run({ a: { url: `${origin}/`, concurrency: 5, duration: "1s" } });
+  expect(code).toBe(0);
+  expect(most).toBe(5);
+  expect(first).toMatchObject({ result: "ok", load: "5 at a time for 1s", errors: {}, droppedIterations: 0 });
+  expect(first.requests).toBeGreaterThan(100);
+  expect(first.requests).toBeLessThanOrEqual(250);
+  expect(first.iterations).toBe(first.requests);
+});

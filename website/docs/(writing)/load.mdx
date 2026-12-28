@@ -49,6 +49,24 @@ items: {
 },
 ```
 
+## Sending as fast as the target answers
+
+With `concurrency` instead of `rate`, edgeload keeps that number of iterations going at a time. Each one starts when the one before has ended, so the number of requests per second depends on how fast the target answers. Use it to find the highest throughput of the target:
+
+```ts
+items: { url: "https://api.example.com/items", concurrency: 50, duration: "30s" },
+```
+
+Without a config, use `-c`:
+
+```bash
+npx edgeload https://api.example.com/items -c 50 -z 30s
+```
+
+When the target gets slower, fewer requests are sent, so the response times look better than they are for users who keep arriving. To measure the response times at a certain load, set a `rate`.
+
+`concurrency` works when the requests come from your computer, with up to 1,000 at a time. It is not available with `--on`.
+
 ## Changing the load for one run
 
 Flags replace the load in the config for one run. For example, check a scenario with a low load first:

@@ -11,6 +11,8 @@ export interface Load {
   scenario: Scenario;
   values: Values;
   stages: Stage[];
+  /** Instead of the stages: this many iterations at a time, each starting when the one before has ended. */
+  concurrency?: number;
   /** Fraction of an iteration (0..1) by which all start later, so that runners take turns. */
   phase?: number;
   /** When the test started or will start. */
@@ -23,7 +25,20 @@ export interface Load {
 }
 
 /** Starts the iterations that are due in Node.js. Returns those still open at the end. */
-export async function load({ scenario, values, stages, phase = 0, startedAt, fromMs, toMs, maxOpen }: Load, recorded: Stats, client: Client) {
+export async function load({ scenario, values, stages, concurrency, phase = 0, startedAt, fromMs, toMs, maxOpen }: Load, recorded: Stats, client: Client) {
+  if (concurrency !== undefined) {
+    const until = startedAt + toMs;
+    await new Promise((resolve) => { setTimeout(resolve, Math.max(0, startedAt + fromMs - Date.now())); });
+    await Promise.all(Array.from({ length: concurrency }, async () => {
+      while (!client.run.aborted && !client.slots.closed && Date.now() < until) {
+        const before = Date.now();
+        await iterate(scenario, values, recorded, client);
+        // An iteration that sends nothing, such as one that fails at once, must not keep the computer busy.
+        if (Date.now() === before) await new Promise((resolve) => { setTimeout(resolve, 1); });
+      }
+    }));
+    return new Set<Promise<void>>();
+  }
   const within = (ms: number) => iterationsWithin(Math.min(toMs, Math.max(fromMs, ms)), stages, phase);
   const open = new Set<Promise<void>>();
   let handled = within(fromMs);

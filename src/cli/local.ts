@@ -32,7 +32,8 @@ export function optionsFor(config: Target["config"], { scenario, overrides }: St
 /** Sends the requests from this computer. */
 export const local = ({ config, hosts, secrets }: Target): Sender => async (request) => {
   const { scenario, options } = optionsFor(config, request);
-  const { stages, durationMs, timeoutMs } = validate(options);
+  const { stages, concurrency, durationMs, timeoutMs } = validate(options);
+  if (concurrency !== undefined && concurrency > MAX_IN_FLIGHT) throw new Rejected(`Invalid concurrency: expected at most ${MAX_IN_FLIGHT}`);
   const values = { ...secrets, ...request.values };
   const recorded = stats();
   const slots = new Slots(MAX_IN_FLIGHT);
@@ -71,7 +72,7 @@ export const local = ({ config, hosts, secrets }: Target): Sender => async (requ
     return final = status(state, reason);
   }
 
-  const sending = load({ scenario, values, stages, startedAt, fromMs: 0, toMs: durationMs, maxOpen: MAX_OPEN }, recorded, client).then(() => slots.close());
+  const sending = load({ scenario, values, stages, concurrency, startedAt, fromMs: 0, toMs: durationMs, maxOpen: MAX_OPEN }, recorded, client).then(() => slots.close());
   return {
     status: status(),
     pollMs: POLL_MS,

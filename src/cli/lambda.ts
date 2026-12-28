@@ -221,6 +221,7 @@ async function checkConcurrency({ lambda }: Aws, region: string, needed: number)
 export const lambda = (aws: Aws, { dir, config, settings }: Project): Sender => async (request) => {
   const { options: given } = optionsFor(config, request);
   const { regions: places, stages, maxRate, durationMs, timeoutMs, ratePerRunner } = validate(given);
+  if (validate(given).concurrency !== undefined) throw new Rejected("concurrency is not available with --on yet. Set a rate");
   const regions = awsRegions(places);
   const options = { ...given, regions };
   const { name } = settings;

@@ -30,7 +30,7 @@ async function main(args: string[]) {
     const { headers } = options;
     return start({ ...await urlProject(options.url), setup: () => ({ headers }) }, options, [{
       scenario: "url", title: options.url,
-      ...(options.overrides.rate === undefined && options.overrides.duration === undefined && { hint: " (change with -q and -z)" }),
+      ...(options.overrides.rate === undefined && options.overrides.duration === undefined && options.overrides.concurrency === undefined && { hint: " (change with -q and -z)" }),
     }]);
   }
   if (options.command === "report") {

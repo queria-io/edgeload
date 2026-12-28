@@ -40,8 +40,13 @@ export interface Pass {
   errorRate?: number;
 }
 
-/** One rate for the whole test, or stages with a rate each, one after another. */
-type Load = Stage & { stages?: never } | { stages: Stage[]; rate?: never; rampTo?: never; duration?: never };
+/**
+ * One rate for the whole test, or stages with a rate each, one after another. Or `concurrency`: this many iterations
+ * at a time, each starting when the one before has ended, which sends as much as the target answers.
+ */
+type Load = Stage & { stages?: never; concurrency?: never }
+  | { stages: Stage[]; rate?: never; rampTo?: never; duration?: never; concurrency?: never }
+  | { concurrency: number; duration: string; rate?: never; rampTo?: never; stages?: never };
 
 /** How a scenario runs. */
 export type Options = Load & {
@@ -62,7 +67,7 @@ export type Options = Load & {
 };
 
 /** Settings that the flags of the CLI replace. `rate` and `duration` also replace the stages, and `rate` a ramp. */
-export type Overrides = Partial<Stage & Pick<Options, "abortOnErrorRate" | "regions" | "ratePerRunner">>;
+export type Overrides = Partial<Stage & Pick<Options, "abortOnErrorRate" | "regions" | "ratePerRunner"> & { concurrency: number }>;
 
 /** Whether a response is right. It gets a copy, so the scenario can still read the body. */
 export type Check = (response: Response) => boolean | Promise<boolean>;
