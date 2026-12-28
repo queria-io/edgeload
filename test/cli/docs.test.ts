@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { globSync, readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 
 const pages = ["website/docs/(reading)/sharing.mdx", "website/docs/ja/(reading)/sharing.mdx"].map((path) => readFileSync(path, "utf8"));
@@ -24,4 +24,11 @@ it.each(pages)("runs the Japanese report of the docs", (page) => {
   const report = execFileSync(process.execPath, ["--input-type=module", "-e", script], { input: lines, encoding: "utf8" });
   expect(report).toMatch(/^# api の負荷試験\n/);
   expect(report).toContain("| 2026/01/01 9:00 | items | 10/s for 30s | ✅ 合格 | 212 | 0.00% | 300 |\n| 2026/01/01 9:00 | cart | 10/s for 30s | ❌ 不合格 | - | 100.00% | 5 |");
+});
+
+it("imports what the configs in the docs use", () => {
+  const configs = globSync("website/docs/**/*.mdx").flatMap((path) =>
+    [...readFileSync(path, "utf8").matchAll(/```ts title="edgeload.config.ts"\n(.+?)\n```/gs)].map(([, code]) => ({ path, code })));
+  expect(configs.length).toBeGreaterThan(0);
+  expect(configs.filter(({ code }) => !code?.startsWith("import {"))).toEqual([]);
 });

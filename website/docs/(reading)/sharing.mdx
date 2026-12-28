@@ -68,6 +68,8 @@ The tags are `test`, `scenario`, `result` and your `--label`s. Datadog does not 
 If you list the destinations in `send` in the config, you can use `--send` without a name:
 
 ```ts title="edgeload.config.ts"
+import { defineConfig } from "edgeload";
+
 export default defineConfig({
   name: "search-api",
   scenarios: { /* ... */ },

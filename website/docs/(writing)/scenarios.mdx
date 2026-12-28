@@ -39,6 +39,8 @@ npm install -D edgeload
 A scenario with `url` sends GET requests to that URL. To send POST requests, or several requests in order, write a function in `run` instead:
 
 ```ts title="edgeload.config.ts"
+import { defineConfig } from "edgeload";
+
 export default defineConfig({
   name: "shop",
   hosts: ["api.example.com"],
