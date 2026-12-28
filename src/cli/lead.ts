@@ -74,8 +74,10 @@ export async function lead(ask: Ask, id: string, place: Placement, options: Opti
   }
 
   async function finish(state: "done" | "aborted" | "stopped", reason?: string) {
-    ending ??= { state, at: state === "done" ? stopAt : Date.now(), reason };
+    ending ??= { state, at: stopAt, reason };
     const byRegion = (await ask<Readings>({ ask: "stop" })).regions.map(fromWire);
+    // A run that ends early lasts until its runners have stopped: they send until then.
+    if (state !== "done") ending.at = Date.now();
     const ended = status(byRegion, ending.at);
     measure(byRegion, ended.elapsedMs, 500);
     return final = ended;

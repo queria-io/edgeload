@@ -533,11 +533,11 @@ Run aborted: error rate threshold exceeded after 2.0s`);
     const asked = stubWorker((ask, count) => {
       if (ask === "version" && count === 1) return new Response("<html>", { status: 404 });
       if (ask === "version" && count === 2) return Response.json({ ready: false });
-      return ask === "read" && count === 1 ? new Response("<html>", { status: 404 }) : undefined;
+      return (ask === "read" || ask === "start") && count === 1 ? new Response("<html>", { status: 404 }) : undefined;
     });
     try {
       await expect(runAll(cloud(dir, { scenarios }), { dir, name: "api", setup: undefined }, [{ scenario: "a" }], { format: "json" })).resolves.toBe(0);
-      expect(asked.slice(0, 5)).toEqual(["version", "version", "version", "start", "read"]);
+      expect(asked.slice(0, 6)).toEqual(["version", "version", "version", "start", "start", "read"]);
       expect(error.mock.calls.flat()).toContain("Waiting for every region to have the new version");
     } finally {
       vi.unstubAllGlobals();

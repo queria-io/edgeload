@@ -66,7 +66,19 @@ export const cloud = (dir: string, config: Pick<Config, "scenarios">): Sender =>
   }
 
   await ready();
-  const run = await lead(ask, id, place, options, request.scenario, request.values);
+  // The start can still reach a place without the new version. Its 404 comes from there, so no runner has started.
+  const starting: Ask = async (body) => {
+    const until = Date.now() + START_TIMEOUT_MS;
+    for (;;) {
+      try {
+        return await ask(body);
+      } catch (error) {
+        if (body.ask !== "start" || !(error instanceof HttpError) || error.status !== 404 || Date.now() >= until) throw error;
+      }
+      await delay(1000, undefined, { signal }).catch(() => { throw new Error("Stopped before the test started"); });
+    }
+  };
+  const run = await lead(starting, id, place, options, request.scenario, request.values);
   let failures = 0;
   return {
     ...run,
