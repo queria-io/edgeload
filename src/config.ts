@@ -57,6 +57,8 @@ export interface Config {
     /** Default for `site`: DD_SITE, or datadoghq.com. */
     datadog?: { site?: string };
   };
+  /** How long to wait between two scenarios, such as "30s", so that the target recovers. */
+  pause?: string;
   /** The scenarios by name. `edgeload run` runs them in this order. */
   scenarios: Record<string, Scenario>;
 }

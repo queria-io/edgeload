@@ -14,6 +14,7 @@ The config file is `edgeload.config.ts`. The extensions `.js`, `.mts` and `.mjs`
 | `hosts` | Hosts that `run` can send requests to. The host of each `url` is added |
 | `accountId` | Cloudflare account for `--on cloudflare`. Default: `CLOUDFLARE_ACCOUNT_ID`, or the only account of your login |
 | `lambda` | For `--on lambda`: `role`, the ARN of an existing IAM role for the functions, and `vpc`, the subnets and security groups by AWS region. See [AWS Lambda](/lambda#sending-from-inside-a-vpc) |
+| `pause` | Time to wait between two scenarios, such as `"30s"`. `--pause` replaces it |
 | `secrets` | Names of environment variables to pass to `run` and `headers` |
 | `setup` | Function that runs on your computer before each scenario |
 | `send` | Destinations for `--send`: `slack: { webhook }`, `github: {}`, `datadog: { site }`. See [Sharing results](/sharing#destinations-in-the-config) |

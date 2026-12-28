@@ -235,3 +235,15 @@ it("measures the response time up to the end of the body, which run can still re
   expect(first.latencyMs!.p50).toBeGreaterThanOrEqual(145);
   expect(seen).toEqual(Array(10).fill(1));
 });
+
+it("waits between two scenarios", async () => {
+  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  vi.spyOn(console, "log").mockImplementation(() => {});
+  const scenario = { url: `${origin}/`, rate: 10, duration: "1s" };
+  const send = local({ config: { scenarios: { a: scenario, b: scenario } }, hosts: ["127.0.0.1"], secrets: {} });
+  const started = Date.now();
+  const code = await runAll(send, { dir, name: "api", setup: undefined }, [{ scenario: "a" }, { scenario: "b" }], { pauseMs: 1_500 });
+  expect(code).toBe(0);
+  expect(Date.now() - started).toBeGreaterThanOrEqual(3_500);
+  expect(error.mock.calls.flat().join("\n")).toContain("Waiting 1.5s before the next scenario");
+});

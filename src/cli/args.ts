@@ -1,6 +1,6 @@
 import { parseArgs } from "node:util";
 import type { Overrides, Region } from "../protocol";
-import { HINTS, isAws, isHint } from "../worker/options";
+import { HINTS, isAws, isHint, milliseconds } from "../worker/options";
 import type { Format } from "./report";
 import { COMMAND } from "./root";
 import { nameSend, parseDestination, type Choice } from "./send";
@@ -27,6 +27,7 @@ Options:
   --note "text"        Shown with the result, to tell runs apart
   --label key=value    Shown with the result, for example version=1.4.2; repeat for several
   --fail-fast          Do not run the other scenarios after one fails
+  --pause 30s          Wait this long between two scenarios
   --config file        Config to use (default: the nearest edgeload.config.ts)
   --md, --csv, --json  Print only the results, as Markdown, CSV or JSON Lines, to pipe them to
                        another command. Everything else goes to standard error
@@ -70,7 +71,7 @@ export function checkRegions(place: Place, regions: Region[] = []) {
   if (wrong) throw new Error(`${wrong} is a region of AWS. With --on cloudflare, use ${HINTS.join(", ")}`);
 }
 
-export interface RunFlags { overrides: Overrides; note?: string; labels: Record<string, string>; format?: Format; send: Choice[]; failFast: boolean; on?: Place; yes: boolean }
+export interface RunFlags { overrides: Overrides; note?: string; labels: Record<string, string>; format?: Format; send: Choice[]; failFast: boolean; pause?: string; on?: Place; yes: boolean }
 
 type Command = { command: "help" } | { command: "version" } | {
   command: "init"; path?: string; url?: string;
@@ -140,6 +141,7 @@ export function parseCommand(args: string[]): Command {
       label: { type: "string", multiple: true },
       send: { type: "string", multiple: true },
       "fail-fast": { type: "boolean" },
+      pause: { type: "string" },
       last: { type: "string" },
       md: { type: "boolean" },
       csv: { type: "boolean" },
@@ -193,6 +195,10 @@ export function parseCommand(args: string[]): Command {
     }
     overrides.duration = values.duration;
   }
+  if (values.pause !== undefined) {
+    if (url) throw new Error("--pause is only available with edgeload run");
+    milliseconds(values.pause);
+  }
   if (values.region) overrides.regions = values.region.map((value) => {
     if (!isHint(value) && !isAws(value)) throw new Error(`Unknown region: ${value}`);
     return value;
@@ -200,7 +206,7 @@ export function parseCommand(args: string[]): Command {
   if (on) checkRegions(on, overrides.regions);
   const flags = {
     overrides, labels: parseLabels(values.label ?? []), send, failFast: values["fail-fast"] ?? false, yes, ...(on && { on }), ...(format && { format }),
-    ...(values.note !== undefined && { note: values.note }),
+    ...(values.note !== undefined && { note: values.note }), ...(values.pause !== undefined && { pause: values.pause }),
   };
   return url ? { command: "url", url: new URL(url).href, headers: parseHeaders(values.header ?? []), ...flags } : { command: "run", names, config: values.config, ...flags };
 }

@@ -87,10 +87,12 @@ export interface Output {
   failFast?: boolean;
   /** A result that could not be sent does not change the exit code. */
   send?: Send;
+  /** How long to wait between two scenarios. */
+  pauseMs?: number;
 }
 
 /** Runs the scenarios one after another. A failed one does not keep the others from running, unless `failFast` is set; Ctrl+C does. */
-export async function runAll(send: Sender, { dir, name, setup }: Pick<Project, "dir" | "name" | "setup">, planned: Planned[], { format: type, failFast, send: share }: Output = {}) {
+export async function runAll(send: Sender, { dir, name, setup }: Pick<Project, "dir" | "name" | "setup">, planned: Planned[], { format: type, failFast, send: share, pauseMs = 0 }: Output = {}) {
   const several = planned.length > 1;
   // Standard output is left to the results.
   const print = type ? console.error : console.log;
@@ -101,6 +103,7 @@ export async function runAll(send: Sender, { dir, name, setup }: Pick<Project, "
   let code = 0;
   for (const [i, { title: given, note = "", labels = {}, hint, ...request }] of planned.entries()) {
     const title = given ?? request.scenario;
+    if (i && pauseMs && !await paused(pauseMs)) break;
     if (several) console.error(`${i ? "\n" : ""}Scenario ${i + 1} of ${planned.length}: ${title}`);
     try {
       const { finished, interrupted } = await run(send, { ...request, values: await setup?.(process.env) }, title, print, hint);
@@ -138,6 +141,24 @@ export async function runAll(send: Sender, { dir, name, setup }: Pick<Project, "
   for (const failed of await share?.(records, saved ?? records, missing) ?? []) console.error(failed);
   return code;
 }
+
+/** Waits between two scenarios. False after Ctrl+C, which skips the rest. */
+async function paused(ms: number) {
+  console.error(`\nWaiting ${loadDuration(ms)} before the next scenario`);
+  const interrupt = new AbortController();
+  const onInterrupt = () => interrupt.abort();
+  process.once("SIGINT", onInterrupt);
+  try {
+    await delay(ms, undefined, { signal: interrupt.signal });
+    return true;
+  } catch {
+    return false;
+  } finally {
+    process.off("SIGINT", onInterrupt);
+  }
+}
+
+const loadDuration = (ms: number) => ms % 60_000 ? `${ms / 1000}s` : `${ms / 60_000}m`;
 
 async function run(send: Sender, request: StartRunRequest, title: string, print: (text: string) => void, hint = ""): Promise<{ finished: Finished; interrupted: boolean }> {
   const interrupt = new AbortController();

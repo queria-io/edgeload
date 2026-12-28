@@ -28,6 +28,12 @@ npx edgeload run items    # only items
 
 Scenarios run one after another, from top to bottom, never at the same time. If one fails, the others still run. To stop after a failure, set `--fail-fast`. `Ctrl+C` stops the current scenario and skips the rest.
 
+To give the target time to recover between two scenarios, set `pause` in the config, or `--pause` for one run:
+
+```bash
+npx edgeload run --pause 30s
+```
+
 For completion and type checks in your editor, install edgeload in the project:
 
 ```bash

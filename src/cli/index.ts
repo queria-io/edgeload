@@ -14,7 +14,7 @@ import { format, readRuns } from "./report";
 import { COMMAND } from "./root";
 import { runAll } from "./run";
 import { sendTo } from "./send";
-import { isAws, validate } from "../worker/options";
+import { isAws, milliseconds, validate } from "../worker/options";
 import type { Region } from "../protocol";
 
 async function main(args: string[]) {
@@ -70,11 +70,12 @@ const regionsOf = ({ config }: Project, names: string[], fallback?: Region[]) =>
 /** With a VPC in the config, Lambda sends from its regions. */
 const inVpc = (project: Project, on?: string) => on === "lambda" ? vpcRegions(project)?.filter(isAws) : undefined;
 
-async function start(project: Project, { overrides, note, labels, format, failFast, send, on, yes }: RunFlags, runs: { scenario: string; title: string; hint?: string }[]) {
+async function start(project: Project, { overrides, note, labels, format, failFast, pause, send, on, yes }: RunFlags, runs: { scenario: string; title: string; hint?: string }[]) {
   const { dir, config, settings } = project;
   const example = settings.hosts.find(isExample);
   if (example) throw new Error(`${example} is only an example in the documentation. Use the URL of your website or API, or https://edgeload-target.udus.workers.dev/ to try edgeload`);
-  const output = { format, failFast, send: await sendTo(send, settings.send) };
+  const wait = pause ?? settings.pause;
+  const output = { format, failFast, send: await sendTo(send, settings.send), ...(wait !== undefined && { pauseMs: milliseconds(wait) }) };
   const vpc = inVpc(project, on);
   // A scenario without regions would send from the default ones, where the VPC is not.
   const planned = runs.map((run) => ({
