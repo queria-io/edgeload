@@ -9,36 +9,32 @@ edgeload is an open-source command line tool for load testing APIs and websites.
 npx edgeload https://edgeload.udus.dev/
 ```
 
-## Features
+## What you can do
 
-- Test one URL, or several scenarios from a config file
+- Test one URL without any setup
+- Test steps with several requests, such as a login and an order
+- Save the results and compare them with earlier tests
+- Fail a CI job when the response times or the error rate are above a limit
 - Send from several regions of the world at once (distributed load testing)
-- Keep the results of every test and compare them with earlier ones
-- Fail a build in CI when a test misses its limits
-- Print the results as Markdown, CSV or JSON
-
-## Where it runs
-
-| | Your computer (default) | Your cloud account (`--on`) |
-| --- | --- | --- |
-| Requests come from | One place | Several regions |
-| Hosts you can test | Any, including `localhost` and your internal network | Hosts with a public domain name |
-| Requirements | None | An account of Cloudflare (Workers Paid plan) or AWS |
-| Good for | Development and CI | Response times by region, larger loads |
-
-The config and the report are the same for both.
 
 ## Sample report
 
-The results stay on your computer, grouped by the name of the test, and are compared with the earlier runs:
+The results are saved on your computer. The report shows the latest results next to the earlier ones.
 
 | Scenario | Result | p95 (ms) | Earlier | Errors | Earlier |
 | --- | --- | --- | --- | --- | --- |
 | items | p95 is 212 ms (earlier runs: 455–480 ms) | 212 | 455–480 | 0.00% | 0.00% |
 | search | failed: p95 is 803 ms, more than 500ms | 803 | 790 | 0.00% | 0.00% |
 
-## In this documentation
+## Where the requests come from
 
-- [Getting Started](/getting-started): run your first test
-- Guides: [Scenarios](/scenarios), [Authentication](/logins), [Reports](/results), [Sharing results](/sharing), [Distributed load testing](/cloud) ([Cloudflare Workers](/cloudflare), [AWS Lambda](/lambda)), [CI](/ci), [AI agents](/ai-agents)
-- Reference: [Command line](/cli), [Configuration](/configuration), [Results](/result-fields), [Troubleshooting](/troubleshooting), [How it works and limits](/how-it-works)
+By default, the computer that runs the command sends the requests. With `--on`, your own cloud account sends them. The config and the report have the same format for both.
+
+| | Your computer | Cloud (`--on`) |
+| --- | --- | --- |
+| Sends from | One place | Several regions |
+| Hosts you can test | Any host that your computer can reach, including `localhost` and an internal network | Hosts on the public internet |
+| Account | None | Cloudflare (Workers Paid plan) or AWS |
+| Use it for | Development and CI | Response times by region, larger loads |
+
+[Getting Started](/getting-started) covers the installation and your first test.

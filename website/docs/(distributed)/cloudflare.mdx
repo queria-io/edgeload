@@ -1,0 +1,63 @@
+---
+title: Cloudflare Workers
+description: Requirements, regions and cost of sending from Cloudflare Workers
+---
+
+With `--on cloudflare`, edgeload creates a Worker in your Cloudflare account and sends the requests from several regions.
+
+## Requirements
+
+You need a Cloudflare account on the Workers Paid plan.
+
+edgeload uses the API token in `CLOUDFLARE_API_TOKEN`. Without it, edgeload uses your login of [Wrangler](https://developers.cloudflare.com/workers/wrangler/), Cloudflare's command line tool. If you are not logged in to Wrangler either, a login page opens in the browser.
+
+If you have access to several accounts, choose one with `CLOUDFLARE_ACCOUNT_ID`, or with `accountId` in the config.
+
+## Running a test
+
+```bash
+npx edgeload run --on cloudflare
+```
+
+The first time, edgeload asks for confirmation:
+
+```text
+This creates a Worker in your Cloudflare account:
+  Account:  Example
+  Worker:   edgeload-shop
+  Sends to: api.example.com
+It publishes no results. It stays in the account until you run edgeload delete --on cloudflare.
+Continue? (y/N)
+```
+
+The results are saved on your computer when the test ends. The Worker deletes its copy after 1 day. Reading results from the Worker or starting a test needs a token that is saved on your computer, even for someone who knows the URL of the Worker.
+
+## Regions
+
+| Name | Area |
+| --- | --- |
+| `wnam`, `enam` | Western and eastern North America |
+| `sam` | South America |
+| `weur`, `eeur` | Western and eastern Europe |
+| `apac` | Asia-Pacific |
+| `oc` | Oceania |
+| `afr` | Africa |
+| `me` | Middle East |
+
+Cloudflare may send the requests from another area than the one you choose. Currently, `sam`, `afr` and `me` send from another area nearby.
+
+## Slow targets
+
+A runner has at most 6 open requests. If the target takes about 100 ms or longer to answer, iterations can be skipped. A lower `--rate-per-runner` starts more runners, so that they reach the load you set:
+
+```bash
+npx edgeload run --on cloudflare --rate-per-runner 20
+```
+
+Choose a value a little below 6 divided by the response time in seconds. For 0.2 seconds, use less than 30. When iterations are skipped, the result suggests a value.
+
+## Cost
+
+You pay for the Workers Paid plan, from $5 a month. Most of the usage is the time that Durable Objects are active. The plan includes 400,000 GB-seconds of it a month.
+
+A test with 1,000 requests per second in total from 3 regions for 2 minutes uses about 330 to 715 GB-seconds. The plan covers about 560 such tests a month. This is an estimate from the prices that Cloudflare publishes, so check the [current prices](https://developers.cloudflare.com/durable-objects/platform/pricing/) before a large test.

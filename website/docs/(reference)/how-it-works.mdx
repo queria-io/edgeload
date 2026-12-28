@@ -1,51 +1,35 @@
 ---
-title: How it works and limits
-description: Where requests come from, which hosts you can test, what it costs and what it can't measure
+title: How it works
+description: When requests are sent, what the response time includes, and what edgeload does not do
 ---
 
-## Overview
+## Sending requests
 
-edgeload sends requests at the configured rate, without waiting for the responses to earlier ones. From your computer, at most 1,000 requests are in flight.
+edgeload starts iterations at the rate you set, without waiting for earlier ones to finish. When the target gets slower, the rate stays the same.
 
-With `--on cloudflare`, edgeload deploys a Worker to your Cloudflare account. For each test, the Worker starts runners in the regions you choose. A runner is a Durable Object that sends requests and measures the response times. The Worker adds up the results of all runners.
+The number of open requests is limited: 1,000 on your computer, 6 for each runner on Cloudflare and 500 for each runner on AWS Lambda. Iterations that cannot start on time because of this limit are [skipped](/results#skipped-iterations).
 
-With `--on lambda`, edgeload deploys a Lambda function to each region you choose. Your computer invokes the functions for 5 seconds of the test at a time and adds up the results that they return.
+After `duration`, no new iterations start. edgeload waits for the responses to open requests until `timeout`.
 
-## Regions
+## Response time
 
-`--on cloudflare` accepts these regions. For `--on lambda`, see [AWS Lambda](/lambda#regions).
+The response time is the time from the start of the request until the headers of the response arrive. It does not include the download of the body. For a web page, it also does not include images, JavaScript or the time the browser needs to show the page.
 
-| Name | Region |
-| --- | --- |
-| `wnam`, `enam` | Western and eastern North America |
-| `sam` | South America |
-| `weur`, `eeur` | Western and eastern Europe |
-| `apac` | Asia-Pacific |
-| `oc` | Oceania |
-| `afr` | Africa |
-| `me` | Middle East |
+`min`, `mean` and `max` are exact. Percentiles such as `p95` are approximate, with an error of about 1.5%.
 
-Cloudflare treats the region as a hint and may run a runner somewhere else. `sam`, `afr` and `me` currently run in nearby regions.
+## Distributed load testing
 
-## Allowed hosts
+With `--on cloudflare`, the Worker in your account starts runners in the regions you choose. A runner is a Durable Object that sends requests and measures the response times. The Worker adds up the results of all runners.
 
-From your computer, edgeload sends to any host in your config, including `localhost`. With `--on`, the target needs a public domain name. `localhost` and IP addresses are not allowed. The Worker and the functions only send to the hosts in your config.
+When you test a site that uses Cloudflare, the requests stay inside Cloudflare's network. The response times are therefore shorter than for real users.
 
-edgeload does not check who owns the target. Only test systems that you own or have permission to test. [Cloudflare's terms](https://www.cloudflare.com/terms/) or the [policies of AWS](https://aws.amazon.com/ec2/testing/) apply to the traffic from your account.
+With `--on lambda`, edgeload creates a Lambda function in each region you choose. Your computer invokes the functions for 5 seconds of the test at a time and adds up the results that they return. Keep your computer online until the test ends.
 
-## Cost
+## What edgeload does not do
 
-Tests from your computer are free. For `--on cloudflare`, you need the Workers Paid plan, which starts at $5 a month. Most of what a test uses is the time its Durable Objects are active, and the plan includes 400,000 GB-seconds of that a month.
+- Control a browser or measure how fast a page is displayed
+- Use protocols other than HTTP requests, such as WebSocket
+- Run several scenarios at the same time
+- Measure the CPU or the memory of the target
 
-A test with 1,000 requests per second for 2 minutes from 3 regions uses about 330 to 715 GB-seconds, so about 560 such tests a month fit in the included amount. This is an estimate from Cloudflare's published prices. Check the [current prices](https://developers.cloudflare.com/durable-objects/platform/pricing/) before a large test.
-
-For `--on lambda`, see [AWS Lambda](/lambda#cost).
-
-## Limits of the measurements
-
-- With `--on cloudflare`, sites on Cloudflare have shorter response times than for real users, because the requests stay inside Cloudflare's network.
-- On Cloudflare, a runner has at most 6 requests in flight. For a target that takes longer than about 100 ms, lower `ratePerRunner` so that more runners share the rate. A runner keeps up with about 6 divided by the response time in seconds.
-- Percentiles are approximate. `min`, `mean` and `max` are exact.
-- After `duration`, no new requests are sent, and the test waits for open requests until `timeout`.
-
-For the details behind these limits, see the [design notes](https://github.com/udus122/edgeload/blob/main/docs/design.md).
+See the [design notes](https://github.com/udus122/edgeload/blob/main/docs/design.md) for details.

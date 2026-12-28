@@ -1,0 +1,63 @@
+---
+title: Cloudflare Workers
+description: Cloudflare Workers から送信するための準備、リージョン、料金
+---
+
+`--on cloudflare` を指定すると、自分の Cloudflare アカウントに Worker を作成し、複数のリージョンからリクエストを送信します。
+
+## 準備
+
+Workers Paid プランの Cloudflare アカウントが必要です。
+
+認証には、環境変数 `CLOUDFLARE_API_TOKEN` の API トークンを使用します。設定されていない場合は、[Wrangler](https://developers.cloudflare.com/workers/wrangler/)（Cloudflare のコマンドラインツール）のログイン情報を使用します。Wrangler にもログインしていない場合は、ブラウザでログイン画面が開きます。
+
+複数のアカウントを使用できる場合は、環境変数 `CLOUDFLARE_ACCOUNT_ID` か、設定ファイルの `accountId` でアカウントを指定します。
+
+## 実行
+
+```bash
+npx edgeload run --on cloudflare
+```
+
+初めて実行すると、次の確認メッセージが表示されます。
+
+```text
+This creates a Worker in your Cloudflare account:
+  Account:  Example
+  Worker:   edgeload-shop
+  Sends to: api.example.com
+It publishes no results. It stays in the account until you run edgeload delete --on cloudflare.
+Continue? (y/N)
+```
+
+結果は、テストの終了時に手元の PC に保存されます。Worker に残った結果は、1 日後に削除されます。Worker の URL を知っている人がいても、手元の PC に保存されたトークンがなければ、結果の取得やテストの開始はできません。
+
+## リージョン
+
+| 値 | 地域 |
+| --- | --- |
+| `wnam`, `enam` | 北米西部、北米東部 |
+| `sam` | 南米 |
+| `weur`, `eeur` | 西ヨーロッパ、東ヨーロッパ |
+| `apac` | アジア太平洋 |
+| `oc` | オセアニア |
+| `afr` | アフリカ |
+| `me` | 中東 |
+
+Cloudflare の仕様により、指定した地域とは別の地域から送信されることがあります。現在、`sam`、`afr`、`me` を指定すると、近くの別の地域から送信されます。
+
+## 応答が遅い対象のテスト
+
+1 つの Runner が同時に送信できるリクエストは 6 件です。対象の応答に約 100 ミリ秒以上かかる場合は、イテレーションがスキップされることがあります。`--rate-per-runner` で Runner 1 つあたりの頻度を下げると、Runner の数が増え、設定した負荷で送信できます。
+
+```bash
+npx edgeload run --on cloudflare --rate-per-runner 20
+```
+
+値の目安は、6 をレスポンスタイム（秒）で割った数より少し小さい値です。たとえば 0.2 秒の場合は 30 未満にします。スキップが発生したときは、推奨値が結果に表示されます。
+
+## 料金
+
+月額 5 ドルからの Workers Paid プランの料金がかかります。課金の対象は、主に Durable Objects の実行時間です。プランには、月 400,000 GB 秒が含まれています。
+
+3 リージョンから合計 1,000 リクエスト/秒を 2 分間送信するテストの使用量は、約 330〜715 GB 秒です。プランに含まれる範囲で、月に約 560 回実行できます。これは Cloudflare が公開している料金からの見積もりのため、大きなテストの前に[最新の料金](https://developers.cloudflare.com/durable-objects/platform/pricing/)を確認してください。

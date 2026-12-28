@@ -1,0 +1,81 @@
+---
+title: AWS Lambda
+description: Requirements, regions, cost and permissions of sending from AWS Lambda
+---
+
+With `--on lambda`, edgeload creates Lambda functions in your AWS account and sends the requests from several regions.
+
+## Requirements
+
+You need an AWS account and credentials with the [required permissions](#required-permissions).
+
+edgeload uses `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` from the environment. Without them, edgeload uses your login of the [AWS CLI](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html). Choose a profile with `AWS_PROFILE`.
+
+## Running a test
+
+```bash
+npx edgeload run --on lambda --region ap-northeast-1 --region us-east-1
+```
+
+The first time, edgeload asks for confirmation:
+
+```text
+This creates in your AWS account:
+  Account:   123456789012 (example, profile default)
+  Functions: edgeload-shop in ap-northeast-1, us-east-1
+  IAM role:  edgeload-shop (without permissions)
+  Sends to:  api.example.com
+They stay in the account until you run edgeload delete --on lambda.
+Continue? (y/N)
+```
+
+Lambda needs an IAM role to create a function. edgeload gives this role no permissions. The functions have no public URL, and only credentials of your account can invoke them.
+
+## Regions
+
+`--region` and `regions` accept the names of AWS regions. The names for Cloudflare Workers also work and stand for these regions:
+
+| Name | AWS region |
+| --- | --- |
+| `wnam`, `enam` | `us-west-2`, `us-east-1` |
+| `sam` | `sa-east-1` |
+| `weur`, `eeur` | `eu-west-1`, `eu-central-1` |
+| `apac` | `ap-northeast-1` |
+| `oc` | `ap-southeast-2` |
+| `afr`, `me` | `af-south-1`, `me-south-1` (must be enabled in your account) |
+
+## Cost
+
+You pay for the time the functions run. A test with up to 600 requests per second in total from 3 regions for 2 minutes uses about 800 GB-seconds. Lambda has a free tier of 400,000 GB-seconds a month. Data transfer costs extra.
+
+This is an estimate, so check the [current prices](https://aws.amazon.com/lambda/pricing/) before a large test.
+
+## Limits
+
+- An iteration can take up to about 4 minutes. A longer one ends early.
+- In each region, a test runs at least twice as many functions at the same time as it has runners. New AWS accounts can have a limit of 10 functions at the same time, which allows up to 1,000 requests per second in each region. If the limit is too low, edgeload prints an error and does not start the test.
+- After `Ctrl+C`, it takes about 5 seconds until no more requests are sent.
+
+## Required permissions
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": [
+        "lambda:CreateFunction", "lambda:GetFunctionConfiguration", "lambda:UpdateFunctionCode",
+        "lambda:UpdateFunctionConfiguration", "lambda:DeleteFunction", "lambda:InvokeFunction"
+      ],
+      "Resource": "arn:aws:lambda:*:*:function:edgeload*"
+    },
+    {
+      "Effect": "Allow",
+      "Action": ["iam:GetRole", "iam:CreateRole", "iam:DeleteRole", "iam:PassRole"],
+      "Resource": "arn:aws:iam::*:role/edgeload*"
+    },
+    { "Effect": "Allow", "Action": ["lambda:GetAccountSettings", "iam:ListAccountAliases"], "Resource": "*" }
+  ]
+}
+```

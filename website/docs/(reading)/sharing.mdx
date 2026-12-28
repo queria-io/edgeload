@@ -1,15 +1,17 @@
 ---
 title: Sharing results
-description: Send results to Slack, a pull request or Datadog, or build your own HTML report
+description: Send results to Slack, GitHub or Datadog, or make a report in another language or HTML
 ---
 
-`--send` sends the results when all scenarios have ended:
+`--send` sends the results of a test to Slack, a GitHub pull request or Datadog. Without it, nothing is sent.
 
 ```bash
 npx edgeload run --send slack
 npx edgeload run --send github --send datadog
-npx edgeload report --send slack   # the last test, without running it again
+npx edgeload report --send slack   # the latest saved results
 ```
+
+Set the keys in environment variables:
 
 | Destination | Environment variables |
 | --- | --- |
@@ -17,33 +19,13 @@ npx edgeload report --send slack   # the last test, without running it again
 | `github` | `GITHUB_TOKEN`, not needed if you are signed in with the [GitHub CLI](https://cli.github.com/) |
 | `datadog` | `DD_API_KEY`, and `DD_SITE` if it is not `datadoghq.com` |
 
-The keys are not saved. If a key is missing, the test does not start. If the results can't be sent, `run` prints a warning and keeps the [exit code](/ci#exit-codes) of the test.
-
-## Destinations in the config
-
-With `send` in the config, `--send` without a name sends to every destination in it:
-
-```ts title="edgeload.config.ts"
-export default defineConfig({
-  name: "search-api",
-  scenarios: { /* ... */ },
-  send: {
-    slack: { webhook: "SLACK_URL_PERF" },
-    github: {},
-    datadog: { site: "ap1.datadoghq.com" },
-  },
-});
-```
-
-```bash
-npx edgeload run --send
-```
-
-`webhook` is the name of the environment variable with the URL, not the URL itself. Without `--send`, nothing is sent.
+If an environment variable is missing, the command stops before the test starts. If sending fails after the test, edgeload prints a warning. The [exit code](/cli#exit-codes) depends only on the test.
 
 ## Slack
 
-Create an [incoming webhook](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/) and set `SLACK_WEBHOOK_URL` to its URL. You choose the channel when you create the webhook. For another channel, create another webhook and set the name of its environment variable in the [config](#destinations-in-the-config).
+Create an [incoming webhook](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/) and set `SLACK_WEBHOOK_URL` to its URL. You choose the channel when you create the webhook. To use different channels for different tests, create a webhook for each channel and choose one in each [config](#destinations-in-the-config).
+
+The message looks like this:
 
 ```text
 Load test of search-api (add an index)
@@ -55,7 +37,7 @@ If a scenario has several endpoints, the 5 with the slowest p95 are listed too.
 
 ## Pull request comment
 
-`--send github` posts the result of each scenario as a comment, with the [report](/results#report) folded below it. Later runs update that comment.
+`--send github` posts the result of each scenario as a comment, with the [report](/results#reading-the-report) folded below it. Later runs update that comment.
 
 | Where it runs | Pull request |
 | --- | --- |
@@ -63,44 +45,7 @@ If a scenario has several endpoints, the 5 with the slowest p95 are listed too.
 | Your computer | The one of the current branch, found with the GitHub CLI |
 | `--send github:123` | Number 123 |
 
-This workflow keeps the results of `main` in the Actions cache, so the report compares each pull request with `main`.
-
-```yaml title=".github/workflows/load-test.yml"
-name: Load test
-on:
-  push:
-    branches: [main]
-  pull_request:
-
-permissions:
-  contents: read
-  pull-requests: write
-
-jobs:
-  load-test:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 22
-      - uses: actions/cache/restore@v6
-        with:
-          path: results
-          key: load-test-${{ github.run_id }}
-          restore-keys: load-test-
-      - run: npx edgeload run $SEND
-        env:
-          SEND: ${{ github.event_name == 'pull_request' && '--send github' || '' }}
-          GITHUB_TOKEN: ${{ github.token }}
-      - if: ${{ !cancelled() && github.event_name == 'push' }}
-        uses: actions/cache/save@v6
-        with:
-          path: results
-          key: load-test-${{ github.run_id }}
-```
-
-If a scenario misses its limits, the comment is posted and the job fails. The first comparison appears after the workflow has run on `main`. For pull requests from forks, the token can't write, so there is no comment.
+[CI](/ci#running-on-pull-requests) has an example workflow for GitHub Actions.
 
 ## Datadog
 
@@ -118,15 +63,35 @@ Each scenario sends one value for each metric, at the time it ended:
 
 The tags are `test`, `scenario`, `result` and your `--label`s. Datadog does not take results older than one hour.
 
-## Other tools
+## Destinations in the config
 
-`--md`, `--csv` and `--json` print only the results, so you can [pipe them](/results#other-tools) to your own script.
+If you list the destinations in `send` in the config, you can use `--send` without a name:
 
-For the fields, see the [reference](/result-fields).
+```ts title="edgeload.config.ts"
+export default defineConfig({
+  name: "search-api",
+  scenarios: { /* ... */ },
+  send: {
+    slack: { webhook: "SLACK_URL_PERF" },
+    github: {},
+    datadog: { site: "ap1.datadoghq.com" },
+  },
+});
+```
 
-### Your own format or language
+```bash
+npx edgeload run --send
+```
 
-This example writes the report in Japanese. Change the columns and the words as you like.
+`webhook` is the name of the environment variable that has the URL of the webhook. Do not write the URL itself in the config.
+
+## Your own reports
+
+The report of edgeload is in English, in Markdown. To make a report in another language or in HTML, use the output of `edgeload report --json`. The two examples below are scripts for Node.js. [Results](/result-fields) lists the fields you can use.
+
+### Another language
+
+This script writes the report in Japanese:
 
 ```js title="report-ja.mjs"
 import { text } from "node:stream/consumers";
@@ -145,7 +110,7 @@ const row = (run) => `| ${[
   run.requests,
 ].join(" | ")} |`;
 
-console.log(`# ${runs[0].name} の負荷テスト
+console.log(`# ${runs[0].name} の負荷試験
 
 | 日時 | シナリオ | 負荷 | 結果 | p95 (ms) | エラー率 | リクエスト数 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -164,7 +129,7 @@ gh pr comment --body-file report-ja.md --edit-last --create-if-none
 
 ### HTML report
 
-This example makes an HTML table with the newest run first. It shows p95 next to the previous run with the same load, and marks failed runs in red.
+This script makes an HTML table with the newest run first. `p95 before` is the p95 of the previous run with the same load. Failed runs are marked in red.
 
 ```js title="report.mjs"
 import { text } from "node:stream/consumers";

@@ -34,6 +34,9 @@ async function edgeload(args: string[], env = {}) {
   return { code, ...text };
 }
 
+/** All iterations of a run. A computer that pauses for a moment skips some, which edgeload counts. */
+const iterations = ({ requests, droppedIterations }: { requests: number; droppedIterations: number }) => requests + droppedIterations;
+
 it("prints its version", async () => {
   expect(await edgeload(["--version"])).toEqual({ code: 0, stdout: `${version}\n`, stderr: "" });
 });
@@ -42,7 +45,9 @@ it("tests a URL, also when two start for the first time", async () => {
   const runs = await Promise.all(["a", "b"].map((path) => edgeload([`${origin}/${path}`, "-q", "20", "-z", "1s", "--json"])));
   for (const { stdout, ...rest } of runs) {
     expect(rest).toMatchObject({ code: 0 });
-    expect(JSON.parse(stdout)).toMatchObject({ result: "ok", requests: 20 });
+    const result = JSON.parse(stdout);
+    expect(result).toMatchObject({ result: "ok" });
+    expect(iterations(result)).toBe(20);
   }
 });
 
@@ -58,7 +63,9 @@ export default defineConfig({
 });`);
   const { code, stdout } = await edgeload(["run", "--json"]);
   expect(code).toBe(0);
-  expect(JSON.parse(stdout)).toMatchObject({ scenario: "items", result: "ok", requests: 10, endpoints: [{ name: "GET /items" }] });
+  const result = JSON.parse(stdout);
+  expect(result).toMatchObject({ scenario: "items", result: "ok", endpoints: [{ name: "GET /items" }] });
+  expect(iterations(result)).toBe(10);
   expect(await readFile(join(dir, "results/api/report.md"), "utf8")).toContain("items");
 });
 

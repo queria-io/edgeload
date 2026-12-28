@@ -49,10 +49,10 @@ This needs a target with a public domain name, and a Cloudflare account on the *
 
 ## What You Can Do
 
-- [Test several requests in order](https://edgeload.udus.dev/scenarios), raise the load in stages and set limits that a run must meet, in `edgeload.config.ts`
+- [Test several requests in order](https://edgeload.udus.dev/scenarios) and [raise the load in stages](https://edgeload.udus.dev/load), in `edgeload.config.ts`
 - [Test APIs that need a key or a login](https://edgeload.udus.dev/logins)
 - [Read the results](https://edgeload.udus.dev/results) as a report of all runs in plain text, or pipe them to your own tools as Markdown, CSV or JSON Lines
-- [Fail a build when responses get slower](https://edgeload.udus.dev/ci)
+- [Fail a build when responses get slower](https://edgeload.udus.dev/checks), also in [CI](https://edgeload.udus.dev/ci)
 - [Let an AI agent write and run the tests](https://edgeload.udus.dev/ai-agents): `npx skills add udus122/edgeload`
 
 See the [reference](https://edgeload.udus.dev/cli) for all commands and options, and [how it works](https://edgeload.udus.dev/how-it-works) for the regions, the limits and the cost.

@@ -1,0 +1,78 @@
+---
+title: CI
+description: Run load tests in GitHub Actions and comment on pull requests
+---
+
+When a scenario has [pass criteria](/checks), the CI job fails if the test does not meet them. This page has examples for GitHub Actions.
+
+The speed and the location of CI runners can vary between runs, so leave some room in the limits for response times.
+
+## Running by hand
+
+You can start this workflow on GitHub. The report appears on the summary page of the workflow run.
+
+```yaml title=".github/workflows/load-test.yml"
+name: Load test
+on: workflow_dispatch
+
+jobs:
+  load-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: npx edgeload run --note "$GITHUB_SHA" --md >> "$GITHUB_STEP_SUMMARY"
+```
+
+If the test needs an API key, save it as a secret of the repository and pass it as an environment variable:
+
+```yaml
+      - run: npx edgeload run
+        env:
+          API_KEY: ${{ secrets.API_KEY }}
+```
+
+## Running on pull requests
+
+This workflow tests each pull request and posts the result as a comment. It keeps the results of `main` in the Actions cache and compares the pull request with them.
+
+```yaml title=".github/workflows/load-test.yml"
+name: Load test
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  load-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - uses: actions/cache/restore@v6
+        with:
+          path: results
+          key: load-test-${{ github.run_id }}
+          restore-keys: load-test-
+      - run: npx edgeload run $SEND
+        env:
+          SEND: ${{ github.event_name == 'pull_request' && '--send github' || '' }}
+          GITHUB_TOKEN: ${{ github.token }}
+      - if: ${{ !cancelled() && github.event_name == 'push' }}
+        uses: actions/cache/save@v6
+        with:
+          path: results
+          key: load-test-${{ github.run_id }}
+```
+
+If a scenario fails, the job fails after it has posted the comment. The comparison appears once the workflow has run on `main`. For pull requests from forks, the token has no write permission, so no comment is posted.
+
+[Sharing results](/sharing#pull-request-comment) describes the comment. To send from several regions, add the settings in [Distributed load testing](/cloud#running-in-ci).
