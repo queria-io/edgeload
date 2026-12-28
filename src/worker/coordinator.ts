@@ -5,6 +5,7 @@ import { isHint, validate } from "./options";
 import { distribution } from "./histogram";
 import { point, seriesInterval, type Measured } from "./series";
 import { share } from "./iteration";
+import { attempts, errorRate } from "../outcome";
 import { add, endpoints, stats, totals, type Stats } from "./stats";
 
 export interface Env extends WorkerVars {
@@ -140,10 +141,9 @@ export class Coordinator extends DurableObject<Env> {
     }
     await this.#measure(run, this.#cached.byRegion, this.#cached.at - run.startedAt);
     const status = this.#status(run, this.#cached.byRegion);
-    const { requests, errors } = status.total;
     const threshold = run.options.abortOnErrorRate;
-    if (threshold !== undefined && requests >= MIN_REQUESTS) {
-      const rate = Object.values(errors).reduce((a, b) => a + b, 0) / requests;
+    if (threshold !== undefined && attempts(status.total) >= MIN_REQUESTS) {
+      const rate = errorRate(status.total);
       if (rate > threshold) return this.#finish(run, "aborted", `error rate ${rate} > ${threshold}`);
     }
     if (await this.ctx.storage.getAlarm() === null) {

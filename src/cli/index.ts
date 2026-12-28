@@ -28,7 +28,10 @@ async function main(args: string[]) {
   }
   if (options.command === "url") {
     const { headers } = options;
-    return start({ ...await urlProject(options.url), setup: () => ({ headers }) }, options, [{ scenario: "url", title: options.url }]);
+    return start({ ...await urlProject(options.url), setup: () => ({ headers }) }, options, [{
+      scenario: "url", title: options.url,
+      ...(options.overrides.rate === undefined && options.overrides.duration === undefined && { hint: " (change with -q and -z)" }),
+    }]);
   }
   if (options.command === "report") {
     const { dir, name, settings } = options.url ? await urlProject(options.url) : await openProject(options.config);
@@ -67,7 +70,7 @@ const regionsOf = ({ config }: Project, names: string[], fallback?: Region[]) =>
 /** With a VPC in the config, Lambda sends from its regions. */
 const inVpc = (project: Project, on?: string) => on === "lambda" ? vpcRegions(project)?.filter(isAws) : undefined;
 
-async function start(project: Project, { overrides, note, labels, format, failFast, send, on, yes }: RunFlags, runs: { scenario: string; title: string }[]) {
+async function start(project: Project, { overrides, note, labels, format, failFast, send, on, yes }: RunFlags, runs: { scenario: string; title: string; hint?: string }[]) {
   const { dir, config, settings } = project;
   const example = settings.hosts.find(isExample);
   if (example) throw new Error(`${example} is only an example in the documentation. Use the URL of your website or API, or https://edgeload-target.udus.workers.dev/ to try edgeload`);

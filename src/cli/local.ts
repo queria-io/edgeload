@@ -7,7 +7,7 @@ import { runOptions, validate } from "../worker/options";
 import { point, seriesInterval, type Measured } from "../worker/series";
 import { Slots } from "../worker/slots";
 import { add, endpoints, stats, totals } from "../worker/stats";
-import { errorRate } from "../outcome";
+import { attempts, errorRate } from "../outcome";
 import { Rejected, type Sender } from "./run";
 
 /** Requests in flight at most. */
@@ -87,7 +87,7 @@ export const local = ({ config, hosts, secrets }: Target): Sender => async (requ
       measure(0.9 * seriesInterval(durationMs));
       const current = status();
       const limit = options.abortOnErrorRate;
-      return limit !== undefined && current.total.requests >= MIN_REQUESTS && errorRate(current.total) > limit
+      return limit !== undefined && attempts(current.total) >= MIN_REQUESTS && errorRate(current.total) > limit
         ? end("aborted", `error rate ${errorRate(current.total)} > ${limit}`) : current;
     },
     async series() { return series; },

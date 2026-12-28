@@ -35,7 +35,7 @@ Response time
 
 ## Distributed load testing
 
-Add `--on cloudflare` or `--on lambda` to the same command. This needs a Cloudflare or AWS account. edgeload creates the Worker or the functions in it and shows the results of each region:
+Add `--on cloudflare` or `--on lambda` to the same command. This needs a Cloudflare or AWS account. edgeload creates the Worker or the functions in it and shows the results of each region. You can measure the response times from several regions of the world without setting up servers there:
 
 ```bash
 npx edgeload https://edgeload-target.udus.workers.dev/ --on cloudflare

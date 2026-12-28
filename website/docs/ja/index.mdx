@@ -35,7 +35,7 @@ Response time
 
 ## 分散負荷試験
 
-同じコマンドに `--on cloudflare` または `--on lambda` を追加します。Cloudflare または AWS のアカウントが必要です。edgeload がアカウントに Worker または関数を作成し、リージョンごとの結果を表示します。
+同じコマンドに `--on cloudflare` または `--on lambda` を追加します。Cloudflare または AWS のアカウントが必要です。edgeload がアカウントに Worker または関数を作成し、リージョンごとの結果を表示します。各リージョンにサーバーを用意しなくても、世界の複数のリージョンからのレスポンスタイムを計測できます。
 
 ```bash
 npx edgeload https://edgeload-target.udus.workers.dev/ --on cloudflare

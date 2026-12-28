@@ -6,7 +6,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { build, type BuildOptions } from "esbuild";
 import { version } from "../../package.json";
 import { fromWire, type Invocation, type Ready, type Slice, type Wire } from "../lambda/protocol";
-import { errorRate } from "../outcome";
+import { attempts, errorRate } from "../outcome";
 import { CONFIG_MODULE, type AwsRegion, type Hint, type Region, type RunStatus } from "../protocol";
 import { distribution } from "../worker/histogram";
 import { isHint, validate } from "../worker/options";
@@ -314,7 +314,7 @@ export const lambda = (aws: Aws, { dir, config, settings }: Project): Sender => 
       if (done) return status(ending?.state ?? "done", ending?.reason);
       const current = status();
       const limit = options.abortOnErrorRate;
-      if (limit !== undefined && current.total.requests >= MIN_REQUESTS && errorRate(current.total) > limit) {
+      if (limit !== undefined && attempts(current.total) >= MIN_REQUESTS && errorRate(current.total) > limit) {
         end("aborted", `error rate ${errorRate(current.total)} > ${limit}`);
       }
       return current;

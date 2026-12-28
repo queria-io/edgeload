@@ -42,10 +42,7 @@ export async function iterate(scenario: Scenario, values: Values, s: Stats, opti
   try {
     await Promise.race([aborted, steps(scenario, http, values)]);
   } catch (err) {
-    if (!signal.aborted && !(err instanceof Closed)) {
-      s.requests++;
-      error(s, "script_error");
-    }
+    if (!signal.aborted && !(err instanceof Closed)) error(s, "script_error");
   } finally {
     await Promise.race([aborted, close()]);
     signal.removeEventListener("abort", abort);

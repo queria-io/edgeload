@@ -3,7 +3,7 @@ import { relative, sep } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { MAX_IN_FLIGHT as ON_CLOUDFLARE, type Finished, type Point, type RunStatus, type StartRunRequest } from "../protocol";
 import { MAX_IN_FLIGHT as ON_LAMBDA } from "../lambda/protocol";
-import { isAws, validate } from "../worker/options";
+import { isAws, loadText, validate } from "../worker/options";
 import { failure } from "../outcome";
 import type { Project } from "./project";
 import { toRecord, type RunRecord } from "./record";
@@ -68,6 +68,8 @@ export interface Planned extends StartRunRequest {
   title?: string;
   note?: string;
   labels?: Record<string, string>;
+  /** Shown after the load, such as how to change it. */
+  hint?: string;
 }
 
 const home = (path: string) => path.startsWith(homedir() + sep) ? `~${path.slice(homedir().length)}` : path;
@@ -97,11 +99,11 @@ export async function runAll(send: Sender, { dir, name, setup }: Pick<Project, "
   const records: RunRecord[] = [];
   const unsaved = (error: unknown) => console.error(`Could not save the result: ${error instanceof Error ? error.message : error}`);
   let code = 0;
-  for (const [i, { title: given, note = "", labels = {}, ...request }] of planned.entries()) {
+  for (const [i, { title: given, note = "", labels = {}, hint, ...request }] of planned.entries()) {
     const title = given ?? request.scenario;
     if (several) console.error(`${i ? "\n" : ""}Scenario ${i + 1} of ${planned.length}: ${title}`);
     try {
-      const { finished, interrupted } = await run(send, { ...request, values: await setup?.(process.env) }, title, print);
+      const { finished, interrupted } = await run(send, { ...request, values: await setup?.(process.env) }, title, print, hint);
       const { status } = finished;
       const record = toRecord({ name, scenario: title, note, labels, batch }, finished);
       records.push(record);
@@ -137,7 +139,7 @@ export async function runAll(send: Sender, { dir, name, setup }: Pick<Project, "
   return code;
 }
 
-async function run(send: Sender, request: StartRunRequest, title: string, print: (text: string) => void): Promise<{ finished: Finished; interrupted: boolean }> {
+async function run(send: Sender, request: StartRunRequest, title: string, print: (text: string) => void, hint = ""): Promise<{ finished: Finished; interrupted: boolean }> {
   const interrupt = new AbortController();
   const onInterrupt = () => interrupt.abort();
   process.on("SIGINT", onInterrupt);
@@ -149,6 +151,8 @@ async function run(send: Sender, request: StartRunRequest, title: string, print:
   try {
     started = await send(request, interrupt.signal);
     ({ status } = started);
+    // The load is otherwise nowhere on the screen, and a URL alone has a default one.
+    console.error(`Load: ${loadText(status.options)}${hint}`);
     let stopSent = false;
     while (!isFinal(status)) {
       if (live) draw(screen(status, title, validate(status.options).durationMs, rates));

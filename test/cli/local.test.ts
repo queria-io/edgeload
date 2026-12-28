@@ -208,3 +208,14 @@ it("raises the load evenly", async () => {
   const { first } = await run({ a: { url: origin, rate: 10, rampTo: 90, duration: "2s" } }, { overrides: { duration: "1s" } });
   expect(first).toMatchObject({ load: "10/s to 90/s over 1s", iterations: 50, droppedIterations: 0 });
 });
+
+it("counts an error of run as a failed iteration, not as a request", async () => {
+  const { code, first, errors } = await run({
+    a: { rate: 20, duration: "1s", run: async (http) => { await http.get(`${origin}/`); throw new Error("bug"); } },
+    b: { rate: 20, duration: "1s", run: async () => { throw new Error("bug"); } },
+  });
+  expect(code).toBe(1);
+  expect(first).toMatchObject({ requests: 20, errors: { script_error: 20 }, errorRate: 0.5 });
+  expect(errors).toContain("No request completed: run threw an error in every iteration");
+  expect(errors).toContain("Load: 20/s for 1s");
+});
