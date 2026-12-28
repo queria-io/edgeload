@@ -13,6 +13,8 @@ description: edgeload.config.ts の項目と http クライアント
 | `name` | テスト名。使用できる文字は英小文字、数字、ドット、ハイフン。既定値は最初のホスト名。結果の保存先は `results/<name>/`、`--on` で作成する Worker や関数の名前は `edgeload-<name>`（省略時は `edgeload`） |
 | `hosts` | `run` からのリクエストを許可するホスト。`url` のホストは自動的に追加される |
 | `accountId` | `--on cloudflare` で使用する Cloudflare アカウント。既定値は `CLOUDFLARE_ACCOUNT_ID`。アカウントが 1 つだけの場合は省略可 |
+| `lambda` | `--on lambda` の設定。`role` は関数に使う既存の IAM ロールの ARN、`vpc` は AWS リージョンごとのサブネットとセキュリティグループ。[AWS Lambda](/ja/lambda#vpc-内からの送信)を参照 |
+| `pause` | シナリオの間に待つ時間。例: `"30s"`。`--pause` を指定した場合はその値を使用 |
 | `secrets` | `run` と `headers` に渡す環境変数の名前 |
 | `setup` | 各シナリオの開始前に手元の PC で実行する関数 |
 | `send` | `--send` の送信先。`slack: { webhook }`、`github: {}`、`datadog: { site }` を指定。[結果の共有](/ja/sharing#設定ファイルでの送信先の指定)を参照 |
@@ -29,6 +31,7 @@ description: edgeload.config.ts の項目と http クライアント
 | `rampTo` | | `rate` からこの値まで、`duration` をかけて一定の割合で変更 |
 | `duration` | | 実行時間（例: `30s`、`2m`、`1h`） |
 | `stages` | | `{ rate, rampTo?, duration }` の配列。`rate`、`rampTo`、`duration` の代わりに指定 |
+| `concurrency` | | `rate` と `stages` の代わりに指定。同時に実行するイテレーションの数で、終わるとすぐに次を開始する。`duration` が必要 |
 | `pass` | | 合格条件。`p50`、`p75`、`p90`、`p95`、`p99`、`max`（例: `"500ms"`）と `errorRate`（0〜1）の上限 |
 | `abortOnErrorRate` | | テストを中断するエラー率（0〜1）。リクエストが 100 件完了してから判定 |
 | `regions` | `wnam`, `weur`, `apac` | `--on` のリージョン（[Cloudflare](/ja/cloudflare#リージョン)、[AWS](/ja/lambda#リージョン)） |

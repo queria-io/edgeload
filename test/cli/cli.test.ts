@@ -3,14 +3,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Pass, RunStatus } from "../../src/protocol";
+import type { Pass, RunStatus, StartRunRequest } from "../../src/protocol";
+import { record } from "../../src/worker/histogram";
+import { stats, toWire } from "../../src/worker/stats";
 import { failure } from "../../src/outcome";
 import { afterInit, parseCommand } from "../../src/cli/args";
 import { cloudflare, findAccount, migration, parseAuthToken, upload } from "../../src/cli/cloudflare";
 import { deploy, fingerprint, isDeployed, waitUntilReady, workerMetadata } from "../../src/cli/deploy";
 import * as project from "../../src/cli/project";
 import { cloud } from "../../src/cli/cloud";
-import { droppedAdvice, formatSummary, runAll, type Output } from "../../src/cli/run";
+import { droppedAdvice, formatSummary, Rejected, runAll, type Output, type Sender } from "../../src/cli/run";
 import { painter, screen } from "../../src/cli/screen";
 
 const totals = {
@@ -148,7 +150,7 @@ describe("deployment", () => {
       return answers[path] as T;
     };
     const metadata = workerMetadata({ ALLOWED_HOSTS: "api.example.com" }, { API_KEY: "k" });
-    const url = await upload(api, "a1", { name: "load-test", code: "export {}", metadata, classes: ["Coordinator", "Runner"] });
+    const url = await upload(api, "a1", { name: "load-test", code: "export {}", metadata, classes: ["Runner"] });
     expect(url).toBe("https://load-test.example-account.workers.dev");
     expect(calls.map(({ method, path }) => `${method} ${path}`)).toEqual([
       "GET /accounts/a1/workers/scripts", "GET /accounts/a1/workers/subdomain",
@@ -158,17 +160,17 @@ describe("deployment", () => {
     expect(JSON.parse(String(form.get("metadata")))).toEqual({
       main_module: "worker.js", compatibility_date: "2026-12-01", observability: { enabled: true },
       bindings: [
-        { type: "durable_object_namespace", name: "COORDINATOR", class_name: "Coordinator" },
         { type: "durable_object_namespace", name: "RUNNER", class_name: "Runner" },
         { type: "plain_text", name: "ALLOWED_HOSTS", text: "api.example.com" },
         { type: "secret_text", name: "API_KEY", text: "k" },
       ],
-      migrations: { old_tag: "v2", new_tag: "v3", steps: [{ deleted_classes: ["History"] }] },
+      migrations: { old_tag: "v2", new_tag: "v4", steps: [{ deleted_classes: ["History", "Coordinator"] }] },
     });
     expect((form.get("worker.js") as File).type).toBe("application/javascript+module");
     expect(calls[3]?.body).toEqual({ enabled: true, previews_enabled: false });
-    expect(migration(["Coordinator", "Runner"])).toEqual({ new_tag: "v1", steps: [{ new_sqlite_classes: ["Coordinator", "Runner"] }] });
-    expect(["v1", "v3"].map((tag) => migration(["Coordinator"], tag))).toEqual([undefined, undefined]);
+    expect(migration(["Runner"])).toEqual({ new_tag: "v4", steps: [{ new_sqlite_classes: ["Runner"] }] });
+    expect(["v1", "v3"].map((tag) => migration(["Runner"], tag))).toEqual(["v1", "v3"].map((old_tag) => ({ old_tag, new_tag: "v4", steps: [{ deleted_classes: ["Coordinator"] }] })));
+    expect(migration(["Runner"], "v4")).toBeUndefined();
   });
 
   it("deploys to the account that is set or is the only one", async () => {
@@ -366,9 +368,40 @@ describe("run results", () => {
   let dir = "";
   beforeEach(async () => { dir = await mkdtemp(join(tmpdir(), "edgeload-cli-")); });
   afterEach(() => rm(dir, { recursive: true, force: true }));
-  /** `api` answers everything but the results. */
-  const stubWorker = (api: typeof fetch) => vi.stubGlobal("fetch", async (url: URL, init: RequestInit) =>
-    url.pathname.endsWith("/result") ? Response.json({ status: { ...sample, state: "done" }, series: [] }) : api(url, init));
+  /** A sender that answers the start and each poll with the next status, as a run somewhere else would. */
+  function canned(...answers: (() => RunStatus | Promise<RunStatus>)[]) {
+    const requests: StartRunRequest[] = [];
+    const next = async () => {
+      const answer = answers.shift();
+      if (!answer) throw new Error("No answer left");
+      return answer();
+    };
+    const send: Sender = async (request) => {
+      requests.push(request);
+      return { status: await next(), pollMs: 1, poll: next, series: async () => [] };
+    };
+    return { send, requests };
+  }
+
+  /** A Worker whose runners have measured 40 requests. `answer` replaces what it says to a request. */
+  function stubWorker(answer: (ask: string, count: number) => Response | undefined | Promise<Response | undefined> = () => undefined) {
+    const measured = stats();
+    measured.requests = measured.iterations = 40;
+    for (let i = 0; i < 40; i++) record(measured.latency, 2);
+    const asked: string[] = [];
+    vi.stubGlobal("fetch", async (url: URL, init: RequestInit) => {
+      const { ask, regions } = JSON.parse(String(init.body));
+      asked.push(ask);
+      expect([url.pathname.slice(0, 18), init.method]).toEqual(["/deploys/abc/runs/", "POST"]);
+      const replaced = await answer(ask, asked.filter((one) => one === ask).length);
+      if (replaced) return replaced;
+      if (ask === "version") return Response.json({ ready: true });
+      if (ask === "start") return Response.json({ startedAt: Date.now() + 86_400_000, now: Date.now() + 86_400_000 });
+      return Response.json({ regions: regions.map((_: string, i: number) => toWire(i ? stats() : measured)), pending: false, unwatched: false });
+    });
+    return asked;
+  }
+  const scenarios = { a: { ...get, duration: "1500ms", regions: ["weur" as const] } };
 
   it("formats the distribution, the regions and the reason for aborting", () => {
     const twoRegions = { ...sample, regions: [...sample.regions, { ...totals, region: "apac" as const, runners: 1 }] };
@@ -442,28 +475,25 @@ Run aborted: error rate threshold exceeded after 2.0s`);
     expect(droppedAdvice({ ...status, total: { ...slow, droppedIterations: 0 } })).toBeUndefined();
   });
 
-  it("sends DELETE on SIGINT and returns the final stopped status as JSON", async () => {
+  it("stops the runners on SIGINT and returns the final stopped status as JSON", async () => {
     const credentials = vi.spyOn(project, "readCredentials").mockResolvedValue({ url: "http://localhost", token: "fixture", deployed: "abc" });
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
-    const stopped = { ...sample, state: "stopped", reason: "stopped by request" };
-    const fetch = vi.fn<typeof globalThis.fetch>()
-      .mockImplementationOnce(async () => {
-        process.emit("SIGINT", "SIGINT");
-        return Response.json({ ...sample, state: "running" });
-      })
-      .mockResolvedValueOnce(Response.json(stopped));
-    stubWorker(fetch);
+    const asked = stubWorker((ask) => {
+      if (ask === "read") process.emit("SIGINT", "SIGINT");
+      return undefined;
+    });
     try {
-      await expect(runAll(cloud(dir), { dir, name: "api", setup: undefined }, [{ scenario: "scenario.js", overrides: { rate: 24 } }], { format: "json" })).resolves.toBe(1);
-      expect(fetch.mock.calls.map(([url, init]) => [String(url), init?.method])).toEqual([
-        ["http://localhost/deploys/abc/runs", "POST"], ["http://localhost/runs/sample", "DELETE"],
-      ]);
+      await expect(runAll(cloud(dir, { scenarios }), { dir, name: "api", setup: undefined }, [{ scenario: "a", overrides: { rate: 24, duration: "2m" } }], { format: "json" })).resolves.toBe(1);
+      expect(asked).toEqual(["version", "start", "read", "stop"]);
       expect(log).toHaveBeenCalledTimes(1);
       const saved = await readFile(join(dir, "results/api/runs.jsonl"), "utf8");
       expect(saved).toBe(`${log.mock.calls[0]?.[0]}\n`);
+      // The clock of the Worker is a day ahead.
+      const { startedAt } = JSON.parse(saved);
+      expect(Math.abs(Date.parse(startedAt) - Date.now())).toBeLessThan(5_000);
       expect(JSON.parse(saved)).toMatchObject({
-        name: "api", scenario: "scenario.js", note: "", labels: {}, id: "sample", startedAt: "1970-01-01T00:00:00.100Z", endedAt: "1970-01-01T00:00:02.100Z",
-        load: "24/s for 2m", errorRate: 0.075, requests: 40, latencyMs: { p75: 3 }, responses: { under800ms: 38 }, series: [],
+        name: "api", scenario: "a", note: "", labels: {}, result: "stopped", load: "24/s for 2m", errorRate: 0, requests: 40,
+        latencyMs: { p50: 2 }, responses: { under800ms: 40 }, regions: [{ region: "weur", runners: 1, requests: 40 }],
       });
     } finally {
       vi.unstubAllGlobals();
@@ -475,15 +505,20 @@ Run aborted: error rate threshold exceeded after 2.0s`);
   it("keeps polling through a failed poll and shows why the Worker rejected a run", async () => {
     const credentials = vi.spyOn(project, "readCredentials").mockResolvedValue({ url: "http://localhost", token: "fixture", deployed: "abc" });
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
-    const fetch = vi.fn<typeof globalThis.fetch>()
-      .mockResolvedValueOnce(Response.json({ ...sample, state: "running" }))
-      .mockRejectedValueOnce(new TypeError("fetch failed"))
-      .mockResolvedValueOnce(Response.json({ ...sample, state: "done" }))
-      .mockResolvedValueOnce(Response.json({ error: "Invalid regions" }, { status: 400 }));
-    stubWorker(fetch);
+    const run = () => runAll(cloud(dir, { scenarios }), { dir, name: "api", setup: undefined }, [{ scenario: "a" }], { format: "json" });
     try {
-      await expect(runAll(cloud(dir), { dir, name: "api", setup: undefined }, [{ scenario: "scenario.js" }], { format: "json" })).resolves.toBe(0);
-      await expect(runAll(cloud(dir), { dir, name: "api", setup: undefined }, [{ scenario: "scenario.js" }], { format: "json" })).rejects.toThrow("POST /deploys/abc/runs returned HTTP 400: Invalid regions");
+      const asked = stubWorker((ask, count) => {
+        if (ask === "read" && count === 1) throw new TypeError("fetch failed");
+        return ask === "close" && count === 1 ? Response.json({ error: "Could not reach 1 of 1 runners" }, { status: 502 }) : undefined;
+      });
+      await expect(run()).resolves.toBe(0);
+      expect(asked.slice(0, 3)).toEqual(["version", "start", "read"]);
+      expect(asked.slice(-3)).toEqual(["close", "close", "stop"]);
+      expect(JSON.parse(String(log.mock.calls[0]?.[0]))).toMatchObject({ result: "ok", requests: 40, series: [{ elapsedMs: 1_500 }] });
+      stubWorker((ask) => ask === "start" ? Response.json({ error: "Unknown scenario" }, { status: 400 }) : undefined);
+      await expect(run()).rejects.toThrow("start returned HTTP 400: Unknown scenario");
+      await expect(runAll(cloud(dir, { scenarios }), { dir, name: "api", setup: undefined }, [{ scenario: "a", overrides: { regions: ["ap-northeast-1"] } }], { format: "json" }))
+        .rejects.toThrow("Invalid regions: Cloudflare has no regions of AWS");
     } finally {
       vi.unstubAllGlobals();
       credentials.mockRestore();
@@ -494,55 +529,49 @@ Run aborted: error rate threshold exceeded after 2.0s`);
   it("starts once every region has the new version and goes on through a 404 while it spreads", async () => {
     const credentials = vi.spyOn(project, "readCredentials").mockResolvedValue({ url: "http://localhost", token: "fixture", deployed: "abc" });
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
-    const fetch = vi.fn<typeof globalThis.fetch>()
-      .mockResolvedValueOnce(new Response("<html>", { status: 404 }))
-      .mockResolvedValueOnce(Response.json({ error: "not yet" }, { status: 503 }))
-      .mockResolvedValueOnce(Response.json({ ...sample, state: "running" }))
-      .mockResolvedValueOnce(new Response("<html>", { status: 404 }))
-      .mockResolvedValueOnce(Response.json({ ...sample, state: "done" }));
-    stubWorker(fetch);
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const asked = stubWorker((ask, count) => {
+      if (ask === "version" && count === 1) return new Response("<html>", { status: 404 });
+      if (ask === "version" && count === 2) return Response.json({ ready: false });
+      return (ask === "read" || ask === "start") && count === 1 ? new Response("<html>", { status: 404 }) : undefined;
+    });
     try {
-      await expect(runAll(cloud(dir), { dir, name: "api", setup: undefined }, [{ scenario: "a" }], { format: "json" })).resolves.toBe(0);
-      expect(fetch.mock.calls.map(([, init]) => init?.method)).toEqual(["POST", "POST", "POST", "GET", "GET"]);
+      await expect(runAll(cloud(dir, { scenarios }), { dir, name: "api", setup: undefined }, [{ scenario: "a" }], { format: "json" })).resolves.toBe(0);
+      expect(asked.slice(0, 6)).toEqual(["version", "version", "version", "start", "start", "read"]);
+      expect(error.mock.calls.flat()).toContain("Waiting for every region to have the new version");
     } finally {
       vi.unstubAllGlobals();
-      credentials.mockRestore();
-      log.mockRestore();
+      for (const spy of [credentials, log, error]) spy.mockRestore();
     }
   }, 10_000);
 
   describe("of several scenarios", () => {
     const requests = ["a.js", "b.js", "c.js"].map((scenario) => ({ scenario }));
     let logins = 0;
-    const ok = { ...sample, state: "done", reason: undefined };
+    const ok: RunStatus = { ...sample, state: "done", reason: undefined };
 
-    async function runWith(output: Output, ...responses: (() => Promise<Response>)[]) {
-      const credentials = vi.spyOn(project, "readCredentials").mockResolvedValue({ url: "http://localhost", token: "fixture", deployed: "abc" });
+    async function runWith(output: Output, ...answers: (() => RunStatus | Promise<RunStatus>)[]) {
       const log = vi.spyOn(console, "log").mockImplementation(() => {});
       const error = vi.spyOn(console, "error").mockImplementation(() => {});
-      const fetch = vi.fn<typeof globalThis.fetch>();
-      for (const response of responses) fetch.mockImplementationOnce(response);
-      stubWorker(fetch);
+      const { send, requests: bodies } = canned(...answers);
       try {
-        const code = await runAll(cloud(dir), { dir, name: "api", setup: async () => ({ token: `token ${++logins}` }) }, requests, output);
-        const bodies = fetch.mock.calls.map(([, init]) => JSON.parse(String(init?.body ?? "{}")));
+        const code = await runAll(send, { dir, name: "api", setup: async () => ({ token: `token ${++logins}` }) }, requests, output);
         return { code, bodies, output: log.mock.calls.flat().join("\n") };
       } finally {
-        vi.unstubAllGlobals();
-        for (const spy of [credentials, log, error]) spy.mockRestore();
+        for (const spy of [log, error]) spy.mockRestore();
       }
     }
 
     it("goes on after a failure and ends with one table and one report", async () => {
       const { code, bodies, output } = await runWith(
         {},
-        async () => Response.json(sample),
-        async () => Response.json({ error: "Invalid regions" }, { status: 400 }),
-        async () => Response.json(ok),
+        () => sample,
+        () => { throw new Rejected("Invalid regions"); },
+        () => ok,
       );
       expect(code).toBe(2);
       expect(bodies.map(({ scenario }) => scenario)).toEqual(["a.js", "b.js", "c.js"]);
-      expect(bodies.map(({ values }) => values.token)).toEqual(["token 1", "token 2", "token 3"]);
+      expect(bodies.map(({ values }) => values?.token)).toEqual(["token 1", "token 2", "token 3"]);
       expect(output).toContain(`
 scenario  result   requests  req/s  p50  p95  errors
 a.js      aborted        40   20.0  2.0  5.0   7.50%
@@ -555,7 +584,7 @@ Report: `);
     });
 
     it("skips the others after a failure with failFast", async () => {
-      const { code, output } = await runWith({ failFast: true }, async () => Response.json(ok), async () => Response.json(sample));
+      const { code, output } = await runWith({ failFast: true }, () => ok, () => sample);
       expect(code).toBe(1);
       expect(output).toMatch(/a\.js +ok[^]*b\.js +aborted[^]*c\.js +not run/);
     });
@@ -563,7 +592,7 @@ Report: `);
     it("does not start the others after Ctrl+C or a lost connection", async () => {
       const interrupted = await runWith({}, async () => {
         process.emit("SIGINT", "SIGINT");
-        return Response.json(ok);
+        return ok;
       });
       expect(interrupted.code).toBe(1);
       expect(interrupted.bodies).toHaveLength(1);

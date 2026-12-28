@@ -33,4 +33,4 @@ JSON には、リージョン別の計測値（`regions`）、エンドポイン
 | `network` | 接続に失敗した |
 | `host_not_allowed` | ホストが `hosts` に含まれていない |
 | `check_failed` | `check` がレスポンスを不正と判定した |
-| `script_error` | `run` で例外が発生した |
+| `script_error` | `run` で例外が発生した。`requests` には含まれない。エラー率では、失敗したリクエスト 1 件として計算する |

@@ -15,15 +15,21 @@ export function milliseconds(value: string) {
   return ms;
 }
 
-const stagesOf = (options: Options): Stage[] => options.stages ?? [{ rate: options.rate, rampTo: options.rampTo, duration: options.duration }];
+const stagesOf = (options: Options): Stage[] => options.stages ?? (options.concurrency === undefined ? [{ rate: options.rate, rampTo: options.rampTo, duration: options.duration }] : []);
 
-/** Such as "10/s to 200/s over 30s, then 200/s for 2m". */
-export const loadText = (options: Options) => stagesOf(options).map(({ rate, rampTo, duration }) =>
-  rampTo === undefined ? `${rate}/s for ${duration}` : `${rate}/s to ${rampTo}/s over ${duration}`).join(", then ");
+/** Such as "10/s to 200/s over 30s, then 200/s for 2m", or "50 at a time for 30s". */
+export const loadText = (options: Options) => options.concurrency !== undefined ? `${options.concurrency} at a time for ${options.duration}`
+  : stagesOf(options).map(({ rate, rampTo, duration }) =>
+    rampTo === undefined ? `${rate}/s for ${duration}` : `${rate}/s to ${rampTo}/s over ${duration}`).join(", then ");
 
-function override(options: Options, { rate, rampTo, duration, ...others }: Overrides): Options {
-  if (rate === undefined && rampTo === undefined && duration === undefined) return { ...options, ...others };
-  const { stages, rate: oldRate, rampTo: oldRamp, duration: oldDuration, ...rest } = options;
+function override(options: Options, { rate, rampTo, duration, concurrency, ...others }: Overrides): Options {
+  if (rate === undefined && rampTo === undefined && duration === undefined && concurrency === undefined) return { ...options, ...others };
+  const { stages, rate: oldRate, rampTo: oldRamp, duration: oldDuration, concurrency: oldConcurrency, ...rest } = options;
+  if (concurrency !== undefined || (oldConcurrency !== undefined && rate === undefined)) {
+    if (rate !== undefined || rampTo !== undefined) throw new Error("Give either --concurrency, or --rate and --ramp-to");
+    if (stages && duration === undefined) throw new Error("Give both --concurrency and --duration to replace the stages");
+    return { ...rest, ...others, concurrency: concurrency ?? oldConcurrency ?? NaN, duration: duration ?? oldDuration ?? "" };
+  }
   if (stages && (rate === undefined || duration === undefined)) throw new Error("Give both --rate and --duration to replace the stages");
   const ramp = rampTo ?? (rate === undefined ? oldRamp : undefined);
   return { ...rest, ...others, ...(ramp !== undefined && { rampTo: ramp }), rate: rate ?? oldRate ?? NaN, duration: duration ?? oldDuration ?? "" };
@@ -43,6 +49,11 @@ export function validate(options: Options) {
   if (options.stages && (options.rate !== undefined || options.rampTo !== undefined || options.duration !== undefined)) {
     throw new Error("Expected either stages, or rate and duration");
   }
+  const { concurrency } = options;
+  if (concurrency !== undefined) {
+    if (options.stages || options.rate !== undefined || options.rampTo !== undefined) throw new Error("Expected either concurrency, or rate or stages");
+    if (!Number.isSafeInteger(concurrency) || concurrency <= 0) throw new Error("Invalid concurrency: expected a positive integer");
+  }
   const stages = stagesOf(options).map(({ rate, rampTo, duration }) => {
     const highest = Math.max(rate, rampTo ?? 0);
     if (!Number.isFinite(rate) || rate < 0 || !(highest > 0 && highest <= Number.MAX_SAFE_INTEGER)) throw new Error("Invalid rate");
@@ -59,10 +70,10 @@ export function validate(options: Options) {
       (!Number.isFinite(abortOnErrorRate) || abortOnErrorRate < 0 || abortOnErrorRate > 1)) {
     throw new Error("Invalid abortOnErrorRate");
   }
-  const durationMs = stages.reduce((sum, stage) => sum + stage.durationMs, 0);
+  const durationMs = concurrency === undefined ? stages.reduce((sum, stage) => sum + stage.durationMs, 0) : milliseconds(options.duration);
   const timeoutMs = milliseconds(options.timeout === undefined ? "30s" : options.timeout);
   if (!Number.isSafeInteger(Date.now() + durationMs) || timeoutMs > 2_147_483_647) throw new Error("Duration or timeout is too large");
-  return { stages, maxRate: Math.max(...stages.map(({ rate, rampTo = 0 }) => Math.max(rate, rampTo))), regions, durationMs, timeoutMs, ratePerRunner };
+  return { stages, concurrency, maxRate: Math.max(0, ...stages.map(({ rate, rampTo = 0 }) => Math.max(rate, rampTo))), regions, durationMs, timeoutMs, ratePerRunner };
 }
 
 /** What a run uses: the options of the scenario with the flags of the CLI. */

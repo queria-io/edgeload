@@ -5,17 +5,17 @@ import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { build, type BuildOptions } from "esbuild";
 import { version } from "../../package.json";
-import { fromWire, type Invocation, type Ready, type Slice, type Wire } from "../lambda/protocol";
-import { errorRate } from "../outcome";
+import { MAX_IN_FLIGHT, type Invocation, type Ready, type Slice } from "../lambda/protocol";
+import { attempts, errorRate } from "../outcome";
 import { CONFIG_MODULE, type AwsRegion, type Hint, type Region, type RunStatus } from "../protocol";
 import { distribution } from "../worker/histogram";
 import { isHint, validate } from "../worker/options";
 import { point, seriesInterval, type Measured } from "../worker/series";
-import { share } from "../worker/iteration";
-import { add, endpoints, stats, totals, type Stats } from "../worker/stats";
+import { portion, share } from "../worker/iteration";
+import { add, endpoints, fromWire, stats, totals, type Stats, type Wire } from "../worker/stats";
 import { AwsError, zip, type Aws } from "./aws";
 import { confirm } from "./deploy";
-import { publicHosts } from "./guard";
+import { normalizeHost, publicHosts } from "./guard";
 import { optionsFor } from "./local";
 import { BUNDLE, ensureStateDir, readOptional, readSecrets, type Project } from "./project";
 import { ROOT } from "./root";
@@ -51,8 +51,14 @@ const saveState = async (dir: string, state: Deployed) => {
   await writeFile(statePath(dir), JSON.stringify(state) + "\n");
 };
 
-const fingerprint = ({ settings: { name, hosts }, code }: Project) =>
-  createHash("sha256").update(JSON.stringify([version, FUNCTION, name, hosts, code])).digest("hex");
+const fingerprint = ({ settings: { name, hosts, lambda }, code }: Project) =>
+  createHash("sha256").update(JSON.stringify([version, FUNCTION, name, hosts, code, ...(lambda ? [lambda] : [])])).digest("hex");
+
+/** Lets a function create its network interfaces in a VPC, and write its logs. */
+const VPC_POLICY = "arn:aws:iam::aws:policy/service-role/AWSLambdaVPCAccessExecutionRole";
+
+/** The regions to send from when the config names none: those with a VPC. */
+export const vpcRegions = ({ settings: { lambda } }: Pick<Project, "settings">) => lambda?.vpc && Object.keys(lambda.vpc);
 
 const functionPath = (name: string) => `/2015-03-31/functions/${name}`;
 
@@ -67,9 +73,11 @@ export const lambdaBundle = (config: string) => ({
 }) satisfies BuildOptions;
 
 const ACTIVE_MS = 60_000;
+/** AWS first creates the network interfaces of a function in a VPC. */
+const VPC_ACTIVE_MS = 300_000;
 
-async function waitUntilActive({ lambda }: Aws, region: string, name: string) {
-  const until = Date.now() + ACTIVE_MS;
+async function waitUntilActive({ lambda }: Aws, region: string, name: string, timeout = ACTIVE_MS) {
+  const until = Date.now() + timeout;
   for (;;) {
     const { State, StateReason, LastUpdateStatus, LastUpdateStatusReason } = await lambda(region, "GET", `${functionPath(name)}/configuration`);
     if (State === "Failed" || LastUpdateStatus === "Failed") throw new Error(`AWS could not create the function in ${region}: ${StateReason ?? LastUpdateStatusReason}`);
@@ -79,11 +87,12 @@ async function waitUntilActive({ lambda }: Aws, region: string, name: string) {
   }
 }
 
-async function ensureRole({ query }: Aws, name: string) {
+async function ensureRole({ query }: Aws, name: string, vpc: boolean) {
   const found = await query("iam", { Action: "GetRole", RoleName: name }).catch(unless("NoSuchEntity"));
   const xml = found ?? await query("iam", { Action: "CreateRole", RoleName: name, AssumeRolePolicyDocument: JSON.stringify(TRUST) });
   const arn = /<Arn>([^<]+)<\/Arn>/.exec(xml)?.[1];
   if (!arn) throw new Error("AWS did not return the role");
+  if (vpc) await query("iam", { Action: "AttachRolePolicy", RoleName: name, PolicyArn: VPC_POLICY });
   return arn;
 }
 
@@ -114,13 +123,18 @@ async function create(aws: Aws, region: string, body: Record<string, unknown>) {
 
 /** Creates or updates the function in the regions that do not have this version yet. */
 export async function deployLambda(aws: Aws, project: Project, regions: AwsRegion[], yes: boolean) {
-  const { dir, file, settings: { name, hosts } } = project;
+  const { dir, file, settings: { name, hosts, lambda: { role, vpc } = {} } } = project;
+  const outside = vpc && regions.filter((region) => !vpc[region]);
+  if (outside?.length) throw new Error(`lambda.vpc has no subnets for ${outside.join(", ")}. Add them, or choose the regions with --region`);
   const state = await readState(dir);
   const current = fingerprint(project);
   const missing = regions.filter((region) => state[region] !== current);
   if (!missing.length) return;
 
-  const allowed = publicHosts(hosts);
+  // Inside a VPC, a host can have an internal name or an IP address.
+  const allowed = vpc ? hosts.map(normalizeHost) : publicHosts(hosts);
+  const vpcConfig = (region: string) => ({ SubnetIds: vpc?.[region]?.subnets ?? [], SecurityGroupIds: vpc?.[region]?.securityGroups ?? [] });
+  const timeout = vpc ? VPC_ACTIVE_MS : ACTIVE_MS;
   const { outputFiles } = await build(lambdaBundle(file));
   const ZipFile = zip("index.mjs", outputFiles.map(({ text }) => text).join("")).toString("base64");
   const added = regions.filter((region) => state[region] === undefined);
@@ -129,7 +143,9 @@ export async function deployLambda(aws: Aws, project: Project, regions: AwsRegio
       "This creates in your AWS account:",
       `  Account:   ${await describeAccount(aws)}`,
       `  Functions: ${name} in ${added.join(", ")}`,
-      `  IAM role:  ${name} (without permissions)`,
+      role ? `  IAM role:  none, the functions use ${role}`
+        : `  IAM role:  ${name} (${vpc ? "may create network interfaces in the VPC and write logs" : "without permissions"})`,
+      ...(vpc ? added.map((region) => `  VPC:       ${vpc[region]?.subnets.join(", ")} with ${vpc[region]?.securityGroups.join(", ")} in ${region}`) : []),
       `  Sends to:  ${allowed.join(", ")}`,
       "They stay in the account until you run edgeload delete --on lambda.",
     ], yes);
@@ -138,30 +154,34 @@ export async function deployLambda(aws: Aws, project: Project, regions: AwsRegio
   // Saved first, so that edgeload delete also finds what an interrupted deploy has created.
   const known = { ...state, ...Object.fromEntries(missing.map((region) => [region, ""])) };
   await saveState(dir, known);
-  const Role = await ensureRole(aws, name);
+  const Role = role ?? await ensureRole(aws, name, vpc !== undefined);
   const Environment = { Variables: { ALLOWED_HOSTS: allowed.join(","), DEPLOYED: current } };
   const results = await Promise.allSettled(missing.map(async (region) => {
     const path = functionPath(name);
     if (await aws.lambda(region, "GET", `${path}/configuration`).catch(unless("ResourceNotFoundException"))) {
-      await waitUntilActive(aws, region, name);
+      await waitUntilActive(aws, region, name, timeout);
       await aws.lambda(region, "PUT", `${path}/code`, { ZipFile, Architectures: [ARCHITECTURE] });
-      await waitUntilActive(aws, region, name);
-      await aws.lambda(region, "PUT", `${path}/configuration`, { ...FUNCTION, Role, Environment });
+      await waitUntilActive(aws, region, name, timeout);
+      await aws.lambda(region, "PUT", `${path}/configuration`, { ...FUNCTION, Role, Environment, VpcConfig: vpcConfig(region) });
     } else {
-      await create(aws, region, { ...FUNCTION, FunctionName: name, Role, Environment, Architectures: [ARCHITECTURE], Code: { ZipFile } });
+      await create(aws, region, { ...FUNCTION, FunctionName: name, Role, Environment, Architectures: [ARCHITECTURE], Code: { ZipFile }, ...(vpc && { VpcConfig: vpcConfig(region) }) });
     }
-    await waitUntilActive(aws, region, name);
+    await waitUntilActive(aws, region, name, timeout);
   }));
   for (const result of results) if (result.status === "rejected") throw result.reason;
   await saveState(dir, { ...known, ...Object.fromEntries(missing.map((region) => [region, current])) });
 }
 
 /** Deletes the functions and the role. */
-export async function undeployLambda(aws: Aws, { dir, settings: { name } }: Project, regions: AwsRegion[]) {
+export async function undeployLambda(aws: Aws, { dir, settings: { name, lambda } }: Project, regions: AwsRegion[]) {
   const state = await readState(dir);
   await Promise.all([...new Set([...Object.keys(state), ...regions])].map((region) =>
     aws.lambda(region, "DELETE", functionPath(name)).catch(unless("ResourceNotFoundException"))));
-  await aws.query("iam", { Action: "DeleteRole", RoleName: name }).catch(unless("NoSuchEntity"));
+  // A role of the config is not edgeload's to delete.
+  if (!lambda?.role) {
+    await aws.query("iam", { Action: "DetachRolePolicy", RoleName: name, PolicyArn: VPC_POLICY }).catch(unless("NoSuchEntity"));
+    await aws.query("iam", { Action: "DeleteRole", RoleName: name }).catch(unless("NoSuchEntity"));
+  }
   await saveState(dir, {});
 }
 
@@ -193,18 +213,19 @@ async function checkConcurrency({ lambda }: Aws, region: string, needed: number)
   const settings = await lambda(region, "GET", "/2016-08-19/account-settings").catch(unless("AccessDeniedException"));
   const free: number = settings?.AccountLimit?.UnreservedConcurrentExecutions ?? Infinity;
   if (needed > free) {
-    throw new Rejected(`This test needs ${needed} functions at the same time in ${region}, but your account allows ${free}. Lower --rate, or ask AWS for a higher quota of concurrent executions`);
+    throw new Rejected(`This test needs ${needed} functions at the same time in ${region}, but your account allows ${free}. Lower --rate or --concurrency, or ask AWS for a higher quota of concurrent executions`);
   }
 }
 
 /** Sends the requests from the functions that are deployed. This computer starts them and adds up their results. */
 export const lambda = (aws: Aws, { dir, config, settings }: Project): Sender => async (request) => {
   const { options: given } = optionsFor(config, request);
-  const { regions: places, stages, maxRate, durationMs, timeoutMs, ratePerRunner } = validate(given);
+  const { regions: places, stages, concurrency, maxRate, durationMs, timeoutMs, ratePerRunner } = validate(given);
   const regions = awsRegions(places);
   const options = { ...given, regions };
   const { name } = settings;
-  const runners = Math.max(1, Math.ceil(maxRate / regions.length / ratePerRunner));
+  if (concurrency !== undefined && concurrency < regions.length) throw new Rejected(`Invalid concurrency: expected at least ${regions.length}, one for each region`);
+  const runners = Math.max(1, Math.ceil(concurrency === undefined ? maxRate / regions.length / ratePerRunner : concurrency / regions.length / MAX_IN_FLIGHT));
   const values = { ...readSecrets(settings), ...request.values };
   const deployed = await readState(dir);
   const offsets = await Promise.all(regions.map(async (region) => {
@@ -236,6 +257,7 @@ export const lambda = (aws: Aws, { dir, config, settings }: Project): Sender => 
       scenario: request.scenario, values, durationMs, timeoutMs,
       stages: share(stages, regions.length * runners),
       phase: (runner * regions.length + place) / (regions.length * runners),
+      ...(concurrency !== undefined && { concurrency: portion(concurrency, regions.length * runners, runner * regions.length + place) }),
       startedAt: startedAt + (offsets[place] ?? 0), fromMs: startOf(slice), toMs: startOf(slice + 1),
     };
     const result: Wire = await aws.lambda(region, "POST", `${functionPath(name)}/invocations`, { slice: part } satisfies Invocation, abandoned.signal);
@@ -294,7 +316,7 @@ export const lambda = (aws: Aws, { dir, config, settings }: Project): Sender => 
       if (done) return status(ending?.state ?? "done", ending?.reason);
       const current = status();
       const limit = options.abortOnErrorRate;
-      if (limit !== undefined && current.total.requests >= MIN_REQUESTS && errorRate(current.total) > limit) {
+      if (limit !== undefined && attempts(current.total) >= MIN_REQUESTS && errorRate(current.total) > limit) {
         end("aborted", `error rate ${errorRate(current.total)} > ${limit}`);
       }
       return current;

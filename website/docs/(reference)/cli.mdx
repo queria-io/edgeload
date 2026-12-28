@@ -22,11 +22,13 @@ description: Commands, flags and exit codes
 | --- | --- |
 | `-q`, `--rate` | Iterations started per second. Default for a URL: 10 |
 | `--ramp-to` | Changes the load evenly from `--rate` to this value over the duration |
+| `-c`, `--concurrency` | Instead of a rate: this many iterations at a time, each starting when the one before has ended |
 | `-z`, `--duration` | Length, such as `30s`, `2m` or `1h`. Default for a URL: `10s` |
 | `-H "Name: value"` | Header to send, only with a URL. Repeat it for several |
 | `--note` | Text shown with the result |
 | `--label key=value` | Label shown with the result, such as a version. Repeat it for several |
 | `--fail-fast` | Does not run the other scenarios after one fails |
+| `--pause 30s` | Waits this long between two scenarios |
 | `--config` | Config to use. Default: the nearest `edgeload.config.ts` in this directory or above |
 | `--md`, `--csv`, `--json` | Prints only the results, as Markdown, CSV or [JSON Lines](/results#using-the-results-in-other-commands) |
 | `--send` | Sends the results to `slack`, `github`, `github:<number>` or `datadog`. Without a name, to every destination in the config. See [Sharing results](/sharing). Repeat it for several |

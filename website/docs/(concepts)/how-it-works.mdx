@@ -1,5 +1,5 @@
 ---
-title: How it works
+title: Measurement
 description: When requests are sent, what the response time includes, and what edgeload does not do
 ---
 
@@ -13,17 +13,19 @@ After `duration`, no new iterations start. edgeload waits for the responses to o
 
 ## Response time
 
-The response time is the time from the start of the request until the headers of the response arrive. It does not include the download of the body. For a web page, it also does not include images, JavaScript or the time the browser needs to show the page.
+The response time is the time from the start of the request until the last byte of the response body arrives. For a web page, it does not include images, JavaScript or the time the browser needs to show the page.
 
 `min`, `mean` and `max` are exact. Percentiles such as `p95` are approximate, with an error of about 1.5%.
 
 ## Distributed load testing
 
-With `--on cloudflare`, the Worker in your account starts runners in the regions you choose. A runner is a Durable Object that sends requests and measures the response times. The Worker adds up the results of all runners.
+With `--on cloudflare`, your computer asks the Worker in your account to start runners in the regions you choose. A runner is a Durable Object that sends requests and measures the response times. Your computer reads the results of all runners every second and adds them up.
 
 When you test a site that uses Cloudflare, the requests stay inside Cloudflare's network. The response times are therefore shorter than for real users.
 
-With `--on lambda`, edgeload creates a Lambda function in each region you choose. Your computer invokes the functions for 5 seconds of the test at a time and adds up the results that they return. Keep your computer online until the test ends.
+With `--on lambda`, edgeload creates a Lambda function in each region you choose. Your computer invokes the functions for 5 seconds of the test at a time and adds up the results that they return.
+
+In both cases, keep your computer online until the test ends. Without it, the load stops: on Cloudflare after a minute, on Lambda within seconds. [Architecture](/architecture) describes the parts and what they do during a test.
 
 ## What edgeload does not do
 

@@ -1,30 +1,62 @@
 ---
 title: Overview
-description: A command line tool for load testing APIs and websites
+description: A command line tool for distributed load testing, started with one command
 ---
 
-edgeload is an open-source command line tool for load testing APIs and websites. It sends requests at the rate you set and measures the response times and the error rate.
+edgeload is an open-source command line tool for load testing APIs and websites. One command starts a test from your computer. With `--on`, the same test sends the requests from several regions at once (distributed load testing), using Cloudflare Workers or AWS Lambda in your own account.
 
 ```bash
-npx edgeload https://edgeload.udus.dev/
+npx edgeload https://edgeload.udus.dev/ -q 50 -z 6s
+```
+
+While the test runs, the terminal shows the progress, the requests per second and the response times:
+
+```text
+https://edgeload.udus.dev/
+████████████████████░░░░░░░░░░  4s / 6s
+
+200 requests  49.7 req/s  0.00% errors
+req/s  █████▇█▇
+
+region  requests  req/s  mean  p50  p75  p90  p95  p99  max  errors
+local        200   49.7    23   20   23   32   37   40   43       0
+(response times in ms)
+
+Response time
+  20 ms  102  ■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■
+  22 ms   41  ■■■■■■■■■■■■■■■■
+  25 ms   15  ■■■■■■
+  28 ms    9  ■■■■
+  32 ms   10  ■■■■
+  36 ms   10  ■■■■
+  40 ms   12  ■■■■■
+  43 ms    1  ■
+```
+
+## Distributed load testing
+
+Add `--on cloudflare` or `--on lambda` to the same command. This needs a Cloudflare or AWS account. edgeload creates the Worker or the functions in it and shows the results of each region. You can measure the response times from several regions of the world without setting up servers there:
+
+```bash
+npx edgeload https://edgeload-target.udus.workers.dev/ --on cloudflare
+```
+
+```text
+region  requests  req/s  mean  p50  p75  p90  p95  p99  max  errors
+wnam          33    3.3    71   68   80   92  101  118  118       0
+weur          33    3.3    32   31   35   39   42   44   44       0
+apac          34    3.4    60   57   68   77   80   96   96       0
+total        100   10.0    54   48   69   82   92  101  118       0
+(response times in ms)
 ```
 
 ## What you can do
 
 - Test one URL without any setup
-- Test steps with several requests, such as a login and an order
-- Save the results and compare them with earlier tests
+- Write steps with several requests, such as a login and an order, in TypeScript
+- Run several scenarios in order, and stop a test when the error rate is above a limit
+- Save the results and compare them with earlier tests in one report
 - Fail a CI job when the response times or the error rate are above a limit
-- Send from several regions of the world at once (distributed load testing)
-
-## Sample report
-
-The results are saved on your computer. The report shows the latest results next to the earlier ones.
-
-| Scenario | Result | p95 (ms) | Earlier | Errors | Earlier |
-| --- | --- | --- | --- | --- | --- |
-| items | p95 is 212 ms (earlier runs: 455–480 ms) | 212 | 455–480 | 0.00% | 0.00% |
-| search | failed: p95 is 803 ms, more than 500ms | 803 | 790 | 0.00% | 0.00% |
 
 ## Where the requests come from
 
@@ -33,7 +65,7 @@ By default, the computer that runs the command sends the requests. With `--on`, 
 | | Your computer | Cloud (`--on`) |
 | --- | --- | --- |
 | Sends from | One place | Several regions |
-| Hosts you can test | Any host that your computer can reach, including `localhost` and an internal network | Hosts on the public internet |
+| Hosts you can test | Any host that your computer can reach, including `localhost` and an internal network | Hosts on the public internet. With AWS Lambda in a VPC, also hosts on an internal network |
 | Account | None | Cloudflare (Workers Paid plan) or AWS |
 | Use it for | Development and CI | Response times by region, larger loads |
 

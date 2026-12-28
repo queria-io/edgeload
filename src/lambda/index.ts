@@ -2,8 +2,8 @@ import { setMaxListeners } from "node:events";
 import config from "edgeload-config";
 import { load } from "../load";
 import { Slots } from "../worker/slots";
-import { stats } from "../worker/stats";
-import { MAX_IN_FLIGHT, toWire, type Invocation, type Ready, type Slice, type Wire } from "./protocol";
+import { stats, toWire, type Wire } from "../worker/stats";
+import { MAX_IN_FLIGHT, type Invocation, type Ready, type Slice } from "./protocol";
 
 const MAX_OPEN = 5_000;
 
@@ -20,7 +20,7 @@ async function send({ scenario: name, durationMs, timeoutMs, ...slice }: Slice, 
   const stop = new AbortController();
   setMaxListeners(0, stop.signal);
   const allowed = new Set((process.env.ALLOWED_HOSTS ?? "").split(",").filter(Boolean));
-  const open = await load({ ...slice, scenario, maxOpen: MAX_OPEN }, recorded, { slots, allowed, timeoutMs, run: stop.signal, drain: true });
+  const open = await load({ ...slice, scenario, maxOpen: MAX_OPEN }, recorded, { slots, allowed, timeoutMs, run: stop.signal });
   // The iterations of this slice go on until the end of the test, their last requests until the timeout.
   const left = () => Math.min(slice.startedAt + durationMs, endsAt) - Date.now();
   while (open.size && left() > 0) await pause(Math.min(50, left()));

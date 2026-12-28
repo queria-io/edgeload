@@ -31,4 +31,4 @@ The JSON also has the numbers of each region (`regions`) and endpoint (`endpoint
 | `network` | The connection failed |
 | `host_not_allowed` | The host is not in `hosts` |
 | `check_failed` | `check` did not accept the response |
-| `script_error` | `run` threw an error |
+| `script_error` | `run` threw an error. It is not counted in `requests`. The error rate counts it as one failed request |

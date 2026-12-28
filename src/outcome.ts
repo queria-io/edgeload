@@ -2,8 +2,12 @@ import type { Options, RunStatus, Totals } from "./protocol";
 import { iterationsWithin } from "./worker/iteration";
 import { milliseconds, validate } from "./worker/options";
 
-export function errorRate({ requests, errors }: Totals) {
-  return requests ? Object.values(errors).reduce((sum, count) => sum + count, 0) / requests : 0;
+/** The requests, and the iterations that ended with an error of `run`, which is not a request. */
+export const attempts = ({ requests, errors }: Pick<Totals, "requests" | "errors">) => requests + (errors.script_error ?? 0);
+
+export function errorRate(totals: Pick<Totals, "requests" | "errors">) {
+  const all = attempts(totals);
+  return all ? Object.values(totals.errors).reduce((sum, count) => sum + count, 0) / all : 0;
 }
 
 const percent = (value: number) => `${Number((100 * value).toFixed(2))}%`;
@@ -17,7 +21,8 @@ export const criteria = ({ pass = {} }: Options) => [
 
 /** Regions that should have sent something but did not, so that the result does not stand for them. */
 function silentRegions({ options, regions }: RunStatus) {
-  const { stages, durationMs } = validate(options);
+  const { stages, concurrency, durationMs } = validate(options);
+  if (concurrency !== undefined) return [];
   const expected = iterationsWithin(durationMs, stages) / regions.length;
   // With fewer iterations, some region may have none.
   return expected < 2 ? [] : regions.filter(({ iterations, droppedIterations }) => !iterations && !droppedIterations);
@@ -27,7 +32,7 @@ function silentRegions({ options, regions }: RunStatus) {
 export function failure(status: RunStatus) {
   const { state, total, options: { pass = {} } } = status;
   if (state !== "done") return;
-  if (!total.requests) return "No request completed";
+  if (!total.requests) return total.errors.script_error ? "No request completed: run threw an error in every iteration" : "No request completed";
   const silent = silentRegions(status).map(({ region }) => region);
   if (silent.length) return `No requests were sent from ${silent.join(", ")}. Run the test again`;
   if (errorRate(total) === 1) {

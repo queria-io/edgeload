@@ -1,5 +1,5 @@
 import type { EndpointStatus } from "../protocol";
-import { byTime, histogram, merge, summarize } from "./histogram";
+import { byTime, histogram, merge, summarize, type Histogram } from "./histogram";
 
 /** More endpoints than this are counted together, so that a different path in each request does not fill the memory. */
 const MAX_ENDPOINTS = 50;
@@ -44,3 +44,20 @@ export const endpoints = (s: Stats): EndpointStatus[] =>
 export function totals({ latency, endpoints: _, ...s }: Stats, elapsedMs: number) {
   return { ...s, achievedRps: elapsedMs > 0 ? s.requests * 1000 / elapsedMs : 0, latencyMs: summarize(latency), responses: byTime(latency) };
 }
+
+/** JSON has no typed arrays and no Infinity. */
+type WireHistogram = Omit<Histogram, "buckets" | "min"> & { buckets: number[]; min: number | null };
+type WireEndpoint = Omit<Endpoint, "latency"> & { latency: WireHistogram };
+export type Wire = Omit<Stats, "latency" | "endpoints"> & { latency: WireHistogram; endpoints: Record<string, WireEndpoint> };
+
+const toLatency = (latency: Histogram): WireHistogram => ({ ...latency, buckets: [...latency.buckets], min: latency.count ? latency.min : null });
+const fromLatency = (latency: WireHistogram): Histogram => ({ ...latency, buckets: Uint32Array.from(latency.buckets), min: latency.min ?? Infinity });
+
+const mapValues = <T, U>(values: Record<string, T>, map: (value: T) => U) =>
+  Object.fromEntries(Object.entries(values).map(([key, value]) => [key, map(value)]));
+
+export const toWire = ({ latency, endpoints, ...rest }: Stats): Wire =>
+  ({ ...rest, latency: toLatency(latency), endpoints: mapValues(endpoints, (one) => ({ ...one, latency: toLatency(one.latency) })) });
+
+export const fromWire = ({ latency, endpoints, ...rest }: Wire): Stats =>
+  ({ ...rest, latency: fromLatency(latency), endpoints: mapValues(endpoints, (one) => ({ ...one, latency: fromLatency(one.latency) })) });

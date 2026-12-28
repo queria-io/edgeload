@@ -21,7 +21,7 @@ N          = max(1, ceil(regionRate / ratePerRunner))   // Runners per region (r
 runnerRate = regionRate / N                  // iter/s per Runner
 ```
 
-Because `StartRunRequest` sends only `options` (`rate`, `regions`, `ratePerRunner`), the Coordinator computes `N` deterministically and reports it via `RegionStatus.runners`; the CLI can apply the same formula locally for pre-run cost estimates. Example: `1,000 iter/s` across 3 regions → `333.33 iter/s` per region → **`N = 7` Runners/region (`21` Runners total)** at `~47.6 iter/s` each.
+The CLI computes `N` from the options (`rate`, `regions`, `ratePerRunner`), sends it with every request, and reports it via `RegionStatus.runners`. Example: `1,000 iter/s` across 3 regions → `333.33 iter/s` per region → **`N = 7` Runners/region (`21` Runners total)** at `~47.6 iter/s` each.
 
 ## 2. Subrequest Limits
 
@@ -41,17 +41,17 @@ Because `StartRunRequest` sends only `options` (`rate`, `regions`, `ratePerRunne
 | Option | Verdict & Trade-offs |
 | --- | --- |
 | Pure alarm-driven ticks (100 ms alarms) | Rejected. Each alarm bills 1 DO request + storage write (25,200 alarms for a 2 min / 21-Runner run) and alarms can jitter during failover/maintenance. |
-| Loop inside one long-lived request | Rejected. Holds caller connections open (exhausts Coordinator's 6-connection pool), never resets subrequest/CPU budgets, and aborts if caller disconnects. |
+| Loop inside one long-lived request | Rejected. Holds caller connections open (exhausts the 6-connection pool of the Worker), never resets subrequest/CPU budgets, and aborts if caller disconnects. |
 | Loop kept alive by `ctx.waitUntil` | Rejected. Prevents eviction for at most **15 min** per operation (breaks `"1h"` runs) and never resets subrequest/CPU budgets. |
 | **Hybrid: 10 s alarm slices + 100 ms `scheduler.wait` ticks (Chosen)** | `start()` saves config and sets an immediate alarm, returning at once. Each `alarm()` runs a **10 s** slice (fresh subrequest/CPU/eviction budgets, only 12 alarms per Runner over 2 min) and chains the next alarm until `stopAt` or `stop()`. |
 
 **Tick model (`dt = 100 ms`, 10 ticks/s):**
-- Each Runner starts its pacing clock at its first tick and uses the shared `stopAt` deadline. Startup time contributes to the Coordinator's elapsed time for achieved RPS and adds no dropped iterations.
+- Each Runner starts its pacing clock at its first tick and uses the shared `stopAt` deadline. Startup time contributes to the elapsed time of the run for achieved RPS and adds no dropped iterations.
 - Inside each 10 s slice, loop with `await scheduler.wait(delay, { signal })` driven by a per-Runner `AbortController` so `stop()` interrupts immediately.
 - **Timer note (Spectre mitigation):** In production Workers, `Date.now()` and `performance.now()` stay frozen during pure CPU work and advance only across I/O (`fetch()`, `scheduler.wait()`, storage calls). Because every tick awaits `scheduler.wait()` and every request awaits `fetch()`, both tick scheduling and per-request latency (`performance.now()` before/after `fetch`) advance accurately.
 - **Fractional rate & saturation:** By the end of tick `t` (from 0), a Runner has reached `Math.ceil((t + 1) * runnerRate * 0.1 - phase)` iterations. `phase` is the Runner's position among all Runners divided by their number, counting one Runner per region at a time. Runners therefore take turns, and a run whose Runners each start less than one iteration still adds up to `rate * duration`. Cap concurrent requests at **`MAX_IN_FLIGHT = 6`** per Runner. An iteration that sends a request while 6 are in flight waits for a slot before its response time is measured, and no iteration starts meanwhile. Pauses hold no slot; at most 2,000 iterations are open at a time. For one request per iteration, the header-wait ceiling is `6 / TTFB`. The 50 iter/s sizing assumes TTFB at or below about 120 ms and sufficiently short response handling. Set `ratePerRunner` below `6 / TTFB` for slower targets. Runners drop iterations that miss their 100 ms tick or exceed the in-flight cap and report them in `droppedIterations`.
 
-The HTTP client returns redirect responses without following them so each outgoing destination goes through the allowlist check. It cancels unread, unlocked response bodies when the iteration finishes.
+The HTTP client reads the whole body of a response before it returns it, so the response time ends with the last byte and the slot is held until then. It returns redirect responses without following them so each outgoing destination goes through the allowlist check.
 
 **Restarts:** A Runner saves its progress every 2 s. If its Durable Object restarts, it goes on from the saved tick when Cloudflare retries the alarm. The iterations missed meanwhile count as `droppedIterations`, and `restarts` says how often results of up to 2 s were lost.
 
@@ -66,24 +66,27 @@ Runners maintain a fixed-bucket geometric log histogram paired with exact scalar
 - **Footprint:** **375** uint32 buckets = **1.5 KB** RAM per Runner; serialize non-zero entries or a plain array over RPC.
 - **Merge & quantiles:** Element-wise addition (`buckets[i] += other.buckets[i]`, summing `count`/`sum`, taking `min`/`max`) is associative and lossless. `min`, `max`, and `mean = sum / count` are exact; `p50`/`p90`/`p95`/`p99` locate the bucket containing `ceil(q * count)`, return its geometric midpoint `1.03^(i - 0.5)` clamped to `[min, max]`, and populate `LatencySummary`. `distribution` groups the same buckets into at most 10 ranges, each the same factor wide.
 
-## 6. Coordinator Architecture
+## 6. Leading a Run
+
+The CLI leads a run, with `--on cloudflare` as with `--on lambda`. The Worker keeps nothing: it passes each request of the CLI on to the Runners of the run.
 
 - **Runtime import:** The CLI's esbuild bundle leaves `cloudflare:workers` external so workerd can resolve the Durable Object base class.
-- **One Coordinator DO per run:** `POST /runs` generates `runId = crypto.randomUUID()`, calls `env.COORDINATOR.getByName(runId).start(runId, options)`, and returns `201 RunStatus`. Avoids a global singleton bottleneck and isolates run state.
-- **Fan-out:** Coordinator persists run metadata (`id`, `state`, `options`, `startedAt`, `stopAt`, runner specs) and invokes `runner.start(...)` in parallel batches of **6** (matching the 6-connection waiting-for-headers cap; 21 Runners start in 4 sequential batches).
-- **Pull vs. push:** **Pull** Runner snapshots on `GET /runs/:id` and on a **2 s Coordinator watchdog alarm** (avoiding continuous fan-in push traffic and keeping Runners unaware of the Coordinator). Cache snapshots briefly (e.g. 500 ms) so concurrent polls and watchdog checks don't double-poll Runners.
-- **Stopping (`duration`, `abortOnErrorRate`, `DELETE /runs/:id`):**
-  1. Every Runner checks `Date.now() >= stopAt` locally so runs always terminate even if the Coordinator is never polled again.
-  2. On each 2 s watchdog alarm (and on `GET /runs/:id`), the Coordinator merges Runner snapshots. If `Date.now() >= stopAt` → state `"done"`; if `abortOnErrorRate` is set, `total.requests >= 100`, and `totalErrors / total.requests > abortOnErrorRate` → state `"aborted"` with `reason`.
-  3. At `stopAt`, the Coordinator calls `runner.close()`: no request starts any more. It finishes the run when no response is due, at the latest after `timeout`, so that slow responses are not left out.
-  4. On transition to `"done"`, `"aborted"`, or `"stopped"` (`DELETE /runs/:id`), Coordinator fans out idempotent `runner.stop()` (batches of 6), persists the final frozen `RunStatus`, and sets an alarm that deletes it a day later. Subsequent `GET /runs/:id` serves the cached `RunStatus` without waking Runners.
+- **Placement:** The CLI makes an ID for the run and decides the regions and the number of Runners in each. Every request, `POST /deploys/<deployed>/runs/<id>`, carries both, so the Worker finds the Runners by name (`<id>:<region>:<n>`) and by the location hint of their region.
+- **Fan-out:** The Worker asks the Runners in parallel batches of **6** (matching the 6-connection waiting-for-headers cap; 21 Runners start in 4 sequential batches) and adds up what they measured by region as it arrives.
+- **Pull:** The CLI reads the Runners once a second (`read`). From the answers it draws the screen, records the course of the run, and decides when the run ends.
+- **Stopping (`duration`, `abortOnErrorRate`, `Ctrl+C`):**
+  1. Every Runner checks `Date.now() >= stopAt` locally, and stops when nothing has asked it for a minute, so a run always ends, also without the CLI.
+  2. If `abortOnErrorRate` is set, at least 100 requests have completed, and the share of errors exceeds it, the CLI ends the run as `"aborted"` with a `reason`.
+  3. At `stopAt`, the CLI sends `close`: no request starts any more. It ends the run when no response is due, at the latest after `timeout`, so that slow responses are not left out.
+  4. To end a run, the CLI sends `stop`, which is idempotent, and takes the final result from its answer. A Runner deletes what it stored a minute later.
+- **Clocks:** The Worker sets the start by its own clock and returns it with its current time. The CLI counts the elapsed time from the difference, so a wrong clock on the computer does not matter.
 
 ### Starting after a deploy
 
 A deploy does not reach all regions at the same time. For some seconds, a region may have the previous version or no Worker at all, and a Durable Object that started with the previous version restarts when the new one arrives.
 
-- The CLI starts a run with `POST /deploys/<deployed>/runs`. Any other version answers `404`, and the CLI asks again.
-- The Coordinator then asks each Runner of the run for its version. The run starts when all of them have the version of the Coordinator. After 15 seconds, it answers `503`, and the CLI asks again for up to 2 minutes.
+- Every request of the CLI names the version it deployed. Any other version answers `404`, and the CLI asks again.
+- Before the start, the CLI asks for the version of each Runner of the run (`version`), once a second for up to 2 minutes. The run starts when all of them have the version of the Worker.
 - All Runners begin at the same moment, 0.3 seconds per batch of 6 after the start. What a late Runner missed counts as skipped.
 - A finished run fails if a region started no iteration and skipped none.
 
@@ -101,19 +104,19 @@ A deploy does not reach all regions at the same time. For some seconds, a region
 
 *Note: Idle DOs eligible for hibernation incur zero duration billing; non-hibernateable idle DOs remain in memory **70–140 s** before eviction. Outbound `fetch()` calls carry no separate per-request charge.*
 
-**Worked example:** `1,000 iter/s × 1 req/iter` for **2 minutes (120 s)** across **3 regions** (120,000 outbound requests; `7` Runners/region = **21 Runner DOs + 1 Coordinator DO = 22 DOs**, CLI polling every 2 s):
+**Worked example:** `1,000 iter/s × 1 req/iter` for **2 minutes (120 s)** across **3 regions** (120,000 outbound requests; `7` Runners/region = **21 Runner DOs**, CLI polling every 2 s):
 
 - **Workers Requests / CPU:** ~62 requests (`POST` + 60 `GET`s + final `GET`), ~100 CPU-ms (**estimate (unmeasured)**) → negligible ($0.00002 overage).
-- **DO Requests:** Coordinator ~122 (62 RPCs + 60 watchdog alarms) + Runners ~1,554 (21 `start` + `21 × 12 = 252` slice alarms + `21 × 60 = 1,260` status pulls + 21 `stop`) = **~1,676 DO requests** (0.17% of included; $0.00025 overage).
+- **DO Requests:** 21 `start` + `21 × 12 = 252` slice alarms + `21 × 60 = 1,260` status pulls + 21 `stop` = **~1,554 DO requests** (0.16% of included; $0.00023 overage).
 - **DO Duration:**
-  - Active: `22 DOs × 120 s × 0.125 GB =` **330 GB-s** (0.08% of included; **$0.0041** overage).
-  - Worst-case including 140 s non-hibernateable idle tail: `22 × (120 + 140) × 0.125 =` **715 GB-s** (0.18% of included; **$0.0089** overage).
+  - Active: `21 DOs × 120 s × 0.125 GB =` **315 GB-s** (0.08% of included; **$0.0039** overage).
+  - Worst-case including 140 s non-hibernateable idle tail: `21 × (120 + 140) × 0.125 =` **683 GB-s** (0.17% of included; **$0.0085** overage).
 - **DO SQLite Storage:** < 100 metadata rows written, < 1 KB (**estimate (unmeasured)**) → **$0.00**.
-- **Total:** **$0.00 incremental** within the $5/month included allowance (~560 such runs/month fit in the 400,000 GB-s quota), or **~$0.004–$0.009 per run** at marginal overage rates (dominated by DO duration).
+- **Total:** **$0.00 incremental** within the $5/month included allowance (~590 such runs/month fit in the 400,000 GB-s quota), or **~$0.004–$0.009 per run** at marginal overage rates (dominated by DO duration).
 
 ## 8. AWS Lambda
 
-With `--on lambda`, there is no coordinator in the cloud. The CLI invokes one function for each runner and waits for its answer, so the function needs no address, no storage and no permissions.
+With `--on lambda`, the CLI invokes one function for each runner and waits for its answer, so the function needs no address, no storage and no permissions.
 
 - A test is cut into parts of 5 seconds. Each part is invoked 1.5 seconds early and waits for its start, so that the way to the region does not delay it. Two parts overlap, so the CLI starts two instances for each runner before the test. A long invocation would go on after the CLI is gone; a part ends the load within seconds.
 - Before the test, the CLI asks each function for its time and corrects the difference between the two clocks. All runners follow one schedule: a part sends exactly the iterations that are due in its 5 seconds, so none is sent twice or left out between two parts.

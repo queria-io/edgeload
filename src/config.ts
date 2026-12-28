@@ -31,6 +31,16 @@ export interface Config {
   hosts?: string[];
   /** Cloudflare account to deploy to. Default: CLOUDFLARE_ACCOUNT_ID, or the only account of your login. */
   accountId?: string;
+  /** For --on lambda. */
+  lambda?: {
+    /** ARN of an existing IAM role for the functions. Default: edgeload creates a role named like the function. */
+    role?: string;
+    /**
+     * Subnets and security groups by AWS region, such as `{ "ap-northeast-1": { subnets: ["subnet-0abc"], securityGroups: ["sg-0abc"] } }`.
+     * The functions then send from inside the VPC, also to hosts that are not on the public internet.
+     */
+    vpc?: Record<string, { subnets: string[]; securityGroups: string[] }>;
+  };
   /** Environment variables to pass to `run` and `headers`, uploaded as Worker secrets with --on cloudflare. */
   secrets?: string[];
   /**
@@ -47,6 +57,8 @@ export interface Config {
     /** Default for `site`: DD_SITE, or datadoghq.com. */
     datadog?: { site?: string };
   };
+  /** How long to wait between two scenarios, such as "30s", so that the target recovers. */
+  pause?: string;
   /** The scenarios by name. `edgeload run` runs them in this order. */
   scenarios: Record<string, Scenario>;
 }

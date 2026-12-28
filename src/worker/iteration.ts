@@ -10,6 +10,9 @@ export interface Stage { rate: number; rampTo?: number; durationMs: number }
 export const share = (stages: Stage[], count: number) =>
   stages.map((stage) => ({ ...stage, rate: stage.rate / count, ...(stage.rampTo !== undefined && { rampTo: stage.rampTo / count }) }));
 
+/** The part of runner `index` of `count`, when `total` cannot be cut: the first runners get one more. */
+export const portion = (total: number, count: number, index: number) => Math.floor(total / count) + (index < total % count ? 1 : 0);
+
 /** Iterations due to start within the first `elapsedMs`. `phase` (0..1) is the part of an iteration by which all start later. */
 export function iterationsWithin(elapsedMs: number, stages: Stage[], phase = 0) {
   let left = elapsedMs;
@@ -42,10 +45,7 @@ export async function iterate(scenario: Scenario, values: Values, s: Stats, opti
   try {
     await Promise.race([aborted, steps(scenario, http, values)]);
   } catch (err) {
-    if (!signal.aborted && !(err instanceof Closed)) {
-      s.requests++;
-      error(s, "script_error");
-    }
+    if (!signal.aborted && !(err instanceof Closed)) error(s, "script_error");
   } finally {
     await Promise.race([aborted, close()]);
     signal.removeEventListener("abort", abort);

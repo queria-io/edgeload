@@ -208,3 +208,58 @@ it("raises the load evenly", async () => {
   const { first } = await run({ a: { url: origin, rate: 10, rampTo: 90, duration: "2s" } }, { overrides: { duration: "1s" } });
   expect(first).toMatchObject({ load: "10/s to 90/s over 1s", iterations: 50, droppedIterations: 0 });
 });
+
+it("counts an error of run as a failed iteration, not as a request", async () => {
+  const { code, first, errors } = await run({
+    a: { rate: 20, duration: "1s", run: async (http) => { await http.get(`${origin}/`); throw new Error("bug"); } },
+    b: { rate: 20, duration: "1s", run: async () => { throw new Error("bug"); } },
+  });
+  expect(code).toBe(1);
+  expect(first).toMatchObject({ requests: 20, errors: { script_error: 20 }, errorRate: 0.5 });
+  expect(errors).toContain("No request completed: run threw an error in every iteration");
+  expect(errors).toContain("Load: 20/s for 1s");
+});
+
+it("measures the response time up to the end of the body, which run can still read", async () => {
+  respond = (_, response) => {
+    response.writeHead(200, { "Content-Type": "application/json" });
+    response.write('{"items":');
+    setTimeout(() => response.end("[1]}"), 150);
+  };
+  const seen: number[] = [];
+  const { first } = await run({ a: { rate: 10, duration: "1s", run: async (http) => {
+    const response = await http.get(`${origin}/`, { check: async (res) => (await res.json()).items.length === 1 });
+    seen.push((await response.json()).items[0]);
+  } } });
+  expect(first).toMatchObject({ requests: 10, errors: {} });
+  expect(first.latencyMs!.p50).toBeGreaterThanOrEqual(145);
+  expect(seen).toEqual(Array(10).fill(1));
+});
+
+it("waits between two scenarios", async () => {
+  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  vi.spyOn(console, "log").mockImplementation(() => {});
+  const scenario = { url: `${origin}/`, rate: 10, duration: "1s" };
+  const send = local({ config: { scenarios: { a: scenario, b: scenario } }, hosts: ["127.0.0.1"], secrets: {} });
+  const started = Date.now();
+  const code = await runAll(send, { dir, name: "api", setup: undefined }, [{ scenario: "a" }, { scenario: "b" }], { pauseMs: 1_500 });
+  expect(code).toBe(0);
+  expect(Date.now() - started).toBeGreaterThanOrEqual(3_500);
+  expect(error.mock.calls.flat().join("\n")).toContain("Waiting 1.5s before the next scenario");
+});
+
+it("keeps a number of iterations going at a time with concurrency", async () => {
+  let open = 0;
+  let most = 0;
+  respond = (_, response) => {
+    most = Math.max(most, ++open);
+    setTimeout(() => { open--; response.end("ok"); }, 20);
+  };
+  const { code, first } = await run({ a: { url: `${origin}/`, concurrency: 5, duration: "1s" } });
+  expect(code).toBe(0);
+  expect(most).toBe(5);
+  expect(first).toMatchObject({ result: "ok", load: "5 at a time for 1s", errors: {}, droppedIterations: 0 });
+  expect(first.requests).toBeGreaterThan(100);
+  expect(first.requests).toBeLessThanOrEqual(250);
+  expect(first.iterations).toBe(first.requests);
+});

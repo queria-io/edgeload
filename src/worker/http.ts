@@ -12,8 +12,6 @@ export interface Client {
   timeoutMs: number;
   /** Aborted when the run stops. */
   run: AbortSignal;
-  /** Reads the bodies that the scenario left. Without it, Node.js would open a new connection for every request. */
-  drain?: boolean;
   /** Secrets and what `setup` returned. The names of the endpoints are saved, so they leave these out. */
   values?: Values;
 }
@@ -56,8 +54,10 @@ const ID = /^(\d+|[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}|(?=.*\d)[0-9a-f]{16,
 const endpointName = (method: string, { host, pathname }: URL, several: boolean, values: Values) =>
   `${method.toUpperCase()} ${several ? host : ""}${hide(pathname, values).split("/").map((part) => ID.test(part) ? "{id}" : part).join("/")}`;
 
-export function client(s: Stats, { slots, allowed, timeoutMs, run, drain = false, values = {} }: Client) {
-  const bodies = new Set<ReadableStream>();
+/** Statuses whose response cannot have a body. */
+const NO_BODY = new Set([101, 103, 204, 205, 304]);
+
+export function client(s: Stats, { slots, allowed, timeoutMs, run, values = {} }: Client) {
   const iteration = new AbortController();
   const active = AbortSignal.any([run, iteration.signal]);
   const request: Http["request"] = async (method, input, { name, check, ...init }: HttpInit = {}) => {
@@ -82,25 +82,23 @@ export function client(s: Stats, { slots, allowed, timeoutMs, run, drain = false
     const start = performance.now();
     try {
       const res = await fetch(url, { ...init, method, headers, signal, redirect: "manual" });
-      if (active.aborted) {
-        if (res.body) cancel(res.body);
-        return Response.error();
-      }
+      // The response time ends with the last byte of the body. Reading it also frees the connection for the next request.
+      const body = NO_BODY.has(res.status) ? null : await res.arrayBuffer();
+      if (active.aborted) return Response.error();
       const ms = performance.now() - start;
       for (const one of both) {
         one.requests++;
         record(one.latency, ms);
       }
+      const received = () => {
+        const copy = new Response(body, { status: res.status, statusText: res.statusText, headers: res.headers });
+        Object.defineProperty(copy, "url", { value: res.url });
+        return copy;
+      };
       if (res.status >= 500) fail("status_5xx");
       else if (res.status >= 400) fail("status_4xx");
-      else if (check) {
-        const copy = res.clone();
-        const right = await Promise.resolve(copy).then(check).catch(() => false);
-        if (copy.body) bodies.add(copy.body);
-        if (!right && !active.aborted) fail(timeout.aborted ? "timeout" : "check_failed");
-      }
-      if (res.body) bodies.add(res.body);
-      return res;
+      else if (check && !await Promise.resolve(received()).then(check).catch(() => false) && !active.aborted) fail("check_failed");
+      return received();
     } catch {
       if (!active.aborted) {
         for (const one of both) one.requests++;
@@ -119,14 +117,6 @@ export function client(s: Stats, { slots, allowed, timeoutMs, run, drain = false
   };
   return {
     http,
-    async close() {
-      if (drain) await Promise.allSettled([...bodies].filter((body) => !body.locked).map((body) => body.pipeTo(new WritableStream())));
-      iteration.abort();
-      for (const body of bodies) cancel(body);
-    },
+    async close() { iteration.abort(); },
   };
-}
-
-function cancel(body: ReadableStream) {
-  if (!body.locked) void body.cancel().catch(() => undefined);
 }

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { inflateRawSync } from "node:zlib";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { aws, awsCredentials, signed } from "../../src/cli/aws";
-import { awsRegions, deployLambda, lambda, undeployLambda } from "../../src/cli/lambda";
+import { awsRegions, deployLambda, lambda, undeployLambda, vpcRegions } from "../../src/cli/lambda";
 import { openProject } from "../../src/cli/project";
 import { readRuns } from "../../src/cli/report";
 import { runAll } from "../../src/cli/run";
@@ -19,6 +19,8 @@ let calls: string[];
 let target: (request: Request) => Response | Promise<Response>;
 let limit: number;
 let invoke: (region: string, count: number) => Response | undefined;
+/** What the functions were created or configured with. */
+let configured: Record<string, any>[];
 
 const error = (status: number, code: string, message = code) =>
   Response.json({ message }, { status, headers: { "x-amzn-errortype": code } });
@@ -40,6 +42,7 @@ async function fakeLambda(request: Request, region: string): Promise<Response> {
   if (pathname === "/2015-03-31/functions") {
     // A new role is not known everywhere at once.
     if (calls.filter((call) => call === `POST ${region} functions`).length < 2) return error(400, "InvalidParameterValueException", "The role defined for the function cannot be assumed by Lambda.");
+    configured.push(body);
     functions.set(region, { handler: await load(body.Code), variables: body.Environment.Variables });
     return Response.json({}, { status: 201 });
   }
@@ -53,7 +56,7 @@ async function fakeLambda(request: Request, region: string): Promise<Response> {
   }
   if (request.method === "DELETE") return functions.delete(region), new Response(null, { status: 204 });
   if (pathname.endsWith("/code")) found.handler = await load(body);
-  else if (request.method === "PUT") found.variables = body.Environment.Variables;
+  else if (request.method === "PUT") { configured.push(body); found.variables = body.Environment.Variables; }
   return Response.json({ State: "Active", LastUpdateStatus: "Successful" });
 }
 
@@ -81,6 +84,7 @@ beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), "edgeload-lambda-"));
   functions = new Map();
   calls = [];
+  configured = [];
   role = false;
   limit = 1_000;
   invoke = () => undefined;
@@ -163,6 +167,27 @@ it("creates the functions, sends every request once and deletes everything", asy
   expect(role).toBe(false);
 }, 30_000);
 
+it("keeps a number of iterations going at a time with concurrency", async () => {
+  let open = 0;
+  let most = 0;
+  target = async () => {
+    most = Math.max(most, ++open);
+    await new Promise((resolve) => { setTimeout(resolve, 50); });
+    open--;
+    return new Response("ok");
+  };
+  const { code, record } = await run(`{ url: "https://shop.test/", concurrency: 5, duration: "6s" }`);
+  expect(code).toBe(0);
+  expect(record).toMatchObject({ result: "ok", load: "5 at a time for 6s", droppedIterations: 0, errors: {}, regions: [{ runners: 1 }, { runners: 1 }] });
+  // 5 at a time, each for 0.05 seconds, are 100 a second.
+  expect(record.requests).toBeGreaterThan(400);
+  expect(record.requests).toBeLessThanOrEqual(600);
+  // Where two parts of the test meet, the last requests of one are open with the first of the next.
+  expect(most).toBeGreaterThanOrEqual(5);
+  expect(most).toBeLessThanOrEqual(10);
+  await expect(run(`{ url: "https://shop.test/", concurrency: 1, duration: "1s" }`)).rejects.toThrow("expected at least 2, one for each region");
+}, 30_000);
+
 it("stops soon after Ctrl+C and keeps the result", async () => {
   setTimeout(() => process.emit("SIGINT", "SIGINT"), 6_500);
   const { code, record } = await run(`{ url: "https://shop.test/", rate: 10, duration: "10m" }`);
@@ -179,3 +204,51 @@ it("ends when AWS refuses more functions, and says so before the start if it can
   limit = 10;
   await expect(run(`{ url: "https://shop.test/", rate: 4000, duration: "1m" }`)).rejects.toThrow("your account allows 10");
 }, 30_000);
+
+const VPC = `{ "ap-northeast-1": { subnets: ["subnet-0a1", "subnet-0b2"], securityGroups: ["sg-0c3"] } }`;
+
+async function vpcProject(lambdaConfig: string) {
+  const file = join(dir, "edgeload.config.js");
+  await writeFile(file, `export default { name: "shop", lambda: ${lambdaConfig}, scenarios: { a: { url: "http://10.0.0.5/items", rate: 4, duration: "5s" } } };`);
+  return openProject(file);
+}
+
+it("sends from inside a VPC to a host with a private address", async () => {
+  const seen: string[] = [];
+  target = (request) => { seen.push(new URL(request.url).host); return new Response("ok"); };
+  const opened = await vpcProject(`{ vpc: ${VPC} }`);
+  expect(vpcRegions(opened)).toEqual(["ap-northeast-1"]);
+  await expect(deployLambda(api, opened, ["us-east-1"], true)).rejects.toThrow("lambda.vpc has no subnets for us-east-1");
+  await deployLambda(api, opened, ["ap-northeast-1"], true);
+  expect(configured.at(-1)).toMatchObject({ VpcConfig: { SubnetIds: ["subnet-0a1", "subnet-0b2"], SecurityGroupIds: ["sg-0c3"] } });
+  expect(calls).toContain("AttachRolePolicy");
+  expect(printed()).toContain("VPC:       subnet-0a1, subnet-0b2 with sg-0c3 in ap-northeast-1");
+  const code = await runAll(lambda(api, opened), opened, [{ scenario: "a", overrides: { regions: ["ap-northeast-1"] } }]);
+  expect(code).toBe(0);
+  expect(new Set(seen)).toEqual(new Set(["10.0.0.5"]));
+  expect((await readRuns(dir, "shop")).at(-1)).toMatchObject({ result: "ok", requests: 20 });
+
+  // Without the VPC in the config, the function leaves it.
+  const file = join(dir, "edgeload.config.js");
+  await writeFile(file, `export default { name: "shop", scenarios: { a: { url: "https://shop.test/", rate: 4, duration: "5s" } } };`);
+  await deployLambda(api, await openProject(file), ["ap-northeast-1"], true);
+  expect(configured.at(-1)).toMatchObject({ VpcConfig: { SubnetIds: [], SecurityGroupIds: [] } });
+  await undeployLambda(api, opened, []);
+  expect(calls).toContain("DetachRolePolicy");
+}, 30_000);
+
+it("uses the role of the config and leaves IAM alone", async () => {
+  const opened = await vpcProject(`{ role: "arn:aws:iam::123456789012:role/load-test", vpc: ${VPC} }`);
+  await deployLambda(api, opened, ["ap-northeast-1"], true);
+  expect(configured.at(-1)).toMatchObject({ Role: "arn:aws:iam::123456789012:role/load-test" });
+  expect(printed()).toContain("IAM role:  none, the functions use arn:aws:iam::123456789012:role/load-test");
+  await undeployLambda(api, opened, []);
+  expect(functions.size).toBe(0);
+  expect(calls.filter((call) => /Role/.test(call))).toEqual([]);
+});
+
+it("rejects a VPC without subnets or security groups", async () => {
+  await expect(vpcProject(`{ vpc: { "ap-northeast-1": { subnets: [], securityGroups: ["sg-0c3"] } } }`)).rejects.toThrow("expected ap-northeast-1 to have subnets");
+  await expect(vpcProject(`{ vpc: { tokyo: { subnets: ["subnet-0a1"], securityGroups: ["sg-0c3"] } } }`)).rejects.toThrow("tokyo is not an AWS region");
+  await expect(vpcProject(`{ role: "load-test" }`)).rejects.toThrow("Expected lambda.role to be the ARN");
+});

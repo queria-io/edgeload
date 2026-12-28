@@ -3,7 +3,7 @@ import { relative, sep } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { MAX_IN_FLIGHT as ON_CLOUDFLARE, type Finished, type Point, type RunStatus, type StartRunRequest } from "../protocol";
 import { MAX_IN_FLIGHT as ON_LAMBDA } from "../lambda/protocol";
-import { isAws, validate } from "../worker/options";
+import { isAws, loadText, validate } from "../worker/options";
 import { failure } from "../outcome";
 import type { Project } from "./project";
 import { toRecord, type RunRecord } from "./record";
@@ -68,6 +68,8 @@ export interface Planned extends StartRunRequest {
   title?: string;
   note?: string;
   labels?: Record<string, string>;
+  /** Shown after the load, such as how to change it. */
+  hint?: string;
 }
 
 const home = (path: string) => path.startsWith(homedir() + sep) ? `~${path.slice(homedir().length)}` : path;
@@ -85,10 +87,12 @@ export interface Output {
   failFast?: boolean;
   /** A result that could not be sent does not change the exit code. */
   send?: Send;
+  /** How long to wait between two scenarios. */
+  pauseMs?: number;
 }
 
 /** Runs the scenarios one after another. A failed one does not keep the others from running, unless `failFast` is set; Ctrl+C does. */
-export async function runAll(send: Sender, { dir, name, setup }: Pick<Project, "dir" | "name" | "setup">, planned: Planned[], { format: type, failFast, send: share }: Output = {}) {
+export async function runAll(send: Sender, { dir, name, setup }: Pick<Project, "dir" | "name" | "setup">, planned: Planned[], { format: type, failFast, send: share, pauseMs = 0 }: Output = {}) {
   const several = planned.length > 1;
   // Standard output is left to the results.
   const print = type ? console.error : console.log;
@@ -97,11 +101,12 @@ export async function runAll(send: Sender, { dir, name, setup }: Pick<Project, "
   const records: RunRecord[] = [];
   const unsaved = (error: unknown) => console.error(`Could not save the result: ${error instanceof Error ? error.message : error}`);
   let code = 0;
-  for (const [i, { title: given, note = "", labels = {}, ...request }] of planned.entries()) {
+  for (const [i, { title: given, note = "", labels = {}, hint, ...request }] of planned.entries()) {
     const title = given ?? request.scenario;
+    if (i && pauseMs && !await paused(pauseMs)) break;
     if (several) console.error(`${i ? "\n" : ""}Scenario ${i + 1} of ${planned.length}: ${title}`);
     try {
-      const { finished, interrupted } = await run(send, { ...request, values: await setup?.(process.env) }, title, print);
+      const { finished, interrupted } = await run(send, { ...request, values: await setup?.(process.env) }, title, print, hint);
       const { status } = finished;
       const record = toRecord({ name, scenario: title, note, labels, batch }, finished);
       records.push(record);
@@ -137,7 +142,25 @@ export async function runAll(send: Sender, { dir, name, setup }: Pick<Project, "
   return code;
 }
 
-async function run(send: Sender, request: StartRunRequest, title: string, print: (text: string) => void): Promise<{ finished: Finished; interrupted: boolean }> {
+/** Waits between two scenarios. False after Ctrl+C, which skips the rest. */
+async function paused(ms: number) {
+  console.error(`\nWaiting ${loadDuration(ms)} before the next scenario`);
+  const interrupt = new AbortController();
+  const onInterrupt = () => interrupt.abort();
+  process.once("SIGINT", onInterrupt);
+  try {
+    await delay(ms, undefined, { signal: interrupt.signal });
+    return true;
+  } catch {
+    return false;
+  } finally {
+    process.off("SIGINT", onInterrupt);
+  }
+}
+
+const loadDuration = (ms: number) => ms % 60_000 ? `${ms / 1000}s` : `${ms / 60_000}m`;
+
+async function run(send: Sender, request: StartRunRequest, title: string, print: (text: string) => void, hint = ""): Promise<{ finished: Finished; interrupted: boolean }> {
   const interrupt = new AbortController();
   const onInterrupt = () => interrupt.abort();
   process.on("SIGINT", onInterrupt);
@@ -149,6 +172,8 @@ async function run(send: Sender, request: StartRunRequest, title: string, print:
   try {
     started = await send(request, interrupt.signal);
     ({ status } = started);
+    // The load is otherwise nowhere on the screen, and a URL alone has a default one.
+    console.error(`Load: ${loadText(status.options)}${hint}`);
     let stopSent = false;
     while (!isFinal(status)) {
       if (live) draw(screen(status, title, validate(status.options).durationMs, rates));

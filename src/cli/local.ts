@@ -7,7 +7,7 @@ import { runOptions, validate } from "../worker/options";
 import { point, seriesInterval, type Measured } from "../worker/series";
 import { Slots } from "../worker/slots";
 import { add, endpoints, stats, totals } from "../worker/stats";
-import { errorRate } from "../outcome";
+import { attempts, errorRate } from "../outcome";
 import { Rejected, type Sender } from "./run";
 
 /** Requests in flight at most. */
@@ -32,14 +32,15 @@ export function optionsFor(config: Target["config"], { scenario, overrides }: St
 /** Sends the requests from this computer. */
 export const local = ({ config, hosts, secrets }: Target): Sender => async (request) => {
   const { scenario, options } = optionsFor(config, request);
-  const { stages, durationMs, timeoutMs } = validate(options);
+  const { stages, concurrency, durationMs, timeoutMs } = validate(options);
+  if (concurrency !== undefined && concurrency > MAX_IN_FLIGHT) throw new Rejected(`Invalid concurrency: expected at most ${MAX_IN_FLIGHT}`);
   const values = { ...secrets, ...request.values };
   const recorded = stats();
   const slots = new Slots(MAX_IN_FLIGHT);
   const stop = new AbortController();
   // Every open request listens to it.
   setMaxListeners(0, stop.signal);
-  const client = { slots, allowed: new Set(hosts.map((host) => host.toLowerCase())), timeoutMs, run: stop.signal, drain: true };
+  const client = { slots, allowed: new Set(hosts.map((host) => host.toLowerCase())), timeoutMs, run: stop.signal };
   const id = crypto.randomUUID();
   const startedAt = Date.now();
   const elapsed = () => Math.min(Date.now() - startedAt, durationMs);
@@ -71,7 +72,7 @@ export const local = ({ config, hosts, secrets }: Target): Sender => async (requ
     return final = status(state, reason);
   }
 
-  const sending = load({ scenario, values, stages, startedAt, fromMs: 0, toMs: durationMs, maxOpen: MAX_OPEN }, recorded, client).then(() => slots.close());
+  const sending = load({ scenario, values, stages, concurrency, startedAt, fromMs: 0, toMs: durationMs, maxOpen: MAX_OPEN }, recorded, client).then(() => slots.close());
   return {
     status: status(),
     pollMs: POLL_MS,
@@ -87,7 +88,7 @@ export const local = ({ config, hosts, secrets }: Target): Sender => async (requ
       measure(0.9 * seriesInterval(durationMs));
       const current = status();
       const limit = options.abortOnErrorRate;
-      return limit !== undefined && current.total.requests >= MIN_REQUESTS && errorRate(current.total) > limit
+      return limit !== undefined && attempts(current.total) >= MIN_REQUESTS && errorRate(current.total) > limit
         ? end("aborted", `error rate ${errorRate(current.total)} > ${limit}`) : current;
     },
     async series() { return series; },
