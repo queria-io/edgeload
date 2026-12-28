@@ -91,7 +91,7 @@ async function start(project: Project, { overrides, note, labels, format, failFa
     return runAll(lambda(api, project), project, planned, output);
   }
   if (!await isDeployed(project)) await deploy(project, yes);
-  return runAll(cloud(dir), project, planned, output);
+  return runAll(cloud(dir, config), project, planned, output);
 }
 
 // The command that reads the output may end first, such as head.

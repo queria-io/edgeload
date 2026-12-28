@@ -1,5 +1,7 @@
 // The contract between the edgeload CLI and the deployed Worker.
 // Both sides import this file; change it only together with both sides.
+import type { Stage as Paced } from "./worker/iteration";
+import type { Wire } from "./worker/stats";
 
 /** A region of AWS, such as "ap-northeast-1". */
 export type AwsRegion = `${string}-${string}-${number}`;
@@ -94,7 +96,6 @@ export const MAX_IN_FLIGHT = 6;
 
 /** Worker bindings. The CLI writes them into the generated wrangler config. */
 export const BINDINGS = {
-  coordinator: { binding: "COORDINATOR", className: "Coordinator" },
   runner: { binding: "RUNNER", className: "Runner" },
 } as const;
 
@@ -112,16 +113,50 @@ export interface WorkerVars {
 // HTTP API of the Worker. Every request carries
 // `Authorization: Bearer <EDGELOAD_TOKEN>`; anything else gets 401.
 //
-//   GET    /health                             -> 200 WorkerVars.DEPLOYED
-//   POST   /deploys/:deployed/runs
-//                       body: StartRunRequest  -> 201 RunStatus; 404 from any other version,
-//                                                 503 while some region does not have this one yet
-//   GET    /runs/:id                           -> 200 RunStatus
-//   GET    /runs/:id/result                    -> 200 Finished, for a day after the end
-//   DELETE /runs/:id                           -> 200 RunStatus (stops all runners)
+//   GET  /health                                -> 200 WorkerVars.DEPLOYED
+//   POST /deploys/:deployed/runs/:id
+//                       body: RunnersRequest    -> 200 Ready, Started or Readings; 400 for a request it cannot
+//                                                  follow, 404 from any other version
 //
-// Options come from the bundled config. A request URL whose host is not in
-// ALLOWED_HOSTS fails that request with error kind "host_not_allowed".
+// The CLI leads the run: it places the runners, reads what they measured, and ends the run. The Worker passes
+// each request on to the runners and keeps nothing itself. A request URL whose host is not in ALLOWED_HOSTS
+// fails that request with error kind "host_not_allowed".
+
+/** Where the runners of a run are: `runners` of them in each region. */
+export interface Placement { regions: Hint[]; runners: number }
+
+/** What the runners of a run start with. The times are in milliseconds. */
+export interface StartRunners {
+  ask: "start";
+  /** Name of the scenario in the config. */
+  scenario: string;
+  /** What `setup` returned. Kept only while the run lasts. */
+  values: Record<string, unknown>;
+  /** The load of all runners together. */
+  stages: Paced[];
+  durationMs: number;
+  timeoutMs: number;
+}
+
+/**
+ * "version": whether every runner has this version. "read": what they measured. "close": no request starts any
+ * more. "stop": ends the open requests; the runners forget the run a minute later.
+ */
+export type RunnersRequest = Placement & ({ ask: "version" | "read" | "close" | "stop" } | StartRunners);
+
+export interface Ready { ready: boolean }
+
+/** By the clock of the Worker. */
+export interface Started { startedAt: number; now: number }
+
+export interface Readings {
+  /** What the runners of each region measured, in the order of `regions`. */
+  regions: Wire[];
+  /** Responses are still due. */
+  pending: boolean;
+  /** Some runner stopped because nothing asked it for a minute. */
+  unwatched: boolean;
+}
 
 export interface StartRunRequest {
   /** Name of the scenario in the config. */

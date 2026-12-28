@@ -19,11 +19,13 @@ The response time is the time from the start of the request until the last byte 
 
 ## Distributed load testing
 
-With `--on cloudflare`, the Worker in your account starts runners in the regions you choose. A runner is a Durable Object that sends requests and measures the response times. The Worker adds up the results of all runners.
+With `--on cloudflare`, your computer asks the Worker in your account to start runners in the regions you choose. A runner is a Durable Object that sends requests and measures the response times. Your computer reads the results of all runners every second and adds them up.
 
 When you test a site that uses Cloudflare, the requests stay inside Cloudflare's network. The response times are therefore shorter than for real users.
 
-With `--on lambda`, edgeload creates a Lambda function in each region you choose. Your computer invokes the functions for 5 seconds of the test at a time and adds up the results that they return. Keep your computer online until the test ends.
+With `--on lambda`, edgeload creates a Lambda function in each region you choose. Your computer invokes the functions for 5 seconds of the test at a time and adds up the results that they return.
+
+In both cases, keep your computer online until the test ends. Without it, the load stops: on Cloudflare after a minute, on Lambda within seconds.
 
 ## What edgeload does not do
 

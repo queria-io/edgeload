@@ -84,13 +84,16 @@ export interface Upload {
   classes: string[];
 }
 
+const MIGRATED = "v4";
+
 /**
- * What Cloudflare has to create or delete with this upload. Workers of earlier versions are at v1, or at v2,
- * which added the class History.
+ * What Cloudflare has to create or delete with this upload. Workers of earlier versions are at v1 or v3, with the
+ * class Coordinator, or at v2, which also has the class History.
  */
 export function migration(classes: string[], current?: string) {
-  if (!current) return { new_tag: "v1", steps: [{ new_sqlite_classes: classes }] };
-  if (current === "v2") return { old_tag: "v2", new_tag: "v3", steps: [{ deleted_classes: ["History"] }] };
+  if (!current) return { new_tag: MIGRATED, steps: [{ new_sqlite_classes: classes }] };
+  if (current === MIGRATED) return;
+  return { old_tag: current, new_tag: MIGRATED, steps: [{ deleted_classes: current === "v2" ? ["History", "Coordinator"] : ["Coordinator"] }] };
 }
 
 /** Creates or replaces the Worker and returns its workers.dev address. */

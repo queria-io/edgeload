@@ -2,8 +2,8 @@ import { setMaxListeners } from "node:events";
 import config from "edgeload-config";
 import { load } from "../load";
 import { Slots } from "../worker/slots";
-import { stats } from "../worker/stats";
-import { MAX_IN_FLIGHT, toWire, type Invocation, type Ready, type Slice, type Wire } from "./protocol";
+import { stats, toWire, type Wire } from "../worker/stats";
+import { MAX_IN_FLIGHT, type Invocation, type Ready, type Slice } from "./protocol";
 
 const MAX_OPEN = 5_000;
 
