@@ -132,8 +132,10 @@ export interface StartRunners {
   scenario: string;
   /** What `setup` returned. Kept only while the run lasts. */
   values: Record<string, unknown>;
-  /** The load of all runners together. */
+  /** The load of all runners together. Empty with `concurrency`. */
   stages: Paced[];
+  /** Instead of the stages: this many iterations at a time, of all runners together. */
+  concurrency?: number;
   durationMs: number;
   timeoutMs: number;
 }

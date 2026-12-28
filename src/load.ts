@@ -29,15 +29,24 @@ export async function load({ scenario, values, stages, concurrency, phase = 0, s
   if (concurrency !== undefined) {
     const until = startedAt + toMs;
     await new Promise((resolve) => { setTimeout(resolve, Math.max(0, startedAt + fromMs - Date.now())); });
-    await Promise.all(Array.from({ length: concurrency }, async () => {
+    const keep = async () => {
       while (!client.run.aborted && !client.slots.closed && Date.now() < until) {
         const before = Date.now();
         await iterate(scenario, values, recorded, client);
         // An iteration that sends nothing, such as one that fails at once, must not keep the computer busy.
         if (Date.now() === before) await new Promise((resolve) => { setTimeout(resolve, 1); });
       }
-    }));
-    return new Set<Promise<void>>();
+    };
+    const open = new Set<Promise<void>>();
+    for (let i = 0; i < concurrency; i++) {
+      const kept: Promise<void> = keep().finally(() => { open.delete(kept); });
+      open.add(kept);
+    }
+    const ended = Promise.all(open);
+    let timer: NodeJS.Timeout | undefined;
+    await Promise.race([ended, new Promise((resolve) => { timer = setTimeout(resolve, Math.max(0, until - Date.now())); })]);
+    clearTimeout(timer);
+    return open;
   }
   const within = (ms: number) => iterationsWithin(Math.min(toMs, Math.max(fromMs, ms)), stages, phase);
   const open = new Set<Promise<void>>();

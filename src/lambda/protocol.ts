@@ -11,6 +11,8 @@ export interface Slice {
   scenario: string;
   values: Values;
   stages: Stage[];
+  /** Instead of the stages: this many iterations at a time, each starting when the one before has ended. */
+  concurrency?: number;
   phase: number;
   /** By the clock of the function. */
   startedAt: number;

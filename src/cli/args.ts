@@ -22,7 +22,7 @@ With scenarios in edgeload.config.ts:
 Options:
   -q, --rate n         Iterations started per second (default for a URL: 10)
   -c, --concurrency n  Instead of a rate: this many iterations at a time, each starting
-                       when the one before has ended. Not with --on
+                       when the one before has ended
   --ramp-to n          Raise the rate evenly to this over the length of the test
   -z, --duration 2m    Length of the test (default for a URL: 10s)
   -H "Name: value"     Header to send, only with a URL; repeat for several
@@ -190,7 +190,6 @@ export function parseCommand(args: string[]): Command {
   if (values.rate !== undefined) overrides.rate = positive("--rate", values.rate);
   if (values.concurrency !== undefined) {
     overrides.concurrency = positive("--concurrency", values.concurrency);
-    if (on) throw new Error("--concurrency is not available with --on yet. Set --rate");
   }
   if (values["ramp-to"] !== undefined) overrides.rampTo = positive("--ramp-to", values["ramp-to"]);
   if (values["rate-per-runner"] !== undefined) {

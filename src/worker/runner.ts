@@ -22,6 +22,8 @@ export interface RunnerConfig {
   /** What `setup` returned. Removed when the runner stops. */
   values: Record<string, unknown>;
   stages: Stage[];
+  /** Instead of the stages: this many iterations at a time, each starting when the one before has ended. */
+  concurrency?: number;
   /** Fraction of an iteration (0..1) this runner starts later than the first one, so that runners take turns. */
   phase: number;
   /** When the first tick is due: the same moment for every runner. */
@@ -59,6 +61,8 @@ export class Runner extends DurableObject<WorkerVars> {
   #progress?: Progress;
   #stop = new AbortController();
   #open = 0;
+  /** Iterations kept going with `concurrency`. */
+  #kept = 0;
   #askedAt = Date.now();
   #slots = new Slots();
   #allowed = new Set(this.env.ALLOWED_HOSTS?.split(",").map(host => host.trim().toLowerCase()).filter(Boolean));
@@ -142,6 +146,9 @@ export class Runner extends DurableObject<WorkerVars> {
     let savedAt = 0;
     const firstTickAt = p.firstTickAt ??= p.config.startAt;
     const end = Math.min(stopAt, sliceStart + SLICE_MS);
+    const { concurrency } = p.config;
+    // After a restart, the alarm starts them again.
+    for (; concurrency !== undefined && this.#kept < concurrency; this.#kept++) this.ctx.waitUntil(this.#keep(scenario, values, p));
     const slots = (tick: number) => iterationsBefore(tick, stages, phase);
     while (!p.closed) {
       const now = Date.now();
@@ -153,7 +160,7 @@ export class Runner extends DurableObject<WorkerVars> {
         savedAt = now;
         void this.ctx.storage.put("progress", p);
       }
-      const tickAt = firstTickAt + p.tick * TICK_MS;
+      const tickAt = concurrency === undefined ? firstTickAt + p.tick * TICK_MS : now + TICK_MS;
       if (now >= end || tickAt >= end) break;
       if (tickAt > now) {
         try { await scheduler.wait(tickAt - now, { signal: this.#stop.signal }); }
@@ -169,9 +176,22 @@ export class Runner extends DurableObject<WorkerVars> {
       for (let i = 0; i < start; i++) this.ctx.waitUntil(this.#iteration(scenario, values, p.stats, timeoutMs));
     }
     if (p.closed) return;
-    const next = Math.min(stopAt, firstTickAt + p.tick * TICK_MS);
+    const next = concurrency === undefined ? Math.min(stopAt, firstTickAt + p.tick * TICK_MS) : Date.now();
     if (Date.now() >= stopAt) await this.close();
     else await Promise.all([this.ctx.storage.put("progress", p), this.ctx.storage.setAlarm(next)]);
+  }
+
+  /** One iteration after another, from the start of the run to its end. */
+  async #keep(scenario: Scenario, values: Values, p: Progress) {
+    const { startAt, stopAt, timeoutMs } = p.config;
+    await scheduler.wait(Math.max(0, startAt - Date.now()), { signal: this.#stop.signal }).catch(() => undefined);
+    while (!p.closed && Date.now() < stopAt) {
+      const before = Date.now();
+      await this.#iteration(scenario, values, p.stats, timeoutMs);
+      // An iteration that sends nothing, such as one that fails at once, must not keep the runner busy.
+      if (Date.now() === before) await scheduler.wait(1);
+    }
+    this.#kept--;
   }
 
   async #iteration(scenario: Scenario, values: Values, s: Stats, timeoutMs: number) {

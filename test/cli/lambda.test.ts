@@ -167,6 +167,27 @@ it("creates the functions, sends every request once and deletes everything", asy
   expect(role).toBe(false);
 }, 30_000);
 
+it("keeps a number of iterations going at a time with concurrency", async () => {
+  let open = 0;
+  let most = 0;
+  target = async () => {
+    most = Math.max(most, ++open);
+    await new Promise((resolve) => { setTimeout(resolve, 50); });
+    open--;
+    return new Response("ok");
+  };
+  const { code, record } = await run(`{ url: "https://shop.test/", concurrency: 5, duration: "6s" }`);
+  expect(code).toBe(0);
+  expect(record).toMatchObject({ result: "ok", load: "5 at a time for 6s", droppedIterations: 0, errors: {}, regions: [{ runners: 1 }, { runners: 1 }] });
+  // 5 at a time, each for 0.05 seconds, are 100 a second.
+  expect(record.requests).toBeGreaterThan(400);
+  expect(record.requests).toBeLessThanOrEqual(600);
+  // Where two parts of the test meet, the last requests of one are open with the first of the next.
+  expect(most).toBeGreaterThanOrEqual(5);
+  expect(most).toBeLessThanOrEqual(10);
+  await expect(run(`{ url: "https://shop.test/", concurrency: 1, duration: "1s" }`)).rejects.toThrow("expected at least 2, one for each region");
+}, 30_000);
+
 it("stops soon after Ctrl+C and keeps the result", async () => {
   setTimeout(() => process.emit("SIGINT", "SIGINT"), 6_500);
   const { code, record } = await run(`{ url: "https://shop.test/", rate: 10, duration: "10m" }`);

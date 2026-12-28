@@ -270,6 +270,18 @@ it("does not count the pauses of a scenario against the requests a runner can ha
   expect(done.total.errors).toEqual({});
 }, 8_000);
 
+it("keeps a number of iterations going at a time with concurrency", async () => {
+  expect(() => placement({ concurrency: 2, duration: "1s" })).toThrow("expected at least 3, one for each region");
+  expect(placement({ concurrency: 50, duration: "1s" })).toEqual({ regions: ["wnam", "weur", "apac"], runners: 3 });
+  const done = await finished(await start(undefined, "slow", "full"), "done");
+  expect(done.regions[0]?.runners).toBe(2);
+  // Each of the 8 gets an answer after 0.3 seconds, and starts again until the end.
+  expect(done.total.requests).toBeGreaterThanOrEqual(16);
+  expect(done.total.requests).toBeLessThanOrEqual(32);
+  expect(done.total).toMatchObject({ iterations: done.total.requests, droppedIterations: 0, errors: {} });
+  expect((await post(crypto.randomUUID(), { ask: "start", regions: ["wnam"], runners: 2, scenario: "full", values: {}, stages: [], concurrency: 1, durationMs: 1_000, timeoutMs: 1_000 })).status).toBe(400);
+}, 8_000);
+
 it("waits for the responses that are still due at the end", async () => {
   const run = await start({ rate: 5, duration: "1s" }, "slower");
   const done = await finished(run, "done");

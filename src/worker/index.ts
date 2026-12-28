@@ -1,6 +1,6 @@
 import config from "edgeload-config";
 import type { Placement, Readings, Ready, RunnersRequest, StartRunners, Started, WorkerVars } from "../protocol";
-import { share } from "./iteration";
+import { portion, share } from "./iteration";
 import { isHint } from "./options";
 import type { Reading, Runner } from "./runner";
 import { add, stats, toWire } from "./stats";
@@ -37,13 +37,16 @@ function check(body: unknown): RunnersRequest {
     throw new Invalid(`Invalid runners: expected at most ${MAX_RUNNERS} in all`);
   }
   if (ask === "start") {
-    const { scenario, values, stages, durationMs, timeoutMs } = body;
+    const { scenario, values, stages, concurrency, durationMs, timeoutMs } = body;
     if (typeof scenario !== "string" || !Object.hasOwn(config.scenarios, scenario)) throw new Invalid("Unknown scenario");
     if (!isObject(values)) throw new Invalid("Invalid values: expected setup to return an object");
     const positive = (value: unknown) => typeof value === "number" && Number.isFinite(value) && value > 0;
     const rate = (value: unknown) => typeof value === "number" && Number.isFinite(value) && value >= 0;
-    if (!Array.isArray(stages) || !stages.length || !stages.every((stage) =>
+    if (!Array.isArray(stages) || !stages.every((stage) =>
       isObject(stage) && rate(stage.rate) && (stage.rampTo === undefined || rate(stage.rampTo)) && positive(stage.durationMs))) throw new Invalid("Invalid stages");
+    if (concurrency === undefined ? !stages.length : !Number.isSafeInteger(concurrency) || Number(concurrency) < regions.length * Number(runners)) {
+      throw new Invalid("Invalid load: expected stages, or a concurrency of at least one for each runner");
+    }
     if (!positive(durationMs) || !positive(timeoutMs)) throw new Invalid("Invalid duration or timeout");
   } else if (ask !== "version" && ask !== "read" && ask !== "close" && ask !== "stop") throw new Invalid("Invalid request");
   // Checked field by field above.
@@ -87,7 +90,7 @@ async function read(env: Env, id: string, placement: Placement, ask: (runner: Du
   return { regions: byRegion.map(toWire), pending, unwatched };
 }
 
-async function start(env: Env, id: string, placement: Placement, { scenario, values, stages, durationMs, timeoutMs }: StartRunners): Promise<Started> {
+async function start(env: Env, id: string, placement: Placement, { scenario, values, stages, concurrency, durationMs, timeoutMs }: StartRunners): Promise<Started> {
   const count = placement.regions.length * placement.runners;
   const startedAt = Date.now() + BATCH_START_MS * Math.ceil(count / BATCH_SIZE);
   try {
@@ -95,6 +98,7 @@ async function start(env: Env, id: string, placement: Placement, { scenario, val
       scenario, values, timeoutMs,
       stages: share(stages, count), startAt: startedAt, stopAt: startedAt + durationMs,
       phase: (i * placement.regions.length + region) / count,
+      ...(concurrency !== undefined && { concurrency: portion(concurrency, count, i * placement.regions.length + region) }),
     }));
   } catch (error) {
     await fanOut(env, id, placement, (runner) => runner.stop()).catch(() => undefined);

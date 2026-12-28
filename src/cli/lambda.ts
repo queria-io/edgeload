@@ -5,13 +5,13 @@ import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { build, type BuildOptions } from "esbuild";
 import { version } from "../../package.json";
-import type { Invocation, Ready, Slice } from "../lambda/protocol";
+import { MAX_IN_FLIGHT, type Invocation, type Ready, type Slice } from "../lambda/protocol";
 import { attempts, errorRate } from "../outcome";
 import { CONFIG_MODULE, type AwsRegion, type Hint, type Region, type RunStatus } from "../protocol";
 import { distribution } from "../worker/histogram";
 import { isHint, validate } from "../worker/options";
 import { point, seriesInterval, type Measured } from "../worker/series";
-import { share } from "../worker/iteration";
+import { portion, share } from "../worker/iteration";
 import { add, endpoints, fromWire, stats, totals, type Stats, type Wire } from "../worker/stats";
 import { AwsError, zip, type Aws } from "./aws";
 import { confirm } from "./deploy";
@@ -213,19 +213,19 @@ async function checkConcurrency({ lambda }: Aws, region: string, needed: number)
   const settings = await lambda(region, "GET", "/2016-08-19/account-settings").catch(unless("AccessDeniedException"));
   const free: number = settings?.AccountLimit?.UnreservedConcurrentExecutions ?? Infinity;
   if (needed > free) {
-    throw new Rejected(`This test needs ${needed} functions at the same time in ${region}, but your account allows ${free}. Lower --rate, or ask AWS for a higher quota of concurrent executions`);
+    throw new Rejected(`This test needs ${needed} functions at the same time in ${region}, but your account allows ${free}. Lower --rate or --concurrency, or ask AWS for a higher quota of concurrent executions`);
   }
 }
 
 /** Sends the requests from the functions that are deployed. This computer starts them and adds up their results. */
 export const lambda = (aws: Aws, { dir, config, settings }: Project): Sender => async (request) => {
   const { options: given } = optionsFor(config, request);
-  const { regions: places, stages, maxRate, durationMs, timeoutMs, ratePerRunner } = validate(given);
-  if (validate(given).concurrency !== undefined) throw new Rejected("concurrency is not available with --on yet. Set a rate");
+  const { regions: places, stages, concurrency, maxRate, durationMs, timeoutMs, ratePerRunner } = validate(given);
   const regions = awsRegions(places);
   const options = { ...given, regions };
   const { name } = settings;
-  const runners = Math.max(1, Math.ceil(maxRate / regions.length / ratePerRunner));
+  if (concurrency !== undefined && concurrency < regions.length) throw new Rejected(`Invalid concurrency: expected at least ${regions.length}, one for each region`);
+  const runners = Math.max(1, Math.ceil(concurrency === undefined ? maxRate / regions.length / ratePerRunner : concurrency / regions.length / MAX_IN_FLIGHT));
   const values = { ...readSecrets(settings), ...request.values };
   const deployed = await readState(dir);
   const offsets = await Promise.all(regions.map(async (region) => {
@@ -257,6 +257,7 @@ export const lambda = (aws: Aws, { dir, config, settings }: Project): Sender => 
       scenario: request.scenario, values, durationMs, timeoutMs,
       stages: share(stages, regions.length * runners),
       phase: (runner * regions.length + place) / (regions.length * runners),
+      ...(concurrency !== undefined && { concurrency: portion(concurrency, regions.length * runners, runner * regions.length + place) }),
       startedAt: startedAt + (offsets[place] ?? 0), fromMs: startOf(slice), toMs: startOf(slice + 1),
     };
     const result: Wire = await aws.lambda(region, "POST", `${functionPath(name)}/invocations`, { slice: part } satisfies Invocation, abandoned.signal);

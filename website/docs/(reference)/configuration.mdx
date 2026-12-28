@@ -31,7 +31,7 @@ The config file is `edgeload.config.ts`. The extensions `.js`, `.mts` and `.mjs`
 | `rampTo` | | Changes the load evenly from `rate` to this value over `duration` |
 | `duration` | | Length, such as `30s`, `2m` or `1h` |
 | `stages` | | List of `{ rate, rampTo?, duration }`, in place of the three above |
-| `concurrency` | | Instead of `rate` and `stages`: this many iterations at a time, each starting when the one before has ended. Needs `duration`. Not with `--on` |
+| `concurrency` | | Instead of `rate` and `stages`: this many iterations at a time, each starting when the one before has ended. Needs `duration` |
 | `pass` | | Limits for `p50`, `p75`, `p90`, `p95`, `p99`, `max` (such as `"500ms"`) and `errorRate` (0 to 1) |
 | `abortOnErrorRate` | | Stops the test when the share of failed requests is above this (0 to 1). Checked once 100 requests are complete |
 | `regions` | `wnam`, `weur`, `apac` | Regions to send from with `--on`, of [Cloudflare](/cloudflare#regions) or [AWS](/lambda#regions) |

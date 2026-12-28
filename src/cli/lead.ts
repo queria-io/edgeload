@@ -1,4 +1,4 @@
-import type { Options, Placement, Point, Readings, RunnersRequest, RunStatus, Started } from "../protocol";
+import { MAX_IN_FLIGHT, type Options, type Placement, type Point, type Readings, type RunnersRequest, type RunStatus, type Started } from "../protocol";
 import { attempts, errorRate } from "../outcome";
 import { distribution } from "../worker/histogram";
 import { isHint, validate } from "../worker/options";
@@ -19,9 +19,12 @@ export type Ask = <T>(request: Without<RunnersRequest, keyof Placement>) => Prom
 export function placement(options: Options): Placement {
   const { ratePerRunner = MAX_RATE_PER_RUNNER } = options;
   const { maxRate, concurrency, regions: given } = validate(options);
-  if (concurrency !== undefined) throw new Error("concurrency is not available with --on yet. Set a rate");
   const regions = given.filter(isHint);
   if (regions.length < given.length) throw new Error("Invalid regions: Cloudflare has no regions of AWS");
+  if (concurrency !== undefined) {
+    if (concurrency < regions.length) throw new Error(`Invalid concurrency: expected at least ${regions.length}, one for each region`);
+    return { regions, runners: Math.ceil(concurrency / regions.length / MAX_IN_FLIGHT) };
+  }
   if (ratePerRunner > MAX_RATE_PER_RUNNER) throw new Error(`Invalid ratePerRunner: expected at most ${MAX_RATE_PER_RUNNER} on Cloudflare`);
   return { regions, runners: Math.max(1, Math.ceil(maxRate / regions.length / ratePerRunner)) };
 }
@@ -31,8 +34,8 @@ export function placement(options: Options): Placement {
  * when the runners cannot be reached; the run goes on, and the next poll picks it up.
  */
 export async function lead(ask: Ask, id: string, place: Placement, options: Options, scenario: string, values: Record<string, unknown> = {}) {
-  const { stages, durationMs, timeoutMs } = validate(options);
-  const started = await ask<Started>({ ask: "start", scenario, values, stages, durationMs, timeoutMs }).catch(async (error) => {
+  const { stages, concurrency, durationMs, timeoutMs } = validate(options);
+  const started = await ask<Started>({ ask: "start", scenario, values, stages, concurrency, durationMs, timeoutMs }).catch(async (error) => {
     // Without an answer, the runners may have started.
     await ask({ ask: "stop" }).catch(() => undefined);
     throw error;

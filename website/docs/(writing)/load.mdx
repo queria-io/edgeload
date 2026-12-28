@@ -65,7 +65,13 @@ npx edgeload https://api.example.com/items -c 50 -z 30s
 
 When the target gets slower, fewer requests are sent, so the response times look better than they are for users who keep arriving. To measure the response times at a certain load, set a `rate`.
 
-`concurrency` works when the requests come from your computer, with up to 1,000 at a time. It is not available with `--on`.
+From your computer, `concurrency` can be up to 1,000. With `--on`, the number is divided evenly among the regions, so it must be at least the number of regions:
+
+```bash
+npx edgeload https://api.example.com/items -c 300 -z 30s --on cloudflare
+```
+
+A runner on Cloudflare keeps up to 6 iterations going, and one on Lambda up to 500, so edgeload starts as many runners as the number needs. On Lambda, the test is sent in parts of 5 seconds. Where two parts meet, the last iterations of one are still open when the next begins, so slightly more than `concurrency` are open for a moment.
 
 ## Changing the load for one run
 
