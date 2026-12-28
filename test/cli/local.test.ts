@@ -219,3 +219,19 @@ it("counts an error of run as a failed iteration, not as a request", async () =>
   expect(errors).toContain("No request completed: run threw an error in every iteration");
   expect(errors).toContain("Load: 20/s for 1s");
 });
+
+it("measures the response time up to the end of the body, which run can still read", async () => {
+  respond = (_, response) => {
+    response.writeHead(200, { "Content-Type": "application/json" });
+    response.write('{"items":');
+    setTimeout(() => response.end("[1]}"), 150);
+  };
+  const seen: number[] = [];
+  const { first } = await run({ a: { rate: 10, duration: "1s", run: async (http) => {
+    const response = await http.get(`${origin}/`, { check: async (res) => (await res.json()).items.length === 1 });
+    seen.push((await response.json()).items[0]);
+  } } });
+  expect(first).toMatchObject({ requests: 10, errors: {} });
+  expect(first.latencyMs!.p50).toBeGreaterThanOrEqual(145);
+  expect(seen).toEqual(Array(10).fill(1));
+});

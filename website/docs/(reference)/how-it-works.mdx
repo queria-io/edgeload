@@ -13,7 +13,7 @@ After `duration`, no new iterations start. edgeload waits for the responses to o
 
 ## Response time
 
-The response time is the time from the start of the request until the headers of the response arrive. It does not include the download of the body. For a web page, it also does not include images, JavaScript or the time the browser needs to show the page.
+The response time is the time from the start of the request until the last byte of the response body arrives. For a web page, it does not include images, JavaScript or the time the browser needs to show the page.
 
 `min`, `mean` and `max` are exact. Percentiles such as `p95` are approximate, with an error of about 1.5%.
 

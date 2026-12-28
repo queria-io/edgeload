@@ -39,7 +39,7 @@ export const local = ({ config, hosts, secrets }: Target): Sender => async (requ
   const stop = new AbortController();
   // Every open request listens to it.
   setMaxListeners(0, stop.signal);
-  const client = { slots, allowed: new Set(hosts.map((host) => host.toLowerCase())), timeoutMs, run: stop.signal, drain: true };
+  const client = { slots, allowed: new Set(hosts.map((host) => host.toLowerCase())), timeoutMs, run: stop.signal };
   const id = crypto.randomUUID();
   const startedAt = Date.now();
   const elapsed = () => Math.min(Date.now() - startedAt, durationMs);
