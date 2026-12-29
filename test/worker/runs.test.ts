@@ -105,7 +105,8 @@ it("starts at the time set, and counts what a late runner missed", async () => {
     await runner.stop();
   }
   const early = env.RUNNER.get(env.RUNNER.newUniqueId());
-  const startAt = Date.now() + 500;
+  // Far enough ahead that a slow computer also reads the runner before its start.
+  const startAt = Date.now() + 2_000;
   await early.start({ ...config, startAt, stopAt: startAt + 2_000 });
   try {
     await scheduler.wait(250);
