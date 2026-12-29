@@ -7,9 +7,9 @@ import { toRunId, type RunRecord } from "./record";
 
 export type Format = "md" | "csv" | "json";
 
-/** The runs `shown` as text. `runs` are all runs of the test, to compare with earlier ones. */
-export const format = (type: Format, shown: RunRecord[], runs: RunRecord[]) =>
-  type === "md" ? markdown(shown, runs) : type === "csv" ? csv(shown) : shown.map((run) => JSON.stringify(run)).join("\n");
+/** The runs `shown` as text. */
+export const format = (type: Format, shown: RunRecord[]) =>
+  type === "md" ? markdown(shown) : type === "csv" ? csv(shown) : shown.map((run) => JSON.stringify(run)).join("\n");
 
 /** A Markdown table of `rows`. Each column has its heading and what it shows of a row. */
 function table<Row>(rows: Row[], columns: Record<string, (row: Row) => unknown>) {

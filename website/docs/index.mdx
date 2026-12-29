@@ -5,7 +5,8 @@ description: Distributed load testing with one command, without setting up serve
 
 edgeload is an open-source command line tool for load testing APIs and websites. One command starts a test from your computer. With `--on`, the same test sends the requests from several regions at once (distributed load testing), using Cloudflare Workers or AWS Lambda in your own account.
 
-![Your computer starts runners in several regions, and they send requests to your API or website](/concept-en.svg)
+<img src="/intro-en-light.png" alt="The terminal during a test from one computer, and a test that sends requests from Tokyo, N. Virginia and Ireland with the response times of each region" class="dark:hidden" width="3200" height="1800" loading="lazy" />
+<img src="/intro-en-dark.png" alt="The terminal during a test from one computer, and a test that sends requests from Tokyo, N. Virginia and Ireland with the response times of each region" class="hidden dark:block" width="3200" height="1800" loading="lazy" />
 
 ```bash wrap
 # -q: requests per second, -z: how long to send
@@ -14,27 +15,8 @@ npx edgeload https://edgeload.udus.dev/ -q 50 -z 6s
 
 While the test runs, the terminal shows the progress, the requests per second and the response times:
 
-```text
-https://edgeload.udus.dev/
-████████████████████░░░░░░░░░░  4s / 6s
-
-200 requests  49.7 req/s  0.00% errors
-req/s  █████▇█▇
-
-region  requests  req/s  mean  p50  p75  p90  p95  p99  max  errors
-local        200   49.7    23   20   23   32   37   40   43       0
-(response times in ms)
-
-Response time
-  20 ms  102  ■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■
-  22 ms   41  ■■■■■■■■■■■■■■■■
-  25 ms   15  ■■■■■■
-  28 ms    9  ■■■■
-  32 ms   10  ■■■■
-  36 ms   10  ■■■■
-  40 ms   12  ■■■■■
-  43 ms    1  ■
-```
+<img src="/demo-light.gif" alt="A test in the terminal: the progress, the requests per second, the response times and their distribution, and the summary at the end" class="dark:hidden" width="1600" height="1200" loading="lazy" />
+<img src="/demo-dark.gif" alt="A test in the terminal: the progress, the requests per second, the response times and their distribution, and the summary at the end" class="hidden dark:block" width="1600" height="1200" loading="lazy" />
 
 ## Distributed load testing
 
@@ -58,7 +40,7 @@ total        100   10.0    54   48   69   82   92  101  118       0
 - Test one URL without any setup
 - Write steps with several requests, such as a login and an order, in TypeScript
 - Run several scenarios in order, and stop a test when the error rate is above a limit
-- Save the results and compare them with earlier tests in one report
+- Save the results of each test, and print them as a table, Markdown, CSV or JSON
 - Fail a CI job when the response times or the error rate are above a limit
 
 ## Where the requests come from

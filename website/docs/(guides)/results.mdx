@@ -30,17 +30,16 @@ npx edgeload report --md
 
 Latest test: 2026-12-27 08:40 UTC, added an index
 
-| Scenario | Result | p95 (ms) | Earlier | Errors | Earlier |
-| --- | --- | --- | --- | --- | --- |
-| items | p95 is 212 ms (earlier runs: 455–480 ms) | 212 | 455–480 | 0.00% | 0.00% |
+| Scenario | Result | p95 (ms) | Errors |
+| --- | --- | --- | --- |
+| items | ok | 212 | 0.00% |
 ```
 
 - The first table is the result of the last command
-- `Earlier` is the lowest and the highest value of the earlier runs, up to 5, of the same scenario with the same load and regions
 - The report is made from `runs.jsonl` each time and is not kept as a file. To keep one, redirect it: `npx edgeload report --md > report.md`
 - Below it are the results as a list, and the details of the last run: the kinds of errors, the endpoints, the stages and the course of the response times
 
-Response times differ from run to run, and from your computer they include its network. To see the effect of a change, run 2 or 3 times and look whether the result is outside the earlier range.
+Response times differ from run to run, and from your computer they include its network. To see the effect of a change, run 2 or 3 times before and after it. `npx edgeload report --all` prints all runs in one list.
 
 ## Notes and labels
 

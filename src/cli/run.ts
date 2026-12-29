@@ -100,7 +100,7 @@ export async function runAll(send: Sender, { dir, name, setup }: Pick<Project, "
   const runId = free(Date.now());
   const ended: Ended[] = [];
   const records: RunRecord[] = [];
-  const unsaved = (error: unknown) => console.error(`Could not save the result: ${error instanceof Error ? error.message : error}`);
+  let saved = false;
   let code = 0;
   for (const [i, { title: given, note = "", labels = {}, hint, ...request }] of planned.entries()) {
     const title = given ?? request.scenario;
@@ -111,8 +111,11 @@ export async function runAll(send: Sender, { dir, name, setup }: Pick<Project, "
       const { status } = finished;
       const record = toRecord({ name, scenario: title, note, labels, runId }, finished);
       records.push(record);
-      await appendRun(dir, record).catch(unsaved);
-      if (type === "json") console.log(format(type, [record], []));
+      saved = await appendRun(dir, record).then(() => true, (error: unknown) => {
+        console.error(`Could not save the result: ${error instanceof Error ? error.message : error}`);
+        return saved;
+      });
+      if (type === "json") console.log(format(type, [record]));
       ended.push({ title, result: record.result, status });
       if (record.result !== "ok") code = Math.max(code, 1);
       if (interrupted || status.state === "stopped" || (failFast && code)) break;
@@ -131,9 +134,7 @@ export async function runAll(send: Sender, { dir, name, setup }: Pick<Project, "
     print(["", ...comparison([...ended, ...skipped]), "(response times in ms)"].join("\n"));
   }
   if (!records.length) return code;
-  // Without the earlier runs, there is still the result of this one.
-  const saved = await readRuns(dir, name).catch(unsaved);
-  if (type === "md" || type === "csv") console.log(format(type, records, saved ?? records));
+  if (type === "md" || type === "csv") console.log(format(type, records));
   if (saved) print(`\nResults: ${shown(runsPath(dir, name))}`);
   return code;
 }

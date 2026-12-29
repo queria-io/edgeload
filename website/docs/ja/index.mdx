@@ -5,7 +5,8 @@ description: 負荷を送るサーバーを用意せずに、コマンド 1 つ�
 
 edgeload は、API やウェブサイトの負荷試験を行うオープンソースのコマンドラインツールです。コマンドを 1 つ実行すると手元の PC からテストが始まります。`--on` を指定すると、同じテストのリクエストを自分のアカウントの Cloudflare Workers または AWS Lambda を使って複数のリージョンから同時に送信します（分散負荷試験）。
 
-![手元の PC から複数リージョンの Runner を起動し、API やサイトにリクエストを送信する構成図](/concept-ja.svg)
+<img src="/intro-ja-light.png" alt="手元の PC からのテストの画面と、東京・バージニア北部・アイルランドから送信したテストのリージョン別のレスポンスタイム" class="dark:hidden" width="3200" height="1800" loading="lazy" />
+<img src="/intro-ja-dark.png" alt="手元の PC からのテストの画面と、東京・バージニア北部・アイルランドから送信したテストのリージョン別のレスポンスタイム" class="hidden dark:block" width="3200" height="1800" loading="lazy" />
 
 ```bash wrap
 # -q: 1 秒あたりのリクエスト数、-z: 送信する時間
@@ -14,27 +15,8 @@ npx edgeload https://edgeload.udus.dev/ -q 50 -z 6s
 
 テストの実行中は、進捗、1 秒あたりのリクエスト数、レスポンスタイムがターミナルに表示されます。
 
-```text
-https://edgeload.udus.dev/
-████████████████████░░░░░░░░░░  4s / 6s
-
-200 requests  49.7 req/s  0.00% errors
-req/s  █████▇█▇
-
-region  requests  req/s  mean  p50  p75  p90  p95  p99  max  errors
-local        200   49.7    23   20   23   32   37   40   43       0
-(response times in ms)
-
-Response time
-  20 ms  102  ■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■
-  22 ms   41  ■■■■■■■■■■■■■■■■
-  25 ms   15  ■■■■■■
-  28 ms    9  ■■■■
-  32 ms   10  ■■■■
-  36 ms   10  ■■■■
-  40 ms   12  ■■■■■
-  43 ms    1  ■
-```
+<img src="/demo-light.gif" alt="ターミナルでのテストの様子。進捗、1 秒あたりのリクエスト数、レスポンスタイムとその分布、終了時の集計" class="dark:hidden" width="1600" height="1200" loading="lazy" />
+<img src="/demo-dark.gif" alt="ターミナルでのテストの様子。進捗、1 秒あたりのリクエスト数、レスポンスタイムとその分布、終了時の集計" class="hidden dark:block" width="1600" height="1200" loading="lazy" />
 
 ## 分散負荷試験
 
@@ -58,7 +40,7 @@ total        100   10.0    54   48   69   82   92  101  118       0
 - URL を 1 つ指定して、すぐにテストする
 - ログインや注文のように複数のリクエストからなる処理を、TypeScript で書く
 - 複数のシナリオを順番に実行し、エラー率が基準を超えたテストを途中で停止する
-- 結果を保存し、過去のテストと 1 つのレポートで比較する
+- テストごとに結果を保存し、表・Markdown・CSV・JSON で出力する
 - レスポンスタイムやエラー率が基準を超えたときに、CI を失敗させる
 
 ## リクエストの送信元

@@ -36,14 +36,11 @@ API キーが必要な場合は、リポジトリのシークレットに登録�
 
 ## プルリクエストでの実行
 
-プルリクエストごとにテストを実行して結果をコメントする例です。`main` の結果を Actions のキャッシュに保存しておき、プルリクエストの結果と比較します。
+プルリクエストごとにテストを実行して結果をコメントする例です。
 
 ```yaml title=".github/workflows/load-test.yml" wrap
 name: Load test
-on:
-  push:
-    branches: [main]
-  pull_request:
+on: pull_request
 
 permissions:
   contents: read
@@ -57,24 +54,14 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 22
-      - uses: actions/cache/restore@v6
-        with:
-          path: results
-          key: load-test-${{ github.run_id }}
-          restore-keys: load-test-
       - run: npx edgeload run
-      - if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+      - if: ${{ !cancelled() }}
         run: npx edgeload report --md | gh pr comment "$PR" --edit-last --create-if-none -F -
         env:
           PR: ${{ github.event.pull_request.number }}
           GH_TOKEN: ${{ github.token }}
-      - if: ${{ !cancelled() && github.event_name == 'push' }}
-        uses: actions/cache/save@v6
-        with:
-          path: results
-          key: load-test-${{ github.run_id }}
 ```
 
-合格条件を満たさない場合も、コメントは投稿され、ジョブは失敗します。比較は、`main` でワークフローを 1 回実行した後から表示されます。フォークからのプルリクエストでは、トークンに書き込み権限がないため、コメントのステップが失敗します。
+合格条件を満たさない場合も、コメントは投稿され、ジョブは失敗します。フォークからのプルリクエストでは、トークンに書き込み権限がないため、コメントのステップが失敗します。
 
 複数のリージョンから送信する場合は、[分散負荷試験](/ja/cloud#ci-での実行)の設定を追加してください。

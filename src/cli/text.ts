@@ -1,6 +1,6 @@
 import { errorRate } from "../outcome";
 import { headline } from "./markdown";
-import { earlierRuns, type RunRecord } from "./record";
+import type { RunRecord } from "./record";
 import { align, results } from "./screen";
 
 const time = (at: string) => `${at.slice(0, 16).replace("T", " ")} UTC`;
@@ -22,21 +22,21 @@ const summary = (shown: RunRecord[]) => {
 };
 
 /** The tables of one run, as at the end of the test. */
-const details = (run: RunRecord, runs: RunRecord[]) => [
+const details = (run: RunRecord) => [
   [run.runId, run.scenario, run.load, time(run.startedAt)].join("  "),
   ...(run.note ? [`Note: ${run.note}`] : []),
   ...(Object.keys(run.labels).length ? [`Labels: ${Object.entries(run.labels).map(([key, value]) => `${key}=${value}`).join(" ")}`] : []),
   "",
   ...results({ total: run, regions: run.regions, endpoints: run.endpoints ?? [], stages: run.stages ?? [], distribution: run.distribution ?? [] }),
   "",
-  headline(run, earlierRuns(run, runs)),
+  headline(run),
 ].join("\n");
 
 /** The runs `shown` for a terminal. One command has the details of each run, several have one line for each run. */
-export function text(shown: RunRecord[], runs: RunRecord[]) {
+export function text(shown: RunRecord[]) {
   const one = new Set(shown.map(({ runId }) => runId)).size === 1;
   return [
     ...(shown.length > 1 ? [[...summary(shown), "(response times in ms)"].join("\n")] : []),
-    ...(one ? shown.map((run) => details(run, runs)) : []),
+    ...(one ? shown.map(details) : []),
   ].join("\n\n");
 }

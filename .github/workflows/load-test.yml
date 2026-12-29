@@ -29,19 +29,9 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
-      - uses: actions/cache/restore@v6
-        with:
-          path: target/results
-          key: load-test-${{ github.run_id }}
-          restore-keys: load-test-
       - run: node dist/cli.js run --config target/edgeload.config.ts
       - if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
         run: node dist/cli.js report --config target/edgeload.config.ts --md | gh pr comment "$PR" --edit-last --create-if-none -F -
         env:
           PR: ${{ github.event.pull_request.number }}
           GH_TOKEN: ${{ github.token }}
-      - if: ${{ !cancelled() && github.event_name == 'push' }}
-        uses: actions/cache/save@v6
-        with:
-          path: target/results
-          key: load-test-${{ github.run_id }}

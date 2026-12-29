@@ -48,7 +48,7 @@ async function main(args: string[]) {
     if (options.list) return console.log(list(shown));
     const others = new Set(chosen.map(({ runId }) => runId)).size - new Set(shown.map(({ runId }) => runId)).size;
     if (others) console.error(`Earlier runs not shown: ${others}. --list lists them, and --all prints every run`);
-    const lines = options.format ? format(options.format, shown, runs) : text(shown, runs).split("\n").map((line) => color(line, process.stdout)).join("\n");
+    const lines = options.format ? format(options.format, shown) : text(shown).split("\n").map((line) => color(line, process.stdout)).join("\n");
     return console.log(lines);
   }
   const project = await openProject(options.config);
