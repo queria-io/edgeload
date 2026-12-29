@@ -14,7 +14,7 @@ description: 結果のデータの構造、レポートの読み方、CSV と JS
 
 | ファイル | 内容 |
 | --- | --- |
-| `runs.jsonl` | すべての実行。1 行が 1 実行の JSON。項目は[結果の項目](/ja/result-fields)を参照 |
+| `runs.jsonl` | すべての実行。1 行が 1 実行の JSON。実行のたびに末尾へ追記し、同じシナリオの過去の実行も `startedAt` とともに残る。項目は[結果の項目](/ja/result-fields)を参照 |
 | `report.md` | `runs.jsonl` から作成した Markdown のレポート |
 
 - URL を直接指定したテストは、`~/.edgeload/url/results/<ホスト名>/` に保存されます

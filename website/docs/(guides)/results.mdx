@@ -14,7 +14,7 @@ description: The structure of the results, how to read the report, and output as
 
 | File | Content |
 | --- | --- |
-| `runs.jsonl` | Every run, as one line of JSON. See [Result fields](/result-fields) |
+| `runs.jsonl` | Every run, as one line of JSON. Each run is appended, so earlier runs of the same scenario stay, each with its `startedAt`. See [Result fields](/result-fields) |
 | `report.md` | The report in Markdown, made from `runs.jsonl` |
 
 - A test of a URL without a config is kept in `~/.edgeload/url/results/<host>/`
