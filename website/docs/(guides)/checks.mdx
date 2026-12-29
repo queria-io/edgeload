@@ -1,11 +1,15 @@
 ---
 title: Setting pass criteria
-description: Decide when a test fails, and check the content of responses
+description: The verdict of a test with pass, check and abortOnErrorRate
 ---
 
-## Limits for response times and errors
+| Setting | What it judges | When it is not met |
+| --- | --- | --- |
+| `pass` | Response times and error rate of the whole run | The scenario fails. The [exit code](/cli#exit-codes) is `1` |
+| `check` | The content of one response | The request counts as a `check_failed` error |
+| `abortOnErrorRate` | The error rate while the test runs | The test stops |
 
-Set the limits of a scenario in `pass`:
+## Thresholds
 
 ```ts
 items: {
@@ -16,13 +20,13 @@ items: {
 },
 ```
 
-This scenario fails when p95 is above 500 ms or the error rate is above 1%. For response times, you can set `p50`, `p75`, `p90`, `p95`, `p99` and `max`.
+The scenario fails when the p95 is above 500 ms or more than 1% of the requests fail. The response times are `p50`, `p75`, `p90`, `p95`, `p99` and `max`.
 
-The limits apply to the results of the whole test. If a scenario fails, the [exit code](/cli#exit-codes) of the command is `1`. Without `pass`, a scenario fails only in cases such as when every request failed.
+Without `pass`, a scenario fails only when every request fails or when the run ends early.
 
 ## Checking responses
 
-A response with a 4xx or 5xx status counts as an error. To also count a response with status 200 but the wrong content, set `check`:
+A 4xx or 5xx status counts as an error. For a 200 response with the wrong content, set `check`.
 
 ```ts
 items: {
@@ -33,17 +37,16 @@ items: {
 },
 ```
 
-If `check` returns `false` or throws, the request counts as the error `check_failed`. In a scenario with `run`, pass it with the request:
+When `check` returns `false` or throws, the request counts as a `check_failed` error. In a scenario with `run`, set it for each request.
 
 ```ts
 await http.get("https://api.example.com/cart", { check: async (res) => (await res.text()).includes("total") });
 ```
 
-The time `check` takes is not part of the response time. After `check` has read the body, `run` can still read it.
+- The time of the check is not part of the response time
+- `run` can still read the body that `check` has read
 
-## Stopping a test early
-
-To stop a test when errors increase, set `abortOnErrorRate`:
+## Stopping early
 
 ```ts
 items: {
@@ -54,4 +57,4 @@ items: {
 },
 ```
 
-This test stops when the error rate is above 20%. It is checked once 100 requests are complete.
+The test stops when more than 20% of the requests fail. The error rate counts once 100 requests are complete.
