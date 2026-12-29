@@ -6,7 +6,7 @@ edgeload is an open-source load testing tool. Give it a URL and it sends request
 
 **[Documentation](https://edgeload.udus.dev)** · [日本語](https://edgeload.udus.dev/ja)
 
-![The terminal during a test from one computer, and a test that sends requests from Tokyo, N. Virginia and Ireland with the response times of each region](https://edgeload.udus.dev/intro.png)
+![The terminal during a test from one computer, and a test that sends requests from Tokyo, N. Virginia and Ireland with the response times of each region](https://edgeload.udus.dev/intro-en.png)
 
 ## Quick Start
 
