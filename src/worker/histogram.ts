@@ -45,6 +45,8 @@ export function quantile(h: Histogram, q: number) {
   for (const [i, count] of h.buckets.entries()) {
     rank -= count;
     if (rank <= 0) {
+      // The last bucket has every value from about a minute up, so only the highest of them is known.
+      if (i === OVERFLOW) return h.max;
       const midpoint = i === 0 ? 0.5 : GROWTH ** (i - 0.5);
       return Math.min(h.max, Math.max(h.min, midpoint));
     }

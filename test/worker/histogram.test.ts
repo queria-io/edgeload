@@ -29,6 +29,8 @@ it("stores sub-millisecond and overflow values", () => {
   expect(quantile(h, 0.5)).toBe(0.5);
   expect(h.buckets.at(-1)).toBe(1);
   expect(h.max).toBe(90_000);
+  // Values beyond the last bucket are not reported as shorter than they were.
+  expect(quantile(h, 0.99)).toBe(90_000);
 });
 
 it("groups the recorded values into a few ranges", () => {

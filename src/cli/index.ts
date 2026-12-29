@@ -48,14 +48,14 @@ async function main(args: string[]) {
   if (options.command === "deploy") {
     const regions = regionsOf(project, project.scenarios, inVpc(project, options.on));
     checkRegions(options.on, regions);
-    if (options.on === "lambda") await deployLambda(aws(awsCredentials()), project, awsRegions(regions), options.yes);
+    if (options.on === "lambda") await deployLambda(aws(awsCredentials()), project, awsRegions(regions), options.yes, true);
     else await deploy(project, options.yes);
     return console.log(`Ready. Start the test with: ${COMMAND} run --on ${options.on}`);
   }
   if (options.command === "delete") {
-    if (options.on === "lambda") await undeployLambda(aws(awsCredentials()), project, awsRegions(regionsOf(project, project.scenarios, inVpc(project, "lambda"))));
-    else await undeploy(project);
-    return console.log(`Deleted ${project.settings.name} from your account`);
+    const deleted = options.on === "lambda" ? await undeployLambda(aws(awsCredentials()), project, awsRegions(regionsOf(project, project.scenarios, inVpc(project, "lambda"))))
+      : await undeploy(project);
+    return console.log(`Deleted ${deleted} from your account`);
   }
   const unknown = options.names.find((name) => !project.scenarios.includes(name));
   if (unknown !== undefined) throw new Error(`Unknown scenario ${unknown}. The config has: ${project.scenarios.join(", ")}`);

@@ -51,6 +51,8 @@ npx edgeload delete --on lambda
 
 After a test of a single URL, add `--config ~/.edgeload/url/edgeload.config.js`. The results on your computer are not deleted.
 
+One folder creates one Worker or one set of functions. To change `name` in the config, or to use another account, run `edgeload delete` first. `--on` stops with an error until then, so that nothing stays in the account that `edgeload delete` no longer finds.
+
 `--on` also creates `.edgeload/` next to the config file. It contains data such as the token for the connection, so do not commit it to Git. edgeload adds it to `.gitignore`.
 
 ## Choosing regions

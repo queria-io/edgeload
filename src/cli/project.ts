@@ -148,7 +148,7 @@ export function readConfig(config: Config): Pick<Project, "name" | "settings" | 
   });
   const allHosts = [...new Set([...hosts, ...urlHosts])];
   if (!allHosts.length) throw new Error("Expected hosts to list the hostnames that run sends requests to");
-  return { name: name ?? allHosts[0] ?? "", settings: { name: workerName(name), hosts: allHosts, accountId, secrets, ...(send && { send }), ...(lambda && { lambda }), ...(pause !== undefined && { pause }) }, setup, scenarios: Object.keys(scenarios) };
+  return { name: name ?? allHosts[0] ?? "", settings: { name: workerName(name ?? allHosts[0]), hosts: allHosts, accountId, secrets, ...(send && { send }), ...(lambda && { lambda }), ...(pause !== undefined && { pause }) }, setup, scenarios: Object.keys(scenarios) };
 }
 
 export function readSecrets({ secrets }: Pick<Settings, "secrets">, env: NodeJS.ProcessEnv = process.env): Record<string, string> {

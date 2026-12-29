@@ -41,11 +41,21 @@ const TRUST = {
   Statement: [{ Effect: "Allow", Principal: { Service: "lambda.amazonaws.com" }, Action: "sts:AssumeRole" }],
 };
 
-/** The regions with a function and the version of each, as far as this computer knows. */
-type Deployed = Record<string, string>;
+/** What this folder has deployed, as far as this computer knows. */
+interface Deployed {
+  /** The AWS account and the name of the functions. Unknown for a deploy of edgeload 0.10. */
+  account?: string;
+  name?: string;
+  /** The regions with a function and the version of each. */
+  functions: Record<string, string>;
+}
 
 const statePath = (dir: string) => join(dir, ".edgeload", "lambda.json");
-const readState = async (dir: string): Promise<Deployed> => JSON.parse(await readOptional(statePath(dir)) ?? "{}");
+const readState = async (dir: string): Promise<Deployed> => {
+  const saved = JSON.parse(await readOptional(statePath(dir)) ?? "{}");
+  // edgeload 0.10 saved only the functions.
+  return typeof saved.functions === "object" ? saved : { functions: saved };
+};
 const saveState = async (dir: string, state: Deployed) => {
   await ensureStateDir(dir);
   await writeFile(statePath(dir), JSON.stringify(state) + "\n");
@@ -110,39 +120,51 @@ async function ensureRole({ query }: Aws, name: string, vpc: boolean) {
   return arn;
 }
 
+/** The number of the AWS account of the credentials. */
+const accountOf = async ({ query }: Aws) => /<Account>(\d+)<\/Account>/.exec(await query("sts", { Action: "GetCallerIdentity" }))?.[1] ?? "";
+
 /** Its number, its alias if there is one, and the profile, so that nobody deploys to the account of another company by mistake. */
-async function describeAccount({ query }: Aws) {
-  const [identity, aliases] = await Promise.all([
-    query("sts", { Action: "GetCallerIdentity" }),
-    // Not everyone may read the alias.
-    query("iam", { Action: "ListAccountAliases" }).catch(() => ""),
-  ]);
+async function describeAccount({ query }: Aws, account: string) {
+  // Not everyone may read the alias.
+  const aliases = await query("iam", { Action: "ListAccountAliases" }).catch(() => "");
   const alias = /<member>([^<]+)<\/member>/.exec(aliases)?.[1];
   const from = process.env.AWS_ACCESS_KEY_ID ? "from AWS_ACCESS_KEY_ID" : `profile ${process.env.AWS_PROFILE ?? "default"}`;
-  return `${/<Account>(\d+)<\/Account>/.exec(identity)?.[1]} (${alias ? `${alias}, ` : ""}${from})`;
+  return `${account} (${alias ? `${alias}, ` : ""}${from})`;
 }
 
-/** A new role takes some seconds until Lambda can use it. */
-async function create(aws: Aws, region: string, body: Record<string, unknown>) {
+/** A new role or a new permission of it takes some seconds until Lambda can use it. */
+async function settled<T>(work: () => Promise<T>) {
   const until = Date.now() + ACTIVE_MS;
   for (;;) {
     try {
-      return await aws.lambda(region, "POST", "/2015-03-31/functions", body);
+      return await work();
     } catch (error) {
-      if (!(error instanceof AwsError && error.message.includes("cannot be assumed")) || Date.now() >= until) throw error;
+      if (!(error instanceof AwsError && /cannot be assumed|does not have permissions/.test(error.message)) || Date.now() >= until) throw error;
       await delay(1_000);
     }
   }
 }
 
+/** One folder deploys one set of functions, so that edgeload delete finds everything it has created. */
+function sameDeployment({ account, name, functions }: Deployed, now: { account: string; name: string }) {
+  if (!Object.keys(functions).length) return;
+  const elsewhere = account !== undefined && account !== now.account;
+  if (!elsewhere && (name === undefined || name === now.name)) return;
+  throw new Error(`This folder has deployed ${name ?? now.name}${elsewhere ? ` to the AWS account ${account}, and your credentials are of ${now.account}` : `, and the config now names ${now.name}`}. ` +
+    `Delete it first with edgeload delete --on lambda${elsewhere ? ", with the credentials of that account" : ""}`);
+}
+
 /** Creates or updates the function in the regions that do not have this version yet. */
-export async function deployLambda(aws: Aws, project: Project, regions: AwsRegion[], yes: boolean) {
+export async function deployLambda(aws: Aws, project: Project, regions: AwsRegion[], yes: boolean, force = false) {
   const { dir, file, settings: { name, hosts, lambda: { role, vpc } = {} } } = project;
   const outside = vpc && regions.filter((region) => !vpc[region]);
   if (outside?.length) throw new Error(`lambda.vpc has no subnets for ${outside.join(", ")}. Add them, or choose the regions with --region`);
-  const state = await readState(dir);
+  const { functions: state, ...saved } = await readState(dir);
+  const account = await accountOf(aws);
+  sameDeployment({ ...saved, functions: state }, { account, name });
   const current = fingerprint(project);
-  const missing = regions.filter((region) => state[region] !== current);
+  // The functions can differ from what this computer knows, for example after a deploy from another one.
+  const missing = force ? regions : regions.filter((region) => state[region] !== current);
   if (!missing.length) return;
 
   // Inside a VPC, a host can have an internal name or an IP address.
@@ -155,7 +177,7 @@ export async function deployLambda(aws: Aws, project: Project, regions: AwsRegio
   if (added.length) {
     await confirm([
       "This creates in your AWS account:",
-      `  Account:   ${await describeAccount(aws)}`,
+      `  Account:   ${await describeAccount(aws, account)}`,
       `  Functions: ${name} in ${added.join(", ")}`,
       role ? `  IAM role:  none, the functions use ${role}`
         : `  IAM role:  ${name} (${vpc ? "may only create network interfaces in the VPC" : "without permissions"})`,
@@ -167,7 +189,7 @@ export async function deployLambda(aws: Aws, project: Project, regions: AwsRegio
   console.error(vpc ? "Deploying to AWS Lambda. AWS takes a few minutes to connect a function to a VPC" : "Deploying to AWS Lambda");
   // Saved first, so that edgeload delete also finds what an interrupted deploy has created.
   const known = { ...state, ...Object.fromEntries(missing.map((region) => [region, ""])) };
-  await saveState(dir, known);
+  await saveState(dir, { account, name, functions: known });
   const Role = role ?? await ensureRole(aws, name, vpc !== undefined);
   const Environment = { Variables: { ALLOWED_HOSTS: allowed.join(","), DEPLOYED: current } };
   const results = await Promise.allSettled(missing.map(async (region) => {
@@ -176,29 +198,30 @@ export async function deployLambda(aws: Aws, project: Project, regions: AwsRegio
       await waitUntilActive(aws, region, name, timeout);
       await aws.lambda(region, "PUT", `${path}/code`, { ZipFile, Architectures: [ARCHITECTURE] });
       await waitUntilActive(aws, region, name, timeout);
-      await aws.lambda(region, "PUT", `${path}/configuration`, { ...FUNCTION, Role, Environment, VpcConfig: vpcConfig(region) });
+      await settled(() => aws.lambda(region, "PUT", `${path}/configuration`, { ...FUNCTION, Role, Environment, VpcConfig: vpcConfig(region) }));
     } else {
-      await create(aws, region, { ...FUNCTION, FunctionName: name, Role, Environment, Architectures: [ARCHITECTURE], Code: { ZipFile }, ...(vpc && { VpcConfig: vpcConfig(region) }) });
+      await settled(() => aws.lambda(region, "POST", "/2015-03-31/functions",
+        { ...FUNCTION, FunctionName: name, Role, Environment, Architectures: [ARCHITECTURE], Code: { ZipFile }, ...(vpc && { VpcConfig: vpcConfig(region) }) }));
     }
     await waitUntilActive(aws, region, name, timeout);
   }));
   for (const result of results) if (result.status === "rejected") throw result.reason;
-  await saveState(dir, { ...known, ...Object.fromEntries(missing.map((region) => [region, current])) });
+  await saveState(dir, { account, name, functions: { ...known, ...Object.fromEntries(missing.map((region) => [region, current])) } });
 }
 
 /** How many network interfaces Lambda still keeps in a VPC for the functions of a name. */
-const interfaces = async (aws: Aws, name: string, regions: string[]) =>
-  (await Promise.all(regions.map((region) => aws.ec2(region, {
+const interfaces = async (aws: Aws, name: string, regions: { region: string; known: boolean }[]) =>
+  (await Promise.all(regions.map(({ region, known }) => aws.ec2(region, {
     Action: "DescribeNetworkInterfaces", "Filter.1.Name": "description", "Filter.1.Value.1": `AWS Lambda VPC ENI-${name}`,
     // One that Lambda could not delete is no longer of this type, and stays until somebody deletes it.
     "Filter.2.Name": "interface-type", "Filter.2.Value.1": "lambda",
-  })))).reduce((count, xml) => count + (xml.match(/<networkInterfaceId>/g)?.length ?? 0), 0);
+  }).catch(unlessKnown(known, ""))))).reduce((count, xml) => count + (xml.match(/<networkInterfaceId>/g)?.length ?? 0), 0);
 
 /**
  * Waits until Lambda has deleted its network interfaces. Lambda deletes them with the permissions of the role,
  * so a role deleted earlier leaves them in the VPC.
  */
-async function interfacesGone(aws: Aws, name: string, regions: string[], { everyMs = 15_000, forMs = 30 * 60_000 } = {}) {
+async function interfacesGone(aws: Aws, name: string, regions: { region: string; known: boolean }[], { everyMs = 15_000, forMs = 30 * 60_000 } = {}) {
   const until = Date.now() + forMs;
   const left = async (told: boolean): Promise<void> => {
     if (!await interfaces(aws, name, regions)) return;
@@ -210,11 +233,20 @@ async function interfacesGone(aws: Aws, name: string, regions: string[], { every
   await left(false);
 }
 
-/** Deletes the functions and the role. */
-export async function undeployLambda(aws: Aws, { dir, settings: { name, lambda } }: Project, regions: AwsRegion[], waiting?: { everyMs?: number; forMs?: number }) {
-  const state = await readState(dir);
-  const all = [...new Set([...Object.keys(state), ...regions])];
-  await Promise.all(all.map((region) => aws.lambda(region, "DELETE", functionPath(name)).catch(unless("ResourceNotFoundException"))));
+/** A region that is only in the config may be one that the account does not use, where AWS refuses every call. */
+const unlessKnown = <T>(known: boolean, fallback: T) => (error: unknown) => {
+  if (known || !(error instanceof AwsError)) throw error;
+  return fallback;
+};
+
+/** Deletes the functions and the role that this folder has deployed. Returns their name. */
+export async function undeployLambda(aws: Aws, { dir, settings, settings: { lambda } }: Project, regions: AwsRegion[], waiting?: { everyMs?: number; forMs?: number }) {
+  const { functions: state, account, name = settings.name } = await readState(dir);
+  const now = await accountOf(aws);
+  if (account !== undefined && account !== now) throw new Error(`This folder has deployed ${name} to the AWS account ${account}, and your credentials are of ${now}. Use the credentials of that account`);
+  const all = [...new Set([...Object.keys(state), ...regions])].map((region) => ({ region, known: Object.hasOwn(state, region) }));
+  await Promise.all(all.map(({ region, known }) =>
+    aws.lambda(region, "DELETE", functionPath(name)).catch(unless("ResourceNotFoundException")).catch(unlessKnown(known, undefined))));
   // A role of the config is not edgeload's to delete.
   if (!lambda?.role) {
     const inVpc = await aws.query("iam", { Action: "GetRolePolicy", RoleName: name, PolicyName: VPC_ACCESS.PolicyName }).catch(unless("NoSuchEntity"));
@@ -223,7 +255,8 @@ export async function undeployLambda(aws: Aws, { dir, settings: { name, lambda }
     await aws.query("iam", { Action: "DetachRolePolicy", RoleName: name, PolicyArn: VPC_POLICY }).catch(unless("NoSuchEntity"));
     await aws.query("iam", { Action: "DeleteRole", RoleName: name }).catch(unless("NoSuchEntity"));
   }
-  await saveState(dir, {});
+  await saveState(dir, { functions: {} });
+  return name;
 }
 
 /** The test is sent in parts of this length, each by new invocations. So the load ends soon after Ctrl+C, or when this computer is gone. */
@@ -268,7 +301,7 @@ export const lambda = (aws: Aws, { dir, config, settings }: Project): Sender => 
   if (concurrency !== undefined && concurrency < regions.length) throw new Rejected(`Invalid concurrency: expected at least ${regions.length}, one for each region`);
   const runners = Math.max(1, Math.ceil(concurrency === undefined ? maxRate / regions.length / ratePerRunner : concurrency / regions.length / MAX_IN_FLIGHT));
   const values = { ...readSecrets(settings), ...request.values };
-  const deployed = await readState(dir);
+  const { functions: deployed } = await readState(dir);
   const offsets = await Promise.all(regions.map(async (region) => {
     // The instances of one part are still busy when those of the next one start.
     const instances = 2 * runners;
