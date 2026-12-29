@@ -7,6 +7,7 @@ New versions may add fields and columns. The existing ones keep their name, unit
 
 | CSV | JSON | Meaning |
 | --- | --- | --- |
+| `run_id` | `runId` | ID of the `edgeload run`: the time it started, in UTC, such as `20261229T013000`. The same for all its scenarios |
 | `started_at`, `ended_at` | `startedAt`, `endedAt` | When requests were sent, in UTC. Use them to find the CPU or the memory of the target in your monitoring |
 | `name`, `scenario`, `note` | `name`, `scenario`, `note` | Name of the test, name of the scenario or the URL, and your note |
 | `label_<key>` | `labels.<key>` | Your labels |
@@ -20,7 +21,7 @@ New versions may add fields and columns. The existing ones keep their name, unit
 | `skipped_iterations` | `droppedIterations` | Iterations that could not start on time |
 | `result`, `reason` | `result`, `reason` | `ok`, `failed`, `aborted` or `stopped`, and why |
 
-The JSON also has the numbers of each region (`regions`) and endpoint (`endpoints`), the numbers of each stage of a run with `stages` (`stages`: `load`, `requests`, `errors`, `latencyMs`), the course of the test (`series`) and the time the command started, which its scenarios share (`batch`).
+The JSON also has the numbers of each region (`regions`) and endpoint (`endpoints`), the numbers of each stage of a scenario with `stages` (`stages`: `load`, `requests`, `errors`, `latencyMs`), the course of the test (`series`).
 
 ## Kinds of errors
 

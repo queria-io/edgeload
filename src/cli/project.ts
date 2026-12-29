@@ -6,8 +6,6 @@ import type { Config } from "../config";
 import { BINDINGS } from "../protocol";
 import { isAws, milliseconds, validate } from "../worker/options";
 import { importModule, ROOT } from "./root";
-import { checkReports, type Reports } from "./reports";
-import { checkSend } from "./send";
 
 const CONFIGS = ["edgeload.config.ts", "edgeload.config.js", "edgeload.config.mts", "edgeload.config.mjs"];
 
@@ -34,7 +32,6 @@ export interface Settings {
   hosts: string[];
   accountId?: string;
   secrets: string[];
-  send?: Config["send"];
   lambda?: Config["lambda"];
   pause?: string;
 }
@@ -48,8 +45,6 @@ export interface Project {
   /** Names of the scenarios, in the order of the config. */
   scenarios: string[];
   setup: Config["setup"];
-  /** The reports of the config, beside the report of edgeload. */
-  reports?: Reports;
   config: Pick<Config, "scenarios">;
   /** The bundled config, to tell whether it has changed. */
   code: string;
@@ -112,8 +107,16 @@ function checkLambda(lambda: Config["lambda"]) {
   }
 }
 
-export function readConfig(config: Config): Pick<Project, "name" | "settings" | "scenarios" | "setup" | "reports"> {
-  const { setup, name, hosts = [], accountId, secrets = [], send, reports, lambda, pause, scenarios } = config ?? {};
+function checkLabels(labels: unknown) {
+  if (labels === undefined) return;
+  const entries = typeof labels === "object" && labels !== null ? Object.entries(labels) : undefined;
+  if (!entries?.every(([key, value]) => /^[\w.-]+$/.test(key) && typeof value === "string")) {
+    throw new Error('Expected labels to be names with text, such as { api: "search" }');
+  }
+}
+
+export function readConfig(config: Config): Pick<Project, "name" | "settings" | "scenarios" | "setup"> {
+  const { setup, name, hosts = [], accountId, secrets = [], lambda, pause, scenarios } = config ?? {};
   if (name !== undefined && !(typeof name === "string" && /^[a-z0-9][a-z0-9.-]*$/.test(name))) {
     throw new Error("Expected name to have only lowercase letters, digits, dots and hyphens");
   }
@@ -127,8 +130,6 @@ export function readConfig(config: Config): Pick<Project, "name" | "settings" | 
     typeof secret === "string" && /^[A-Za-z_]\w*$/.test(secret) && !RESERVED.includes(secret))) {
     throw new Error(`Expected secrets to be names of environment variables, other than ${RESERVED.join(", ")}`);
   }
-  checkSend(send);
-  checkReports(reports);
   checkLambda(lambda);
   if (pause !== undefined) {
     try { milliseconds(pause); } catch { throw new Error("Expected pause to be a duration such as 30s"); }
@@ -137,8 +138,9 @@ export function readConfig(config: Config): Pick<Project, "name" | "settings" | 
   if (!scenarios || typeof scenarios !== "object" || !Object.keys(scenarios).length) {
     throw new Error("Expected the config to export scenarios as its default export");
   }
-  const urlHosts = Object.entries(scenarios).flatMap(([scenario, { url, headers, check, run, ...options }]) => {
+  const urlHosts = Object.entries(scenarios).flatMap(([scenario, { url, headers, check, run, labels, ...options }]) => {
     try {
+      checkLabels(labels);
       validate(options);
       if ((url === undefined) === (run === undefined)) throw new Error("Expected either url or run");
       if (run && headers) throw new Error("Set the headers of each request in run");
@@ -152,7 +154,7 @@ export function readConfig(config: Config): Pick<Project, "name" | "settings" | 
   });
   const allHosts = [...new Set([...hosts, ...urlHosts])];
   if (!allHosts.length) throw new Error("Expected hosts to list the hostnames that run sends requests to");
-  return { name: name ?? allHosts[0] ?? "", settings: { name: workerName(name ?? allHosts[0]), hosts: allHosts, accountId, secrets, ...(send && { send }), ...(lambda && { lambda }), ...(pause !== undefined && { pause }) }, setup, ...(reports && { reports }), scenarios: Object.keys(scenarios) };
+  return { name: name ?? allHosts[0] ?? "", settings: { name: workerName(name ?? allHosts[0]), hosts: allHosts, accountId, secrets, ...(lambda && { lambda }), ...(pause !== undefined && { pause }) }, setup, scenarios: Object.keys(scenarios) };
 }
 
 export function readSecrets({ secrets }: Pick<Settings, "secrets">, env: NodeJS.ProcessEnv = process.env): Record<string, string> {

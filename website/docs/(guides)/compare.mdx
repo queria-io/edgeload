@@ -3,7 +3,7 @@ title: Scenario comparison
 description: Run several scenarios one after another, each with its own result and verdict
 ---
 
-`edgeload run` runs the scenarios of the config in order, one at a time. Each scenario is a run of its own: one line in `runs.jsonl`, one row in the report, and one verdict. A comparison follows the last one.
+`edgeload run` runs the scenarios of the config in order, one at a time. Each scenario has a result of its own: one line in `runs.jsonl`, one row in the report, and one verdict. A comparison follows the last one.
 
 ```ts title="edgeload.config.ts"
 import { defineConfig } from "edgeload";
@@ -34,8 +34,38 @@ export default defineConfig({
 
 [Load profiles](/load) describes `stages`.
 
+## Parameters and labels
+
+The config is TypeScript, so a function with arguments makes the scenarios that differ in a value. `labels` of a scenario are kept with each of its results, and `report --label` finds the results of several scenarios together.
+
+```ts title="edgeload.config.ts"
+import { defineConfig, type Http } from "edgeload";
+
+const order = (items: number, rate: number) => ({
+  rate, duration: "3m",
+  labels: { case: "order", items: `${items}` },
+  run: async (http: Http) => {
+    const cart = await (await http.post("https://api.example.com/carts", "{}")).json();
+    for (let i = 0; i < items; i++) await http.post(`https://api.example.com/carts/${cart.id}/items`, `{"sku":${i}}`);
+    await http.post(`https://api.example.com/carts/${cart.id}/order`, "{}");
+  },
+});
+
+export default defineConfig({
+  name: "shop",
+  hosts: ["api.example.com"],
+  scenarios: { "order-1": order(1, 10), "order-5": order(5, 10), "order-5-fast": order(5, 50) },
+});
+```
+
+```bash
+npx edgeload report --label case=order --all --csv
+```
+
+The arguments work with `--on` too. `--label` of the command adds to the labels of the scenario and replaces one with the same name.
+
 ## Options
 
 - `edgeload run rate-100` runs only the scenarios you name
 - `--fail-fast` stops after the first scenario that fails
-- `--note "after the fix"` and `--label version=1.2` mark the runs, so that the report can tell them apart
+- `--note "after the fix"` and `--label version=1.2` mark the run, so that the report can tell them apart

@@ -7,6 +7,7 @@ const oneDecimal = (value: number | undefined) => value === undefined ? undefine
 
 /** Other tools read the columns by name, so they are only added, never renamed. */
 const columns = (run: RunRecord): Record<string, Cell> => ({
+  run_id: run.runId,
   started_at: run.startedAt,
   ended_at: run.endedAt,
   name: run.name,

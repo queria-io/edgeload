@@ -1,6 +1,6 @@
 # <picture><source media="(prefers-color-scheme: dark)" srcset="https://edgeload.udus.dev/wordmark-dark.svg"><img src="https://edgeload.udus.dev/wordmark-light.svg" alt="edgeload" height="48"></picture>
 
-**Distributed load testing with one command, without setting up servers to send the load. Share the results on Slack or a pull request.**
+**Distributed load testing with one command, without setting up servers to send the load. The results come out as JSON, CSV or Markdown, to pipe to other tools.**
 
 edgeload is an open-source load testing tool. Give it a URL and it sends requests from your computer. With `--on`, the same test sends them from several regions at once (distributed load testing), using Cloudflare Workers or AWS Lambda in your own account.
 
@@ -33,14 +33,14 @@ region  requests  req/s  mean  p50  p75  p90  p95  p99  max  errors
 local        100   10.0    50   35   45   76   93  287  372       0
 (response times in ms)
 
-Report: ~/.edgeload/url/results/edgeload.udus.dev/report.md (data: runs.jsonl)
+Results: ~/.edgeload/url/results/edgeload.udus.dev/runs.jsonl
 ```
 
-Change the rate and the length with `-q` and `-z`, and print all runs so far as a report:
+Change the rate and the length with `-q` and `-z`, and print all runs so far:
 
 ```sh
 npx edgeload https://api.example.com/v1/x -q 100 -z 1m
-npx edgeload report https://api.example.com/v1/x
+npx edgeload report https://api.example.com/v1/x --all
 ```
 
 The results stay on your computer. Nothing is uploaded.
@@ -59,8 +59,8 @@ This needs a target with a public domain name, and a Cloudflare account on the *
 - [Write scenarios](https://edgeload.udus.dev/scenarios) in `edgeload.config.ts`, also [behind a login](https://edgeload.udus.dev/logins)
 - [Find the limit with a rising load](https://edgeload.udus.dev/load), with the result of each stage, or [compare several loads](https://edgeload.udus.dev/compare) in one command
 - [Set pass criteria](https://edgeload.udus.dev/checks) and [run in CI](https://edgeload.udus.dev/ci)
-- [Send the results](https://edgeload.udus.dev/sharing) to Slack, a pull request, Datadog or your own destination, such as a spreadsheet
-- [Read the results](https://edgeload.udus.dev/results) as Markdown, CSV or JSON Lines, and [make your own reports](https://edgeload.udus.dev/reports) from them
+- [Pipe the results](https://edgeload.udus.dev/sharing) to a pull request, Slack, Datadog or a spreadsheet
+- [Read the results](https://edgeload.udus.dev/results) as Markdown, CSV or JSON Lines, and [make your own reports](https://edgeload.udus.dev/reports) from the JSON
 - [Measure response times by region](https://edgeload.udus.dev/regions) and [test hosts on a private network](https://edgeload.udus.dev/private-network)
 - [Let an AI agent write and run the tests](https://edgeload.udus.dev/ai-agents): `npx skills add udus122/edgeload`
 

@@ -9,11 +9,12 @@ import { cloud } from "./cloud";
 import { isExample } from "./guard";
 import { awsRegions, deployLambda, lambda, undeployLambda, vpcRegions } from "./lambda";
 import { local } from "./local";
-import { lastBatches } from "./record";
-import { format, readRuns } from "./report";
+import { lastBatches, ofBatch, withLabels } from "./record";
+import { format, list, readRuns } from "./report";
 import { COMMAND } from "./root";
 import { runAll } from "./run";
-import { sendTo } from "./send";
+import { color } from "./screen";
+import { text } from "./text";
 import { isAws, milliseconds, validate } from "../worker/options";
 import type { Region } from "../protocol";
 
@@ -37,12 +38,18 @@ async function main(args: string[]) {
     const { dir, name, settings } = options.url ? await urlProject(options.url) : await openProject(options.config);
     const runs = await readRuns(dir, name);
     if (!runs.length) throw new Error(`${name} has no runs yet`);
-    const shown = options.last ? lastBatches(runs, options.last) : runs;
-    const { send } = options;
-    if (options.format || !send.length) console.log(format(options.format ?? "md", shown, runs));
-    const failed = await (await sendTo(send, settings.send))(shown, runs);
-    if (failed.length) throw new Error(failed.join("\n"));
-    return;
+    const target = options.url ? new URL(options.url) : undefined;
+    // A URL with a path shows that URL only; without one, every URL of the host.
+    const about = withLabels(target && target.pathname !== "/" ? runs.filter(({ scenario }) => scenario === target.href) : runs, options.labels ?? {});
+    const named = options.scenarios ? about.filter(({ scenario }) => options.scenarios?.includes(scenario)) : about;
+    const chosen = options.id ? ofBatch(named, options.id) : named;
+    if (!chosen.length) throw new Error(`No run matches. See the runs with ${COMMAND} report --list`);
+    const shown = options.last ? lastBatches(chosen, options.last) : chosen;
+    if (options.list) return console.log(list(shown));
+    const others = new Set(chosen.map(({ runId }) => runId)).size - new Set(shown.map(({ runId }) => runId)).size;
+    if (others) console.error(`Earlier runs not shown: ${others}. --list lists them, and --all prints every run`);
+    const lines = options.format ? format(options.format, shown, runs) : text(shown, runs).split("\n").map((line) => color(line, process.stdout)).join("\n");
+    return console.log(lines);
   }
   const project = await openProject(options.config);
   if (options.command === "deploy") {
@@ -70,16 +77,16 @@ const regionsOf = ({ config }: Project, names: string[], fallback?: Region[]) =>
 /** With a VPC in the config, Lambda sends from its regions. */
 const inVpc = (project: Project, on?: string) => on === "lambda" ? vpcRegions(project)?.filter(isAws) : undefined;
 
-async function start(project: Project, { overrides, note, labels, format, failFast, pause, send, on, yes }: RunFlags, runs: { scenario: string; title: string; hint?: string }[]) {
+async function start(project: Project, { overrides, note, labels, format, failFast, pause, on, yes }: RunFlags, runs: { scenario: string; title: string; hint?: string }[]) {
   const { dir, config, settings } = project;
   const example = settings.hosts.find(isExample);
   if (example) throw new Error(`${example} is only an example in the documentation. Use the URL of your website or API, or https://edgeload-target.udus.workers.dev/ to try edgeload`);
   const wait = pause ?? settings.pause;
-  const output = { format, failFast, send: await sendTo(send, settings.send), ...(wait !== undefined && { pauseMs: milliseconds(wait) }) };
+  const output = { format, failFast, ...(wait !== undefined && { pauseMs: milliseconds(wait) }) };
   const vpc = inVpc(project, on);
   // A scenario without regions would send from the default ones, where the VPC is not.
   const planned = runs.map((run) => ({
-    ...run, note, labels,
+    ...run, note, labels: { ...config.scenarios[run.scenario]?.labels, ...labels },
     overrides: vpc && !overrides.regions && !config.scenarios[run.scenario]?.regions ? { ...overrides, regions: vpc } : overrides,
   }));
   if (!on) return runAll(local({ config, hosts: settings.hosts, secrets: readSecrets(settings) }), project, planned, output);

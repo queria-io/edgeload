@@ -8,21 +8,24 @@ description: 結果のデータの構造、レポートの読み方、CSV と JS
 | 単位 | 内容 | 保存される形 |
 | --- | --- | --- |
 | テスト | 設定ファイルの `name`。実行をまとめる単位 | `results/<name>/` |
-| コマンド | `edgeload run` 1 回。実行は同じ `batch` を持つ | |
-| 実行 | シナリオ 1 つの結果 | `runs.jsonl` の 1 行 |
-| 段階 | `stages` の 1 つ。実行の内訳 | 行の中の `stages` |
+| 実行 | `edgeload run` 1 回。ID は開始日時（UTC）で、`20261229T013000` の形式 | 各行の `runId` |
+| 結果 | 実行の中のシナリオ 1 つの計測値 | `runs.jsonl` の 1 行 |
+| 段階 | `stages` の 1 つ。結果の内訳 | 行の中の `stages` |
 
 | ファイル | 内容 |
 | --- | --- |
-| `runs.jsonl` | すべての実行。1 行が 1 実行の JSON。実行のたびに末尾へ追記し、同じシナリオの過去の実行も `startedAt` とともに残る。項目は[結果の項目](/ja/result-fields)を参照 |
-| `report.md` | `runs.jsonl` から作成した Markdown のレポート |
+| `runs.jsonl` | すべての結果。1 行が 1 つの結果の JSON。実行のたびに末尾へ追記し、過去の実行の結果も `runId` とともに残る。項目は[結果の項目](/ja/result-fields)を参照 |
 
 - URL を直接指定したテストは、`~/.edgeload/url/results/<ホスト名>/` に保存されます
 - リクエストのヘッダー、レスポンスの本文、`secrets` の値は保存されません。`results/` は Git にコミットできます
 
 ## レポート
 
-```markdown title="results/shop/report.md"
+```bash
+npx edgeload report --md
+```
+
+```markdown
 # Load test of shop
 
 Latest test: 2026-12-27 08:40 UTC, インデックスを追加
@@ -32,9 +35,10 @@ Latest test: 2026-12-27 08:40 UTC, インデックスを追加
 | items | p95 is 212 ms (earlier runs: 455–480 ms) | 212 | 455–480 | 0.00% | 0.00% |
 ```
 
-- 最初の表は、最後のコマンドの結果です
+- 最初の表は、最後の実行の結果です
 - `Earlier` は、同じシナリオ・負荷・リージョンの過去の実行（最大 5 回）の最小値と最大値です
-- 表の下に、すべての実行の一覧と、最後のコマンドの詳細（エラーの種類、エンドポイント別、段階別、レスポンスタイムの推移）が続きます
+- レポートは毎回 `runs.jsonl` から作成し、ファイルには保存しません。保存するには `npx edgeload report --md > report.md` とリダイレクトします
+- 表の下に、結果の一覧と、最後の実行の詳細（エラーの種類、エンドポイント別、段階別、レスポンスタイムの推移）が続きます
 
 レスポンスタイムは実行のたびに変わり、手元からの送信では PC の回線の影響も受けます。変更の効果は、2〜3 回実行して、過去の範囲から外れているかどうかで判断してください。
 
@@ -44,7 +48,7 @@ Latest test: 2026-12-27 08:40 UTC, インデックスを追加
 npx edgeload run --note "インデックスを追加" --label version=1.4.2
 ```
 
-`--note` と `--label` は、実行に記録されます。
+`--note` と `--label` は、その実行のすべての結果に記録されます。シナリオのラベルは、設定ファイルの [`labels`](/ja/compare#パラメータとラベル) にも指定できます。
 
 ## エンドポイント別の結果
 
@@ -74,15 +78,34 @@ await http.get(`https://api.example.com/users/${user}`, { name: "GET /users/{use
 
 ## 出力
 
+`edgeload report` は、保存済みの結果を標準出力に出力します。リクエストは送信しません。絞り込みで対象の結果を、形式で出力の形を指定します。
+
+| 絞り込み | 出力する結果 |
+| --- | --- |
+| なし | 直近の実行 |
+| ID（`20261229T013000`） | その ID の実行。ID は実行の開始日時（年月日と時分秒、UTC） |
+| `--last 5` | 最後の 5 回の実行 |
+| `--all` | テストのすべての実行 |
+| シナリオ名（`items cart`） | そのシナリオの結果 |
+| `--label version=2` | そのラベルを持つ結果。複数指定するとすべてを満たす結果 |
+| URL | URL を直接指定したテスト。パスがあればその URL だけ、なければホスト全体 |
+
+| 形式 | 出力 |
+| --- | --- |
+| なし | ターミナル用の表。実行が 1 つならシナリオごとの詳細、複数なら 1 つの結果が 1 行 |
+| `--md` | Markdown の[レポート](#レポート) |
+| `--csv` | 1 行に 1 つの結果 |
+| `--json` | 1 行に 1 つの結果の JSON。項目は[結果の項目](/ja/result-fields)を参照 |
+
 ```bash
-npx edgeload report            # Markdown
-npx edgeload report --last 5   # 最後の 5 コマンド
-npx edgeload report --csv      # CSV
-npx edgeload report --json     # 1 行に 1 実行の JSON
-npx edgeload report https://api.example.com/items   # URL を直接指定したテスト
+npx edgeload report                          # 直近の実行
+npx edgeload report items --last 5           # 最後の 5 回の実行のシナリオ items
+npx edgeload report 20261229T013000 --md     # 特定の実行を Markdown で
+npx edgeload report --label version=2 --all --csv
+npx edgeload report --all --json | jq 'select(.result != "ok")'
 ```
 
-`edgeload report` は保存済みの結果を出力し、リクエストは送信しません。
+シナリオ名・`--label`・URL は、ID・`--last`・`--all` と組み合わせられます。どれも指定しない場合は、絞り込んだ中の直近の実行を出力します。`--list` は、結果の一覧を実行の ID・メモ・ラベルとともに出力します。
 
 `--md`・`--csv`・`--json` は `edgeload run` にも指定できます。結果は標準出力、進捗とメッセージは標準エラー出力に出力されます。
 

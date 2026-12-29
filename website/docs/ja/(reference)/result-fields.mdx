@@ -7,6 +7,7 @@ CSV の列と JSON のフィールドは次のとおりです。今後のバー�
 
 | CSV | JSON | 説明 |
 | --- | --- | --- |
+| `run_id` | `runId` | `edgeload run` 1 回の ID。開始日時（UTC）で、`20261229T013000` の形式。同じ実行のシナリオは同じ値 |
 | `started_at`, `ended_at` | `startedAt`, `endedAt` | テストの開始時刻と終了時刻（UTC） |
 | `name`, `scenario`, `note` | `name`, `scenario`, `note` | テスト名、シナリオ名または URL、メモ |
 | `label_<key>` | `labels.<key>` | ラベル |
@@ -20,7 +21,7 @@ CSV の列と JSON のフィールドは次のとおりです。今後のバー�
 | `skipped_iterations` | `droppedIterations` | スキップされたイテレーションの数 |
 | `result`, `reason` | `result`, `reason` | 結果（`ok`、`failed`、`aborted`、`stopped`）とその理由 |
 
-JSON には、リージョン別の計測値（`regions`）、エンドポイント別の計測値（`endpoints`）、`stages` を指定した実行の段階別の計測値（`stages`: `load`・`requests`・`errors`・`latencyMs`）、レスポンスタイムの推移（`series`）、コマンドの開始時刻（`batch`）も含まれます。同じコマンドで実行したシナリオの `batch` は同じ値になります。
+JSON には、リージョン別の計測値（`regions`）、エンドポイント別の計測値（`endpoints`）、`stages` を指定したシナリオの段階別の計測値（`stages`: `load`・`requests`・`errors`・`latencyMs`）、レスポンスタイムの推移（`series`）も含まれます。
 
 対象のサーバーの CPU やメモリの使用率は計測されません。サーバーの監視ツールで、`started_at` から `ended_at` までの値を確認してください。
 

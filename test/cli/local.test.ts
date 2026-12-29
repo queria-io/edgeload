@@ -6,9 +6,10 @@ import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { Scenario } from "../../src/config";
 import { markdown } from "../../src/cli/markdown";
+import { text } from "../../src/cli/text";
 import { csv } from "../../src/cli/csv";
-import { lastBatches, type RunRecord } from "../../src/cli/record";
-import { readRuns } from "../../src/cli/report";
+import { toRunId, lastBatches, ofBatch, withLabels, type RunRecord } from "../../src/cli/record";
+import { list, readRuns } from "../../src/cli/report";
 import { local } from "../../src/cli/local";
 import { runAll, type Planned } from "../../src/cli/run";
 
@@ -53,7 +54,7 @@ it("sends the requests that are due and reuses the connections", async () => {
 it("compares a run with the range of the last 5 like it", async () => {
   const { first } = await run({ a: { url: `${origin}/`, rate: 10, duration: "1s" } });
   const at = (minute: number, p95: number, more: Partial<RunRecord> = {}): RunRecord =>
-    ({ ...first, batch: `${minute}`, startedAt: `2026-01-01T00:0${minute}:00.000Z`, latencyMs: { ...first.latencyMs!, p95 }, ...more });
+    ({ ...first, runId: `${minute}`, startedAt: `2026-01-01T00:0${minute}:00.000Z`, latencyMs: { ...first.latencyMs!, p95 }, ...more });
   const runs = [at(0, 9_000), at(1, 343), at(2, 489, { errorRate: 0.1, result: "failed" }), at(3, 400), at(4, 350), at(5, 360), at(6, 5, { result: "stopped" }), at(7, 6, { load: "20/s for 1s" }), at(8, 785)];
   const report = markdown(lastBatches(runs, 1), runs);
   expect(report).toContain("| a | p95 is 785 ms (earlier runs: 343–489 ms) | 785 | 343–489 | 0.00% | 0.00%–10.00% |");
@@ -66,19 +67,32 @@ it("adds each run to the others of the test and compares it with the one before"
   await run(scenarios, { title: "a|b", note: 'with "index", v2', labels: { version: "2" } });
   const runs = await readRuns(dir, "api");
   expect(runs.map(({ note }) => note)).toEqual(["before", 'with "index", v2']);
-  const report = await readFile(join(dir, "results/api/report.md"), "utf8");
+  // A line of an earlier version has the time in batch.
+  await appendFile(join(dir, "results/api/runs.jsonl"), `${JSON.stringify({ ...runs[0], runId: undefined, batch: "2026-12-29T01:30:00.123Z" })}\n`);
+  expect((await readRuns(dir, "api")).at(-1)?.runId).toBe("20261229T013000");
+  expect(new Set(runs.map(({ runId }) => runId)).size).toBe(2);
+  const report = markdown(runs, runs);
   expect(report).toMatch(/\| a\\\|b \| p95 is [\d.,]+ ms \(earlier run: [\d.,]+ ms\) \| [\d.,]+ \| [\d.,]+ \| 0\.00% \| 0\.00% \|/);
   expect(report).toMatch(/\| before \|.*\n.*version=2/);
+  // For a terminal: the details of one command, and one line for each run of several.
+  expect(text(lastBatches(runs, 1), runs)).toMatch(/^\d{8}T\d{6} {2}a\|b {2}10\/s for 1s {2}.* UTC\nNote: with "index", v2\nLabels: version=2\n\nregion +requests.*\nlocal +10 [\s\S]*\np95 is [\d.,]+ ms \(earlier run: [\d.,]+ ms\)$/);
+  expect(text(runs, runs)).toMatch(/^id +scenario +load +result +requests +req\/s +p50 +p95 +errors +note\n\d{8}T\d{6} +a\|b +10\/s for 1s +ok +10 .* before\n.* with "index", v2\n\(response times in ms\)$/);
+  // A run is found by the ID of its command and by its labels.
+  const [, last] = runs;
+  expect(toRunId("2026-12-29T01:30:00.123Z")).toBe("20261229T013000");
+  expect(ofBatch(runs, last!.runId)).toEqual([last]);
+  expect(withLabels(runs, { version: "2" })).toEqual([last]);
+  expect(list(runs).split("\n").at(-1)).toMatch(new RegExp(`^\\| ${last!.runId} \\| .* \\| a\\\\\\|b \\| .* \\| ok \\| with "index", v2 \\| version=2 \\|$`));
   // Only the last run is shown, still compared with the one before.
   expect(markdown(lastBatches(runs, 1), runs)).toContain("(earlier run: ");
   expect(markdown(lastBatches(runs, 1), runs)).not.toContain("| before |");
   const [head = "", first = "", second = "", ...rest] = csv(runs).split("\n");
   expect(rest).toEqual([]);
-  expect(head).toMatch(/^started_at,ended_at,name,scenario,note,.*,p75_ms,.*,label_version$/);
+  expect(head).toMatch(/^run_id,started_at,ended_at,name,scenario,note,.*,p75_ms,.*,label_version$/);
   expect(first).toMatch(/,api,a\|b,before,10\/s for 1s,1,local,/);
   expect(second).toMatch(/,"with ""index"", v2",.*,2$/);
   await appendFile(join(dir, "results/api/runs.jsonl"), "{");
-  await expect(readRuns(dir, "api")).rejects.toThrow("Line 3 of");
+  await expect(readRuns(dir, "api")).rejects.toThrow("Line 4 of");
 });
 
 it("runs scenarios one after another with one report for all of them", async () => {
@@ -89,8 +103,8 @@ it("runs scenarios one after another with one report for all of them", async () 
   });
   expect(code).toBe(1);
   expect(runs.map(({ errors }) => errors)).toEqual([{}, { status_5xx: 5 }]);
-  expect(errors).toMatch(/Report: .*report\.md/);
-  expect(await readFile(join(dir, "results/api/report.md"), "utf8")).toMatch(/\| good \| p95 is .*\n\| broken \| failed: Every request failed \|/);
+  expect(errors).toMatch(/Results: .*runs\.jsonl/);
+  expect(markdown(runs, runs)).toMatch(/\| good \| p95 is .*\n\| broken \| failed: Every request failed \|/);
 });
 
 it("gives secrets and flags to the scenario, and keeps it to its hosts", async () => {
@@ -117,28 +131,6 @@ it("waits for slow responses, and stops when too many requests fail", async () =
   respond = (_, response) => { response.statusCode = 500; response.end(); };
   const failing = await run({ a: { url: origin, rate: 200, duration: "20s", abortOnErrorRate: 0.1 } });
   expect(failing.first).toMatchObject({ result: "aborted", reason: "error rate 1 > 0.1" });
-});
-
-it("keeps the exit code when the results could not be sent", async () => {
-  const error = vi.spyOn(console, "error").mockImplementation(() => {});
-  vi.spyOn(console, "log").mockImplementation(() => {});
-  const scenarios = { a: { url: origin, rate: 10, duration: "300ms" }, b: { url: origin, rate: 10, duration: "300ms" } };
-  const send = vi.fn(async () => ["Could not send the results to slack: HTTP 404"]);
-  const code = await runAll(local({ config: { scenarios }, hosts: ["127.0.0.1"], secrets: {} }), { dir, name: "api", setup: undefined }, [{ scenario: "a" }, { scenario: "b" }], { send });
-  expect(code).toBe(0);
-  expect(send).toHaveBeenCalledExactlyOnceWith([expect.objectContaining({ scenario: "a" }), expect.objectContaining({ scenario: "b" })], expect.any(Array), []);
-  expect(error).toHaveBeenLastCalledWith("Could not send the results to slack: HTTP 404");
-});
-
-it("names the scenarios without a result in what it sends", async () => {
-  vi.spyOn(console, "error").mockImplementation(() => {});
-  vi.spyOn(console, "log").mockImplementation(() => {});
-  const get = { url: origin, rate: 10, duration: "300ms" };
-  const send = vi.fn(async () => []);
-  const setup = vi.fn(() => ({})).mockImplementationOnce(() => ({})).mockImplementationOnce(() => { throw new Error("no login"); });
-  const code = await runAll(local({ config: { scenarios: { a: get, b: get, c: get } }, hosts: ["127.0.0.1"], secrets: {} }), { dir, name: "api", setup }, [{ scenario: "a" }, { scenario: "b" }, { scenario: "c" }], { send });
-  expect(code).toBe(2);
-  expect(send).toHaveBeenCalledExactlyOnceWith([expect.objectContaining({ scenario: "a" })], expect.any(Array), ["b: error", "c: not run"]);
 });
 
 it("stops on Ctrl+C", async () => {
@@ -170,7 +162,7 @@ it("measures each endpoint and checks the responses", async () => {
     { name: "GET /items/{id}", requests: 2, errors: {}, latencyMs: { p95: expect.any(Number) } },
     { name: "Empty | list", requests: 2, errors: { check_failed: 2 } },
   ]);
-  const report = await readFile(join(dir, "results/api/report.md"), "utf8");
+  const report = markdown([first], [first]);
   expect(report).toMatch(/\| Endpoint \| Requests .*\n.*\n\| GET \/items\/\{id\} \| 2 \|.*\| 0 \|\n\| Empty \\\| list \| 2 \|.*\| 2 \|/);
   // Runs of earlier versions have no endpoints.
   expect(markdown([{ ...first, endpoints: undefined as never }], [])).not.toContain("Endpoint");

@@ -62,10 +62,12 @@ jobs:
           path: results
           key: load-test-${{ github.run_id }}
           restore-keys: load-test-
-      - run: npx edgeload run $SEND
+      - run: npx edgeload run
+      - if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        run: npx edgeload report --md | gh pr comment "$PR" --edit-last --create-if-none -F -
         env:
-          SEND: ${{ github.event_name == 'pull_request' && '--send github' || '' }}
-          GITHUB_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          GH_TOKEN: ${{ github.token }}
       - if: ${{ !cancelled() && github.event_name == 'push' }}
         uses: actions/cache/save@v6
         with:
@@ -73,6 +75,6 @@ jobs:
           key: load-test-${{ github.run_id }}
 ```
 
-合格条件を満たさない場合は、コメントを投稿した後にジョブが失敗します。比較は、`main` でワークフローを 1 回実行した後から表示されます。フォークからのプルリクエストでは、トークンに書き込み権限がないため、コメントは投稿されません。
+合格条件を満たさない場合も、コメントは投稿され、ジョブは失敗します。比較は、`main` でワークフローを 1 回実行した後から表示されます。フォークからのプルリクエストでは、トークンに書き込み権限がないため、コメントのステップが失敗します。
 
-コメントの内容は、[外部サービス連携](/ja/sharing#プルリクエストへのコメント)で説明しています。複数のリージョンから送信する場合は、[分散負荷試験](/ja/cloud#ci-での実行)の設定を追加してください。
+複数のリージョンから送信する場合は、[分散負荷試験](/ja/cloud#ci-での実行)の設定を追加してください。

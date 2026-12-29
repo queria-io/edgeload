@@ -85,7 +85,7 @@ Response time
 
 Run done after 10.0s
 
-Report: ~/.edgeload/url/results/edgeload.udus.dev/report.md (data: runs.jsonl)
+Results: ~/.edgeload/url/results/edgeload.udus.dev/runs.jsonl
 ```
 
 ## 負荷の変更
@@ -100,11 +100,21 @@ npx edgeload https://edgeload.udus.dev/ -q 20 -z 5s
 
 ## 過去の結果の表示
 
-結果は、テストのたびに手元の PC に保存されます。`edgeload report` に URL を指定すると、これまでの結果を並べたレポートが表示されます。
+結果は、テストのたびに手元の PC に保存されます。`edgeload report` は、直近の実行の結果をもう一度出力します。それより前の実行は、一覧から ID で指定します。ID は実行の開始日時（年月日と時分秒、UTC）です。
 
 ```bash
-npx edgeload report https://edgeload.udus.dev/
+npx edgeload report https://edgeload.udus.dev/                    # 直近の 1 回
+npx edgeload report https://edgeload.udus.dev/ --list             # 一覧と ID
+npx edgeload report https://edgeload.udus.dev/ 20261229T013000    # ID を指定した 1 回
 ```
+
+```text
+| ID | Started (UTC) | Scenario | Load | p95 (ms) | Result | Note | Labels |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 20261229T013000 | 2026-12-29 01:30 | https://edgeload.udus.dev/ | 10/s for 10s | 93 | ok |  |  |
+```
+
+設定ファイルがあるテストでは URL は不要です。絞り込みと出力形式は[結果とレポート](/ja/results#出力)にあります。
 
 ## 設定ファイルの作成
 
@@ -135,7 +145,7 @@ export default defineConfig({
 npx edgeload run
 ```
 
-テストが終わると、`results/edgeload.udus.dev/report.md` にレポートが保存されます。
+テストが終わると、結果が `results/edgeload.udus.dev/runs.jsonl` に追記されます。
 
 ## 自分のサイトのテスト
 

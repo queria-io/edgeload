@@ -17,8 +17,6 @@ The config file is `edgeload.config.ts`. The extensions `.js`, `.mts` and `.mjs`
 | `pause` | Time to wait between two scenarios, such as `"30s"`. `--pause` replaces it |
 | `secrets` | Names of environment variables to pass to `run` and `headers` |
 | `setup` | Function that runs on your computer before each scenario |
-| `send` | Destinations for `--send`: `slack: { webhook }`, `github: {}`, `datadog: { site }`. See [Integrations](/sharing#destinations-in-the-config) |
-| `reports` | Your own reports: file names and functions that return Markdown, or `{ content, template }` for an HTML template. See [Custom reports](/reports) |
 
 ## Scenario
 
@@ -33,6 +31,7 @@ The config file is `edgeload.config.ts`. The extensions `.js`, `.mts` and `.mjs`
 | `duration` | | Length, such as `30s`, `2m` or `1h` |
 | `stages` | | List of `{ rate, rampTo?, duration }`, in place of the three above |
 | `concurrency` | | Instead of `rate` and `stages`: this many iterations at a time, each starting when the one before has ended. Needs `duration` |
+| `labels` | | Names with text, such as `{ api: "search" }`, kept with each run. `--label` adds to them. See [Scenario comparison](/compare#parameters-and-labels) |
 | `pass` | | Limits for `p50`, `p75`, `p90`, `p95`, `p99`, `max` (such as `"500ms"`) and `errorRate` (0 to 1) |
 | `abortOnErrorRate` | | Stops the test when the share of failed requests is above this (0 to 1). Checked once 100 requests are complete |
 | `regions` | `wnam`, `weur`, `apac` | Regions to send from with `--on`, of [Cloudflare](/cloudflare#regions) or [AWS](/lambda#regions) |

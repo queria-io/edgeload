@@ -1,117 +1,65 @@
 ---
 title: 外部サービス連携
-description: Slack・GitHub・Datadog と、スプレッドシートなどの自作の送信先への送信
+description: 結果をプルリクエスト、Slack、Datadog、スプレッドシートにパイプで渡す
 ---
 
-`--send` を指定すると、テストの結果を Slack、GitHub のプルリクエスト、Datadog に送信します。指定しない場合、結果は送信されません。
+`edgeload report` は結果を標準出力に出力します。edgeload 自身は送信しません。出力を連携先のツールにパイプで渡します。
+
+| 出力 | 用途 |
+| --- | --- |
+| `--md` | そのまま投稿するレポート |
+| `--json` | 1 行が 1 つの結果。`jq` やスクリプトで変換する。項目は[結果の項目](/ja/result-fields)を参照 |
+| `--csv` | 1 行が 1 つの結果。スプレッドシート用 |
+
+ID を指定しない場合、出力は直近の実行です。[結果とレポート](/ja/results#出力)を参照してください。
+
+## プルリクエストのコメント
 
 ```bash
-npx edgeload run --send slack
-npx edgeload run --send github --send datadog
-npx edgeload report --send slack   # 保存済みの最新の結果を送信
+npx edgeload report --md | gh pr comment --edit-last --create-if-none -F -
 ```
 
-送信に使うキーは、環境変数に設定します。
+[GitHub CLI](https://cli.github.com/) が、現在のブランチのプルリクエストにレポートを投稿します。`--edit-last --create-if-none` は、自分の最後のコメントを更新し、なければ作成します。GitHub Actions のワークフローは [CI](/ja/ci#プルリクエストでの実行) にあります。
 
-| 送信先 | 環境変数 |
-| --- | --- |
-| `slack` | `SLACK_WEBHOOK_URL` |
-| `github` | `GITHUB_TOKEN`。[GitHub CLI](https://cli.github.com/) でログイン済みの場合は不要 |
-| `datadog` | `DD_API_KEY`。`datadoghq.com` 以外のサイトでは `DD_SITE` も指定 |
+## Slack
 
-必要な環境変数がない場合は、テストを開始せずに終了します。テストの後で送信に失敗した場合は、警告が表示されます。[終了コード](/ja/cli#終了コード)は、テストの合否だけで決まります。
+```bash
+npx edgeload report --json | jq -s '{text: map(
+  "\(if .result == "ok" then ":white_check_mark:" else ":x:" end) *\(.scenario)* \(.load): "
+  + "p95 \(.latencyMs.p95 | round) ms, errors \(.errorRate * 100)%") | join("\n")}' \
+  | curl -fsS -H 'Content-Type: application/json' -d @- "$SLACK_WEBHOOK_URL"
+```
 
-## Slack への通知
-
-[Incoming Webhook](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/) を作成し、URL を環境変数 `SLACK_WEBHOOK_URL` に設定します。送信先のチャンネルは、Webhook を作成するときに選択します。テストごとに別のチャンネルに送信する場合は、チャンネルごとに Webhook を作成し、[設定ファイル](#設定ファイルでの送信先の指定)で使い分けます。
-
-次のようなメッセージが投稿されます。
+`SLACK_WEBHOOK_URL` は [Incoming Webhook](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/) の URL です。メッセージは 1 シナリオ 1 行です。
 
 ```text
-Load test of shop (インデックスを追加)
-✅ items: p95 is 212 ms (earlier runs: 455–480 ms)
-      50/s for 1m, 3,000 requests, p95 212 ms, errors 0.00%
+✅ items 50/s for 1m: p95 212 ms, errors 0%
 ```
 
-シナリオに複数のエンドポイントがある場合は、p95 が大きい順に 5 件まで追加されます。
-
-## プルリクエストへのコメント
-
-`--send github` は、シナリオごとの結果をプルリクエストにコメントします。コメントには[レポート](/ja/results#レポート)も折りたたんで含まれます。2 回目以降は、同じコメントが更新されます。
-
-| 実行方法 | コメント先のプルリクエスト |
-| --- | --- |
-| GitHub Actions | ワークフローを起動したプルリクエスト |
-| 手元の PC | 現在のブランチのプルリクエスト（GitHub CLI で検索） |
-| `--send github:123` を指定 | 123 番のプルリクエスト |
-
-GitHub Actions のワークフローの例は、[CI](/ja/ci#プルリクエストでの実行)にあります。
-
-## Datadog への送信
-
-[API キー](https://docs.datadoghq.com/account_management/api-app-keys/)を環境変数 `DD_API_KEY` に設定します。`datadoghq.com` 以外の[サイト](https://docs.datadoghq.com/getting_started/site/)では、`DD_SITE` に `ap1.datadoghq.com` などを設定します。
-
-シナリオごとに次のメトリクスを送信します。時刻は、シナリオの終了時刻です。
-
-| メトリクス | 説明 |
-| --- | --- |
-| `edgeload.response_time.p95` | レスポンスタイム（ミリ秒）。`min`、`mean`、`p50`、`p75`、`p90`、`p99`、`max` も送信 |
-| `edgeload.endpoint.response_time.p95` | エンドポイント別のレスポンスタイム。エンドポイントが複数ある場合に、`endpoint` タグを付けて送信 |
-| `edgeload.requests`、`edgeload.requests_per_second` | リクエスト数と、1 秒あたりのリクエスト数 |
-| `edgeload.errors` | エラーの件数。`kind` タグ付き |
-| `edgeload.error_rate` | 失敗したリクエストの割合（0〜1） |
-
-タグは `test`、`scenario`、`result` と、`--label` で指定したラベルです。終了から 1 時間を過ぎた結果は、Datadog に送信できません。
-
-## 設定ファイルでの送信先の指定
-
-送信先を設定ファイルの `send` に記述すると、`--send` に送信先の名前を付けずに実行できます。
-
-```ts title="edgeload.config.ts"
-import { defineConfig } from "edgeload";
-
-export default defineConfig({
-  name: "shop",
-  scenarios: { /* ... */ },
-  send: {
-    slack: { webhook: "SLACK_URL_PERF" },
-    github: {},
-    datadog: { site: "ap1.datadoghq.com" },
-  },
-});
-```
+## Datadog
 
 ```bash
-npx edgeload run --send
+npx edgeload report --json | jq -s '{series: map(
+  (.endedAt | sub("\\.\\d+Z$"; "Z") | fromdate) as $at
+  | ["test:\(.name)", "scenario:\(.scenario)", "result:\(.result)"] as $tags
+  | {"response_time.p95": .latencyMs.p95, error_rate: .errorRate, requests: .requests}
+  | to_entries[]
+  | {metric: "edgeload.\(.key)", type: 3, points: [{timestamp: $at, value: .value}], tags: $tags})}' \
+  | curl -fsS -H 'Content-Type: application/json' -H "DD-API-KEY: $DD_API_KEY" -d @- \
+    https://api.datadoghq.com/api/v2/series
 ```
 
-`webhook` には、Webhook の URL を設定した環境変数の名前を指定します。URL そのものは書かないでください。
+1 つの結果が、メトリクスごとに 1 点のゲージ（`type: 3`）になります。時刻はシナリオの終了時刻です。[メトリクス API](https://docs.datadoghq.com/api/latest/metrics/#submit-metrics) は 1 時間より古い点を受け付けません。ほかの[サイト](https://docs.datadoghq.com/getting_started/site/)ではホストを変更します。
 
-## 自作の送信先
-
-設定ファイルの `send` に関数を記述すると、独自の送信先になります。関数は、コマンドの実行をオブジェクトで受け取ります。形式は `runs.jsonl` の行と同じです。`--send=<名前>` で呼び出します。名前なしの `--send` は、設定ファイルのすべての送信先に送信します。
-
-```ts title="edgeload.config.ts"
-import { defineConfig } from "edgeload";
-
-export default defineConfig({
-  name: "shop",
-  scenarios: { items: { url: "https://api.example.com/items", rate: 10, duration: "30s" } },
-  send: {
-    sheets: async (runs) => {
-      const rows = runs.map((run) => [run.startedAt, run.scenario, run.load, run.result, run.latencyMs?.p95, run.errorRate, run.requests]);
-      const response = await fetch(process.env.SHEETS_URL ?? "", { method: "POST", body: JSON.stringify(rows) });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    },
-  },
-});
-```
+## Google スプレッドシート
 
 ```bash
-npx edgeload run --send=sheets
+npx edgeload report --json \
+  | jq -s 'map([.startedAt, .scenario, .load, .result, .latencyMs.p95, .errorRate, .requests])' \
+  | curl -fsSL -d @- "$SHEETS_URL"
 ```
 
-この例は、Google スプレッドシートに実行ごとの行を追記します。`SHEETS_URL` は、スプレッドシートに紐づけた Google Apps Script のウェブアプリの URL です。
+`SHEETS_URL` は、スプレッドシートに紐づけた Google Apps Script のウェブアプリの URL です。1 つの結果を 1 行として追記します。
 
 ```js title="Code.gs"
 function doPost(e) {
@@ -121,4 +69,4 @@ function doPost(e) {
 }
 ```
 
-関数が投げたエラーは、警告として表示されます。テストの結果は変わりません。別の言語や HTML のレポートなどのファイルは、[カスタムレポート](/ja/reports)を参照してください。
+ファイルとして取り込む場合は `npx edgeload report --all --csv > runs.csv` を使います。

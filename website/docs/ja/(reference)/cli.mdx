@@ -10,7 +10,8 @@ description: コマンド、オプション、終了コードの一覧
 | `edgeload <url>` | 指定した URL をテスト |
 | `edgeload init [dir] [url]` | `edgeload.config.ts` を作成 |
 | `edgeload run [name ...]` | 指定したシナリオを実行。省略時はすべてのシナリオ |
-| `edgeload report [url]` | 過去のテストの[結果とレポート](/ja/results)を出力 |
+| `edgeload report [url] [id] [scenario...]` | 直近の実行の[結果](/ja/results#出力)を出力。ID を指定するとその実行、シナリオ名を指定するとそのシナリオの結果 |
+| `edgeload report --list` | 結果の一覧と実行の ID を出力 |
 | `edgeload deploy --on <実行環境>` | `--on` で使用する Worker や関数を作成または更新。テストは実行しない |
 | `edgeload delete --on <実行環境>` | `--on` のために作成したものをアカウントから削除 |
 
@@ -26,14 +27,15 @@ description: コマンド、オプション、終了コードの一覧
 | `-z`, `--duration` | 実行時間（例: `30s`、`2m`、`1h`）。URL 指定時の既定値は `10s` |
 | `-H "Name: value"` | リクエストヘッダー。URL 指定時のみ。複数指定可 |
 | `--note` | 結果に付けるメモ |
-| `--label key=value` | 結果に付けるラベル（例: `version=1.4.2`）。複数指定可 |
+| `--label key=value` | 結果に付けるラベル（例: `version=1.4.2`）。複数指定可。`report` では、そのラベルを持つ結果だけを出力 |
 | `--fail-fast` | シナリオが失敗した時点で終了 |
 | `--pause 30s` | シナリオの間に待つ時間 |
 | `--config` | 設定ファイルのパス。既定値は、カレントディレクトリから親ディレクトリへ順に検索して最初に見つかった `edgeload.config.ts` |
-| `--md`, `--csv`, `--json` | 結果だけを Markdown、CSV、[JSON Lines](/ja/results#出力) で標準出力に出力 |
-| `--send` | 結果を `slack`、`github`、`github:<番号>`、`datadog` に送信。省略すると、設定ファイルのすべての送信先に送信。[外部サービス連携](/ja/sharing)を参照。複数指定可 |
+| `--md`, `--csv`, `--json` | 結果だけを Markdown、CSV、[JSON Lines](/ja/results#出力) で標準出力に出力。`report` で省略すると、ターミナル用の表 |
 | `--version`、`--help` | バージョン、使い方を表示 |
-| `--last` | 出力するテストの数（最新から）。`report` のみ |
+| `--last` | 出力する実行の数（最新から）。`report` のみ |
+| `--list` | レポートの代わりに、結果の一覧と実行の ID を出力。`report` のみ |
+| `--all` | すべての実行を出力。`report` のみ |
 | `--on cloudflare`、`--on lambda` | [複数のリージョン](/ja/cloud)から送信 |
 | `--region` | 送信元のリージョン。`--on` のみ。複数指定可 |
 | `--rate-per-runner` | Runner 1 つの 1 秒あたりの開始回数の上限。`--on` のみ |

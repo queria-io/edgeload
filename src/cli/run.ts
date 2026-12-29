@@ -6,9 +6,8 @@ import { MAX_IN_FLIGHT as ON_LAMBDA } from "../lambda/protocol";
 import { isAws, loadText, validate } from "../worker/options";
 import { failure } from "../outcome";
 import type { Project } from "./project";
-import { toRecord, type RunRecord } from "./record";
-import { appendRun, format, readRuns, writeOwnReports, writeReport, type Format } from "./report";
-import type { Send } from "./send";
+import { toRecord, toRunId, type RunRecord } from "./record";
+import { appendRun, format, readRuns, runsPath, type Format } from "./report";
 import { color, comparison, painter, results, screen, type Ended } from "./screen";
 
 export function formatSummary(status: RunStatus, title: string) {
@@ -86,17 +85,19 @@ export interface Output {
   /** Skips the other scenarios after a failure. */
   failFast?: boolean;
   /** A result that could not be sent does not change the exit code. */
-  send?: Send;
   /** How long to wait between two scenarios. */
   pauseMs?: number;
 }
 
 /** Runs the scenarios one after another. A failed one does not keep the others from running, unless `failFast` is set; Ctrl+C does. */
-export async function runAll(send: Sender, { dir, name, setup, reports }: Pick<Project, "dir" | "name" | "setup" | "reports">, planned: Planned[], { format: type, failFast, send: share, pauseMs = 0 }: Output = {}) {
+export async function runAll(send: Sender, { dir, name, setup }: Pick<Project, "dir" | "name" | "setup">, planned: Planned[], { format: type, failFast, pauseMs = 0 }: Output = {}) {
   const several = planned.length > 1;
   // Standard output is left to the results.
   const print = type ? console.error : console.log;
-  const batch = new Date().toISOString();
+  // Two runs within a second would get the same ID, so the later one takes the next second that is free.
+  const taken = new Set((await readRuns(dir, name).catch(() => [])).map((run) => run.runId));
+  const free = (at: number): string => taken.has(toRunId(new Date(at).toISOString())) ? free(at + 1000) : toRunId(new Date(at).toISOString());
+  const runId = free(Date.now());
   const ended: Ended[] = [];
   const records: RunRecord[] = [];
   const unsaved = (error: unknown) => console.error(`Could not save the result: ${error instanceof Error ? error.message : error}`);
@@ -108,7 +109,7 @@ export async function runAll(send: Sender, { dir, name, setup, reports }: Pick<P
     try {
       const { finished, interrupted } = await run(send, { ...request, values: await setup?.(process.env) }, title, print, hint);
       const { status } = finished;
-      const record = toRecord({ name, scenario: title, note, labels, batch }, finished);
+      const record = toRecord({ name, scenario: title, note, labels, runId }, finished);
       records.push(record);
       await appendRun(dir, record).catch(unsaved);
       if (type === "json") console.log(format(type, [record], []));
@@ -124,25 +125,16 @@ export async function runAll(send: Sender, { dir, name, setup, reports }: Pick<P
       if (failFast || !(error instanceof Rejected)) break;
     }
   }
-  /** The scenarios without a record, so that what is sent does not look complete. */
-  const missing: string[] = [];
   if (several) {
     const skipped = planned.slice(ended.length).map(({ title, scenario }) => ({ title: title ?? scenario, result: "not run" }));
     if (skipped.length) code = Math.max(code, 1);
-    missing.push(...[...ended.filter(({ status }) => !status), ...skipped].map(({ title, result }) => `${title}: ${result}`));
     print(["", ...comparison([...ended, ...skipped]), "(response times in ms)"].join("\n"));
   }
   if (!records.length) return code;
   // Without the earlier runs, there is still the result of this one.
   const saved = await readRuns(dir, name).catch(unsaved);
   if (type === "md" || type === "csv") console.log(format(type, records, saved ?? records));
-  const path = saved && await writeReport(dir, name, saved).catch(unsaved);
-  if (path) print(`\nReport: ${shown(path)} (data: runs.jsonl)`);
-  const own = saved && reports ? await writeOwnReports(dir, name, reports, saved).catch((error: unknown) => {
-    console.error(`Could not write the reports of your config: ${error instanceof Error ? error.message : error}`);
-  }) : undefined;
-  for (const written of own ?? []) print(`Report: ${shown(written)}`);
-  for (const failed of await share?.(records, saved ?? records, missing) ?? []) console.error(failed);
+  if (saved) print(`\nResults: ${shown(runsPath(dir, name))}`);
   return code;
 }
 

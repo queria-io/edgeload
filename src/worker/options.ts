@@ -80,7 +80,7 @@ export function validate(options: Options) {
 }
 
 /** What a run uses: the options of the scenario with the flags of the CLI. */
-export function runOptions({ url: _url, headers: _headers, check: _check, run: _run, ...defaults }: Scenario, overrides: Overrides = {}): Options {
+export function runOptions({ url: _url, headers: _headers, check: _check, run: _run, labels: _labels, ...defaults }: Scenario, overrides: Overrides = {}): Options {
   const options = override(defaults, overrides);
   validate(options);
   return options;

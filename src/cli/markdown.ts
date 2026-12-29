@@ -101,32 +101,3 @@ export function markdown(shown: RunRecord[], runs: RunRecord[]) {
     ...tables(shown, latest),
   ].join("\n\n");
 }
-
-/** Cuts at the end of a line. */
-const shorten = (text: string, limit: number) => text.length <= limit ? text
-  : `${text.slice(0, text.lastIndexOf("\n", limit))}\n\nThe rest is left out because the report is too long for a comment.`;
-
-/** The result of the latest test in a few lines, with everything else folded. `facts` are lines above the table. */
-export function comment(shown: RunRecord[], runs: RunRecord[], facts: string[], limit: number) {
-  const latest = lastBatches(shown, 1);
-  const [first] = latest;
-  if (!first) return "";
-  const compared = latest.map((run) => ({ run, earlier: earlierRuns(run, runs) }));
-  const any = compared.some(({ earlier }) => earlier.length);
-  const summary = [
-    title(first).replace("#", "###"),
-    ...(first.note ? [plain(first.note)] : []),
-    ...facts,
-    table(["Scenario", "Result", "p95 (ms)", ...(any ? ["Earlier"] : []), "Errors", "Requests"], compared.map(({ run, earlier }) => [
-      plain(run.scenario), run.result === "ok" ? "✅ ok" : `❌ ${plain(run.result + (run.reason ? `: ${run.reason}` : ""))}`,
-      ms(run.latencyMs?.p95), ...(any ? [range(p95s(earlier), ms)] : []), percent(run.errorRate), integer(run.requests),
-    ])),
-    ...(any ? [explain(latest)] : []),
-  ].join("\n\n");
-  const start = "\n\n<details>\n<summary>Details</summary>\n\n";
-  const end = "\n\n</details>";
-  const top = shorten(summary, limit);
-  // A little less than the limit, for the sentence about what is left out.
-  const rest = limit - top.length - start.length - end.length - 200;
-  return rest > 1_000 ? `${top}${start}${shorten(tables(shown, latest).join("\n\n"), rest)}${end}` : top;
-}

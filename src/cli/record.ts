@@ -29,8 +29,18 @@ export const EARLIER = 5;
 export const earlierRuns = (run: RunRecord, runs: RunRecord[]) =>
   runs.filter((other) => other.startedAt < run.startedAt && ["ok", "failed"].includes(other.result) && settings(other) === settings(run)).slice(-EARLIER);
 
-/** The runs of the last `count` commands. */
+/** The results of the last `count` runs. */
 export function lastBatches(runs: RunRecord[], count: number) {
-  const kept = new Set([...new Set(runs.map(({ batch }) => batch))].slice(-count));
-  return runs.filter(({ batch }) => kept.has(batch));
+  const kept = new Set([...new Set(runs.map(({ runId }) => runId))].slice(-count));
+  return runs.filter(({ runId }) => kept.has(runId));
 }
+
+/** The ID of a run, from the time it started: "20261229T013000", in UTC. */
+export const toRunId = (startedAt: string) => startedAt.replace(/[-:]/g, "").slice(0, 15);
+
+/** The results of the run with this ID. */
+export const ofBatch = (runs: RunRecord[], id: string) => runs.filter(({ runId }) => runId === id);
+
+/** The runs that have all these labels. */
+export const withLabels = (runs: RunRecord[], labels: Record<string, string>) =>
+  runs.filter((run) => Object.entries(labels).every(([key, value]) => run.labels[key] === value));

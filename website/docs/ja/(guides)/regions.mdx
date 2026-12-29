@@ -53,28 +53,32 @@ Cloudflare Workers から Cloudflare 上のテスト対象へのリクエスト�
 
 ## 地域ごとのレポート
 
-実行は、リージョンごとの数値を `regions` に持っています。[`reports`](/ja/reports) の関数で、テストのたびに、応答が速いリージョンから順に並べた表を保存できます。
+結果は、リージョンごとの数値を `regions` に持っています。JSON からスクリプトで、応答が速いリージョンから順に並べた表を作成します。[カスタムレポート](/ja/reports)を参照してください。
 
-```ts title="edgeload.config.ts"
-import { defineConfig, table, type Run } from "edgeload";
-
-const byRegion = (runs: Run[]) => {
-  const run = runs.at(-1);
-  const p50 = (region: Run["regions"][number]) => region.latencyMs?.p50 ?? 0;
-  const regions = (run?.regions ?? []).toSorted((a, b) => p50(a) - p50(b));
-  const slowest = Math.max(...regions.map(p50), 1);
-  return `# ${run?.scenario} の地域ごとの応答時間\n\n${table(regions, {
-    "リージョン": (region) => region.region,
-    "p50 (ms)": (region) => Math.round(p50(region)),
-    "リクエスト数": (region) => region.requests,
-    p50: (region) => "■".repeat(Math.round((p50(region) / slowest) * 20)),
-  })}`;
-};
-
-export default defineConfig({ name: "regions", scenarios: { /* ... */ }, reports: { "regions.md": byRegion } });
+```bash
+npx edgeload report --json | node by-region.mjs > regions.md
 ```
 
-```md title="results/regions/regions.md"
+```js title="by-region.mjs"
+import { text } from "node:stream/consumers";
+
+const run = JSON.parse((await text(process.stdin)).trim().split("\n").at(-1));
+const p50 = (region) => region.latencyMs?.p50 ?? 0;
+const regions = run.regions.toSorted((a, b) => p50(a) - p50(b));
+const slowest = Math.max(...regions.map(p50), 1);
+const row = (cells) => `| ${cells.join(" | ")} |`;
+
+console.log([
+  `# ${run.scenario} by region\n`,
+  row(["Region", "p50 (ms)", "Requests", "p50"]),
+  row(Array(4).fill("---")),
+  ...regions.map((region) => row([
+    region.region, Math.round(p50(region)), region.requests, "■".repeat(Math.round((p50(region) / slowest) * 20)),
+  ])),
+].join("\n"));
+```
+
+```md title="regions.md"
 # page の地域ごとの応答時間
 
 | リージョン | p50 (ms) | リクエスト数 | p50 |

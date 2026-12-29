@@ -114,19 +114,19 @@ run: async (http) => {
 
 ## ファイルの分割
 
-設定ファイルは TypeScript のモジュールで、edgeload が import 先を含めてバンドルします。`run`・`check`・`setup`・`reports`・`send` の関数は、別のファイルに記述して import できます。
+設定ファイルは TypeScript のモジュールで、edgeload が import 先を含めてバンドルします。`run`・`check`・`setup` の関数は、別のファイルに記述して import できます。
 
 ```ts title="edgeload.config.ts"
 import { defineConfig } from "edgeload";
 import { order } from "./scenarios/order";
-import { ja } from "./reports/ja";
+import { login } from "./scenarios/login";
 
 export default defineConfig({
   name: "shop",
   hosts: ["api.example.com"],
   scenarios: { order: { rate: 20, duration: "2m", run: order } },
-  reports: { "report-ja.md": ja },
+  setup: login,
 });
 ```
 
-npm のパッケージも import できます。`--on` を指定すると、シナリオの関数は Cloudflare Workers または AWS Lambda で実行されるため、手元のファイルは読み込めません。`reports` と `send` の関数は、CLI を実行したコンピューターで実行されます。
+npm のパッケージも import できます。`--on` を指定すると、シナリオの関数は Cloudflare Workers または AWS Lambda で実行されるため、手元のファイルは読み込めません。`setup` は、CLI を実行したコンピューターで実行されます。
