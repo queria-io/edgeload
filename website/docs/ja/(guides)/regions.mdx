@@ -3,11 +3,11 @@ title: 地域ごとの応答時間を測る
 description: 世界の複数の地域から、サイトの応答時間を計測する
 ---
 
-`--on` を付けると、edgeload は同じリクエストを複数の地域から送信し、地域ごとの応答時間を出力します。各地域にサーバーを用意する必要はありません。ほかの国の利用者にサイトがどのくらいの時間で応答するかを確認できます。たとえば、CDN を導入する前と後の比較に使えます。
+`--on` を付けると、同じリクエストを複数のリージョンから送信し、リージョンごとの応答時間を出力します。各リージョンにサーバーは要りません。CDN の導入前後の比較などに使えます。
 
 ## 計測
 
-シナリオにリージョンを書きます。次の設定は、1 秒あたり 9 件を 10 秒間送信します。東京・バージニア北部・アイルランドから、それぞれ 1 秒あたり 3 件です。
+シナリオの `regions` にリージョンを列挙します。rate は均等に分かれます。次の設定は、東京・バージニア北部・アイルランドから、それぞれ 1 秒あたり 3 件を送信します。
 
 ```ts title="edgeload.config.ts"
 import { defineConfig } from "edgeload";
@@ -40,50 +40,48 @@ total                 88    8.8    51   32   72   91  164  245  245       0
 (response times in ms)
 ```
 
-応答時間は、そのリージョンでリクエストを送信してから、レスポンス全体を受信するまでの時間です。リージョンとテスト対象の間のネットワークの時間を含みます。
-
-この用途では、低い rate で足ります。テスト対象が余裕を持って処理できる rate にすると、ネットワークとテスト対象の処理の時間を計測できます。
+応答時間は、リージョンでリクエストを送信してからレスポンス全体を受信するまでの時間で、リージョンとテスト対象の間のネットワークを含みます。rate は低くします。テスト対象が余裕を持って処理できる rate なら、待ち行列ではなくネットワークと処理の時間を計測できます。
 
 ## Cloudflare Workers と AWS Lambda の選び方
 
-- テスト対象が Cloudflare を使っている場合は、AWS Lambda を使います。Cloudflare Workers からのリクエストは Cloudflare のネットワークの中を通るため、応答時間が実際の利用者より短くなります。
-- [AWS Lambda](/ja/lambda#リージョン) は、指定した AWS リージョンから送信します。
-- [Cloudflare Workers](/ja/cloudflare#リージョン) は、世界の 9 つの地域から送信します。ある地域のリクエストが、近くの別の地域から送信されることがあります。
+| | リージョン | 補足 |
+| --- | --- | --- |
+| [AWS Lambda](/ja/lambda#リージョン) | 指定した AWS リージョン | テスト対象が Cloudflare を使っている場合はこちら |
+| [Cloudflare Workers](/ja/cloudflare#リージョン) | 世界の 9 つの地域 | 近くの別の地域から送信されることがある |
+
+Cloudflare Workers から Cloudflare 上のテスト対象へのリクエストは、Cloudflare のネットワークの中を通るため、実際の利用者より応答時間が短くなります。
 
 ## 地域ごとのレポート
 
-`edgeload report --json` の出力は、リージョンごとの数値を `regions` に持っています。次のスクリプトは、最新のテストの表を、応答が速いリージョンから順に出力します。
+実行は、リージョンごとの数値を `regions` に持っています。[`reports`](/ja/reports) の関数で、テストのたびに、応答が速いリージョンから順に並べた表を保存できます。
 
-```js title="regions.mjs"
-import { text } from "node:stream/consumers";
+```ts title="edgeload.config.ts"
+import { defineConfig, table, type Run } from "edgeload";
 
-const runs = (await text(process.stdin)).trim().split("\n").map((line) => JSON.parse(line));
-const run = runs.at(-1);
-const regions = run.regions.toSorted((a, b) => a.latencyMs.p50 - b.latencyMs.p50);
-const slowest = regions.at(-1).latencyMs.p50;
-const bar = (ms) => "■".repeat(Math.round((ms / slowest) * 20));
-const row = ({ region, requests, latencyMs: { p50, p95 } }) =>
-  `| ${region} | ${Math.round(p50)} | ${Math.round(p95)} | ${requests} | ${bar(p50)} |`;
+const byRegion = (runs: Run[]) => {
+  const run = runs.at(-1);
+  const p50 = (region: Run["regions"][number]) => region.latencyMs?.p50 ?? 0;
+  const regions = (run?.regions ?? []).toSorted((a, b) => p50(a) - p50(b));
+  const slowest = Math.max(...regions.map(p50), 1);
+  return `# ${run?.scenario} の地域ごとの応答時間\n\n${table(regions, {
+    "リージョン": (region) => region.region,
+    "p50 (ms)": (region) => Math.round(p50(region)),
+    "リクエスト数": (region) => region.requests,
+    p50: (region) => "■".repeat(Math.round((p50(region) / slowest) * 20)),
+  })}`;
+};
 
-console.log(`# ${run.scenario} の地域ごとの応答時間
-
-| リージョン | p50 (ms) | p95 (ms) | リクエスト数 | p50 |
-| --- | --- | --- | --- | --- |
-${regions.map(row).join("\n")}`);
+export default defineConfig({ name: "regions", scenarios: { /* ... */ }, reports: { "regions.md": byRegion } });
 ```
 
-```bash
-npx edgeload report --json | node regions.mjs > regions.md
-```
-
-```md
+```md title="results/regions/regions.md"
 # page の地域ごとの応答時間
 
-| リージョン | p50 (ms) | p95 (ms) | リクエスト数 | p50 |
-| --- | --- | --- | --- | --- |
-| eu-west-1 | 13 | 50 | 28 | ■■■■ |
-| ap-northeast-1 | 31 | 164 | 30 | ■■■■■■■■ |
-| us-east-1 | 74 | 220 | 30 | ■■■■■■■■■■■■■■■■■■■■ |
+| リージョン | p50 (ms) | リクエスト数 | p50 |
+| --- | --- | --- | --- |
+| eu-west-1 | 13 | 28 | ■■■■ |
+| ap-northeast-1 | 31 | 30 | ■■■■■■■■ |
+| us-east-1 | 74 | 30 | ■■■■■■■■■■■■■■■■■■■■ |
 ```
 
-リージョンごとの項目は[結果の項目](/ja/result-fields)にあります。設定ファイルの関数でレポートを作る方法は、[独自のレポートを作る](/ja/reports)にあります。
+リージョンごとの項目は[結果の項目](/ja/result-fields)にあります。
