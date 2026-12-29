@@ -65,14 +65,14 @@ npx edgeload run --on cloudflare --region apac --region weur
 
 指定できる値は、[Cloudflare Workers](/ja/cloudflare#リージョン) と [AWS Lambda](/ja/lambda#リージョン) のページにあります。
 
-結果はリージョンごとに表示されます。
+結果はリージョンごとに表示されます。次は AWS の 3 リージョンから送信した例です。
 
 ```text
-region  requests  req/s  mean  p50  p75  p90  p95  p99  max  errors
-wnam          33    3.3    71   68   80   92  101  118  118       0
-weur          33    3.3    32   31   35   39   42   44   44       0
-apac          34    3.4    60   57   68   77   80   96   96       0
-total        100   10.0    54   48   69   82   92  101  118       0
+region          requests  req/s  mean  p50  p75  p90  p95  p99  max  errors
+ap-northeast-1        30    3.0    43   31   42  102  164  245  245       0
+us-east-1             30    3.0    83   74   81   91  220  241  243       0
+eu-west-1             28    2.8    25   13   30   41   50  146  147       0
+total                 88    8.8    51   32   72   91  164  245  245       0
 (response times in ms)
 ```
 
