@@ -19,7 +19,10 @@ type Steps = {
   check?: never;
 };
 
-export type Scenario = Options & Steps;
+export type Scenario = Options & Steps & {
+  /** Kept with each run of the scenario, to find runs of several scenarios together, such as `{ api: "search" }`. `--label` adds to them. */
+  labels?: Record<string, string>;
+};
 
 export interface Config {
   /**

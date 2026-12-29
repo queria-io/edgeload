@@ -34,6 +34,36 @@ export default defineConfig({
 
 [Load profiles](/load) describes `stages`.
 
+## Parameters and labels
+
+The config is TypeScript, so a function with arguments makes the scenarios that differ in a value. `labels` of a scenario are kept with each of its runs, and `report --label` finds the runs of several scenarios together.
+
+```ts title="edgeload.config.ts"
+import { defineConfig, type Http } from "edgeload";
+
+const order = (items: number, rate: number) => ({
+  rate, duration: "3m",
+  labels: { case: "order", items: `${items}` },
+  run: async (http: Http) => {
+    const cart = await (await http.post("https://api.example.com/carts", "{}")).json();
+    for (let i = 0; i < items; i++) await http.post(`https://api.example.com/carts/${cart.id}/items`, `{"sku":${i}}`);
+    await http.post(`https://api.example.com/carts/${cart.id}/order`, "{}");
+  },
+});
+
+export default defineConfig({
+  name: "shop",
+  hosts: ["api.example.com"],
+  scenarios: { "order-1": order(1, 10), "order-5": order(5, 10), "order-5-fast": order(5, 50) },
+});
+```
+
+```bash
+npx edgeload report --label case=order --all --csv
+```
+
+The arguments work with `--on` too. `--label` of the command adds to the labels of the scenario and replaces one with the same name.
+
 ## Options
 
 - `edgeload run rate-100` runs only the scenarios you name

@@ -86,7 +86,7 @@ async function start(project: Project, { overrides, note, labels, format, failFa
   const vpc = inVpc(project, on);
   // A scenario without regions would send from the default ones, where the VPC is not.
   const planned = runs.map((run) => ({
-    ...run, note, labels,
+    ...run, note, labels: { ...config.scenarios[run.scenario]?.labels, ...labels },
     overrides: vpc && !overrides.regions && !config.scenarios[run.scenario]?.regions ? { ...overrides, regions: vpc } : overrides,
   }));
   if (!on) return runAll(local({ config, hosts: settings.hosts, secrets: readSecrets(settings) }), project, planned, output);

@@ -107,6 +107,14 @@ function checkLambda(lambda: Config["lambda"]) {
   }
 }
 
+function checkLabels(labels: unknown) {
+  if (labels === undefined) return;
+  const entries = typeof labels === "object" && labels !== null ? Object.entries(labels) : undefined;
+  if (!entries?.every(([key, value]) => /^[\w.-]+$/.test(key) && typeof value === "string")) {
+    throw new Error('Expected labels to be names with text, such as { api: "search" }');
+  }
+}
+
 export function readConfig(config: Config): Pick<Project, "name" | "settings" | "scenarios" | "setup"> {
   const { setup, name, hosts = [], accountId, secrets = [], lambda, pause, scenarios } = config ?? {};
   if (name !== undefined && !(typeof name === "string" && /^[a-z0-9][a-z0-9.-]*$/.test(name))) {
@@ -130,8 +138,9 @@ export function readConfig(config: Config): Pick<Project, "name" | "settings" | 
   if (!scenarios || typeof scenarios !== "object" || !Object.keys(scenarios).length) {
     throw new Error("Expected the config to export scenarios as its default export");
   }
-  const urlHosts = Object.entries(scenarios).flatMap(([scenario, { url, headers, check, run, ...options }]) => {
+  const urlHosts = Object.entries(scenarios).flatMap(([scenario, { url, headers, check, run, labels, ...options }]) => {
     try {
+      checkLabels(labels);
       validate(options);
       if ((url === undefined) === (run === undefined)) throw new Error("Expected either url or run");
       if (run && headers) throw new Error("Set the headers of each request in run");

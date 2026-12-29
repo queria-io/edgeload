@@ -210,6 +210,8 @@ describe("deployment", () => {
     expect(project.readConfig({ hosts: ["www.example.com"], scenarios: { b: get, a: { run, rate, duration } } }))
       .toMatchObject({ name: "www.example.com", settings: { name: "edgeload-www-example-com", hosts: ["www.example.com", "api.example.com"], secrets: [] }, scenarios: ["b", "a"] });
     const read = (scenario: object) => () => project.readConfig({ scenarios: { a: scenario as typeof get } });
+    expect(read({ ...get, labels: { api: "search" } })).not.toThrow();
+    expect(read({ ...get, labels: { api: 1 } })).toThrow("Scenario a: Expected labels to be names with text");
     expect(read({ run, rate, duration })).toThrow("Expected hosts");
     expect(read({ ...get, run })).toThrow("Scenario a: Expected either url or run");
     expect(read({ rate, duration })).toThrow("Scenario a: Expected either url or run");

@@ -34,6 +34,36 @@ export default defineConfig({
 
 `stages` は[負荷プロファイル](/ja/load)で説明します。
 
+## パラメータとラベル
+
+設定ファイルは TypeScript なので、値だけが異なるシナリオは引数付きの関数で生成します。シナリオの `labels` は実行ごとに記録され、`report --label` で複数のシナリオの実行をまとめて取得できます。
+
+```ts title="edgeload.config.ts"
+import { defineConfig, type Http } from "edgeload";
+
+const order = (items: number, rate: number) => ({
+  rate, duration: "3m",
+  labels: { case: "order", items: `${items}` },
+  run: async (http: Http) => {
+    const cart = await (await http.post("https://api.example.com/carts", "{}")).json();
+    for (let i = 0; i < items; i++) await http.post(`https://api.example.com/carts/${cart.id}/items`, `{"sku":${i}}`);
+    await http.post(`https://api.example.com/carts/${cart.id}/order`, "{}");
+  },
+});
+
+export default defineConfig({
+  name: "shop",
+  hosts: ["api.example.com"],
+  scenarios: { "order-1": order(1, 10), "order-5": order(5, 10), "order-5-fast": order(5, 50) },
+});
+```
+
+```bash
+npx edgeload report --label case=order --all --csv
+```
+
+引数は `--on` でも使用できます。コマンドの `--label` はシナリオのラベルに追加され、同じ名前のラベルを上書きします。
+
 ## オプション
 
 - `edgeload run rate-100`: 指定したシナリオだけを実行
