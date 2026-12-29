@@ -76,13 +76,12 @@ By default, the computer that runs the command sends the requests. With `--on`, 
 
 ## Comparison with existing tools
 
-edgeload was built to bring the strengths of four tools into one CLI. The first goal was distributed load testing from Cloudflare Workers.
+edgeload was built to bring the strengths of three tools into one CLI. The first goal was distributed load testing from Cloudflare Workers.
 
 | Tool | What edgeload takes from it | In edgeload |
 | --- | --- | --- |
 | [oha](https://github.com/hatoo/oha) | One command with a URL starts a test, and the terminal shows the progress and the distribution | `npx edgeload <URL>` |
 | [k6](https://k6.io/) | Scenarios are written as code | `edgeload.config.ts` in TypeScript |
-| [Gatling Commander](https://github.com/st-tech/gatling-commander) | Several scenarios run in order from one config, a test stops when it is over a limit, and the results are kept together | `edgeload run`, `pass`, `edgeload report` |
 | [Artillery](https://www.artillery.io/) | Distributed load testing on serverless, without setting up servers to send the load | `--on cloudflare`, `--on lambda` |
 
 The requests come from Cloudflare Workers and AWS Lambda, which run only during a test. No server stays up, so there is no cost for servers between tests.
