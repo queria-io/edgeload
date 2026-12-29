@@ -3,7 +3,7 @@ title: シナリオを書く
 description: 設定ファイル edgeload.config.ts のシナリオの書き方
 ---
 
-シナリオは、1 回のイテレーションで送信するリクエストと、負荷の組み合わせです。設定ファイル `edgeload.config.ts` の `scenarios` に記述します。
+シナリオは、1 回のイテレーションで送信するリクエストと、負荷の組み合わせです。設定ファイル `edgeload.config.ts` の `scenarios` に記述します。edgeload は、カレントディレクトリから親ディレクトリへ順に設定ファイルを検索します。
 
 ## URL だけのシナリオ
 
@@ -88,9 +88,9 @@ run: async (http) => {
 },
 ```
 
-## think time
+## 待機時間（think time）
 
-リクエストの間に待機時間を入れるには、`wait` にミリ秒を指定します。待機中に `duration` が終わると、残りのリクエストは送信されません。
+think time は、利用者が次の操作をするまでの時間です。`wait` にミリ秒を指定して、リクエストの間に入れます。`rate` のテストでは同時に実行中のイテレーションが増え、`concurrency` のテストでは送信の頻度が下がります。待機中に `duration` が終わると、残りのリクエストは送信されません。
 
 ```ts
 import { defineConfig, wait } from "edgeload";

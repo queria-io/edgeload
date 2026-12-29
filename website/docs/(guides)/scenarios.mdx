@@ -3,7 +3,7 @@ title: Writing scenarios
 description: How to write the scenarios of the config file edgeload.config.ts
 ---
 
-A scenario is the requests of one iteration together with a load. Scenarios are in `scenarios` of the config file `edgeload.config.ts`.
+A scenario is the requests of one iteration together with a load. Scenarios are in `scenarios` of the config file `edgeload.config.ts`. edgeload looks for the config file in the current directory, then in each parent directory.
 
 ## A scenario with a URL
 
@@ -90,7 +90,7 @@ run: async (http) => {
 
 ## Think time
 
-`wait` pauses between requests for the given milliseconds. When `duration` ends during a pause, the rest of the iteration is not sent.
+Think time is the time a user takes before the next action. `wait` pauses between requests for the given milliseconds. With `rate`, more iterations run at the same time; with `concurrency`, fewer requests are sent. When `duration` ends during a pause, the rest of the iteration is not sent.
 
 ```ts
 import { defineConfig, wait } from "edgeload";
