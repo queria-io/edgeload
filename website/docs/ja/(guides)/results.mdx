@@ -1,22 +1,26 @@
 ---
 title: 結果を読む
-description: 結果の読み方、過去のテストとの比較、CSV と JSON での出力
+description: 結果のデータの構造、レポートの読み方、CSV と JSON での出力
 ---
 
-## 保存先
+## データの構造
 
-`edgeload run` を実行するたびに、設定ファイルと同じディレクトリの `results/<name>/` に結果が追記されます。`<name>` は、設定ファイルの `name` です。
+| 単位 | 内容 | 保存される形 |
+| --- | --- | --- |
+| テスト | 設定ファイルの `name`。実行をまとめる単位 | `results/<name>/` |
+| コマンド | `edgeload run` 1 回。実行は同じ `batch` を持つ | |
+| 実行 | シナリオ 1 つの結果 | `runs.jsonl` の 1 行 |
+| 段階 | `stages` の 1 つ。実行の内訳 | 行の中の `stages` |
 
 | ファイル | 内容 |
 | --- | --- |
-| `report.md` | これまでのテストのレポート（Markdown） |
-| `runs.jsonl` | これまでのテストのデータ。シナリオの実行ごとに 1 行の JSON |
+| `runs.jsonl` | すべての実行。1 行が 1 実行の JSON。項目は[結果の項目](/ja/result-fields)を参照 |
+| `report.md` | `runs.jsonl` から作成した Markdown のレポート |
 
-URL を直接指定したテストの結果は、`~/.edgeload/url/results/<ホスト名>/` に保存されます。
+- URL を直接指定したテストは、`~/.edgeload/url/results/<ホスト名>/` に保存されます
+- リクエストのヘッダー、レスポンスの本文、`secrets` の値は保存されません。`results/` は Git にコミットできます
 
-結果には、シナリオの名前または URL、負荷の設定、計測値が含まれます。リクエストのヘッダー、レスポンスの本文、`secrets` の値は含まれません。チームで結果を共有する場合は、`results/` を Git にコミットできます。
-
-## レポートの読み方
+## レポート
 
 ```markdown title="results/shop/report.md"
 # Load test of shop
@@ -28,23 +32,23 @@ Latest test: 2026-12-27 08:40 UTC, インデックスを追加
 | items | p95 is 212 ms (earlier runs: 455–480 ms) | 212 | 455–480 | 0.00% | 0.00% |
 ```
 
-最初の表は、最新のテストの結果です。`Earlier` は、同じシナリオを同じ負荷とリージョンで実行した過去の結果（最大 5 回）の、最小値と最大値です。この例では、これまで 455〜480 ミリ秒だった p95 が 212 ミリ秒になっています。
+- 最初の表は、最後のコマンドの結果です
+- `Earlier` は、同じシナリオ・負荷・リージョンの過去の実行（最大 5 回）の最小値と最大値です
+- 表の下に、すべての実行の一覧と、最後のコマンドの詳細（エラーの種類、エンドポイント別、段階別、レスポンスタイムの推移）が続きます
 
-レスポンスタイムは、対象を変更していなくても実行のたびに変わります。手元の PC から送信した場合は、PC の回線の影響も受けます。変更の効果を確認するときは、2〜3 回実行し、過去の範囲から外れているかどうかを確認してください。
-
-表の下には、すべてのテストの一覧と、最新のテストの詳細が続きます。詳細には、エラーの種類、エンドポイント別の結果、テスト中のレスポンスタイムの推移が含まれます。
+レスポンスタイムは実行のたびに変わり、手元からの送信では PC の回線の影響も受けます。変更の効果は、2〜3 回実行して、過去の範囲から外れているかどうかで判断してください。
 
 ## メモとラベル
-
-`--note` と `--label` で、変更した内容やバージョンを結果に記録できます。
 
 ```bash
 npx edgeload run --note "インデックスを追加" --label version=1.4.2
 ```
 
+`--note` と `--label` は、実行に記録されます。
+
 ## エンドポイント別の結果
 
-複数のエンドポイントにリクエストを送信するシナリオでは、エンドポイントごとの結果も表示されます。
+複数のエンドポイントに送信するシナリオでは、エンドポイントごとの行が出力されます。
 
 ```text
 endpoint          requests  mean  p50  p75  p90  p95  p99  max  errors
@@ -52,50 +56,46 @@ GET /cart             2400    18   17   20   24   28   41   66       0
 POST /orders          2400    62   58   71   88  104  151  203       3
 ```
 
-`/items/1` と `/items/2?page=2` は、どちらも `GET /items/{id}` として集計されます。パスに含まれる数値、UUID、長い 16 進数が `{id}` に置き換えられ、クエリは除かれるためです。それ以外のパスをまとめるには、リクエストに `name` を指定します。
+- パスの数値・UUID・長い 16 進数は `{id}` に置き換え、クエリは除きます。`/items/1` と `/items/2?page=2` は `GET /items/{id}` です
+- それ以外のパスをまとめるには、リクエストに `name` を指定します
+- パスに含まれる `secrets` と `setup` の値は、`/bot{API_KEY}/send` のように名前で表示されます。8 文字未満の値は置き換えられないため、`name` を指定してください
+- 個別に集計するのは 50 個までで、それ以降は `other endpoints` にまとめます
 
 ```ts
 await http.get(`https://api.example.com/users/${user}`, { name: "GET /users/{user}" });
 ```
 
-パスに `secrets` や `setup` の値が含まれる場合は、`/bot{API_KEY}/send` のように、値の代わりに名前が表示されます。8 文字未満の値は置き換えられないため、`name` を指定してください。
-
-個別に集計されるエンドポイントは 50 個までです。51 個目からは `other endpoints` にまとめられます。
-
 ## スキップされたイテレーション
 
-結果に `iterations were skipped` と表示された場合、実際の負荷は設定より低くなっています。対象の応答が遅く、同時に処理できるリクエスト数の上限に達したときなどに、開始できなかったイテレーションがスキップされます。
+`iterations were skipped` と表示された場合、実際の負荷は設定より低くなっています。同時接続数の上限に達して、予定の時刻に開始できなかったイテレーションです。上限は[計測方法](/ja/how-it-works)にあります。
 
-手元の PC から送信している場合は、`rate` を下げるか、[複数の地域から負荷をかける](/ja/cloud)を使用してください。`--on` を指定している場合は、結果に表示された `--rate-per-runner` の値を指定して、もう一度実行してください。
+- 手元から送信している場合: `rate` を下げるか、[複数の地域から負荷をかける](/ja/cloud)
+- `--on` の場合: 結果に表示された `--rate-per-runner` の値を指定して、もう一度実行
 
-## 過去の結果の出力
-
-`edgeload report` は、保存済みの結果を出力します。リクエストは送信しません。
+## 出力
 
 ```bash
 npx edgeload report            # Markdown
-npx edgeload report --last 5   # 最新の 5 回
+npx edgeload report --last 5   # 最後の 5 コマンド
 npx edgeload report --csv      # CSV
-npx edgeload report --json     # 1 行に 1 件の JSON
+npx edgeload report --json     # 1 行に 1 実行の JSON
 npx edgeload report https://api.example.com/items   # URL を直接指定したテスト
 ```
 
-## 他のコマンドとの連携
+`edgeload report` は保存済みの結果を出力し、リクエストは送信しません。
 
-`--md`、`--csv`、`--json` は `edgeload run` にも指定できます。標準出力には結果だけが出力されるため、パイプで他のコマンドに渡せます。進捗とメッセージは、標準エラー出力に出力されます。
+`--md`・`--csv`・`--json` は `edgeload run` にも指定できます。結果は標準出力、進捗とメッセージは標準エラー出力に出力されます。
 
 ```bash
 npx edgeload run --json | jq '.latencyMs.p95'
 ```
 
-シェルの設定によっては、edgeload が失敗しても、パイプの最後のコマンドが成功すると全体が成功とみなされます。CI などで合否を判定する場合は、先に `set -o pipefail` を実行してください。
+パイプでは、edgeload が失敗しても最後のコマンドが成功すると全体が成功になります。CI で合否を判定する場合は、先に `set -o pipefail` を実行してください。
 
-保存された `runs.jsonl` は、[DuckDB](https://duckdb.org/) などで集計できます。
+`runs.jsonl` は、[DuckDB](https://duckdb.org/) などでそのまま集計できます。
 
 ```sql
 SELECT startedAt, scenario, note, latencyMs.p95, errorRate
 FROM 'results/shop/runs.jsonl'
 ORDER BY startedAt;
 ```
-
-各項目の意味は、[結果の項目](/ja/result-fields)にあります。
