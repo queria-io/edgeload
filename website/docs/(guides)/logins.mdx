@@ -14,7 +14,7 @@ description: Test APIs that need an API key, an access token or a login
 
 For a single URL, add headers with `-H`. Their values are not saved.
 
-```bash
+```bash wrap
 npx edgeload https://api.example.com/items -H "Authorization: Bearer $API_TOKEN"
 ```
 
@@ -22,7 +22,7 @@ npx edgeload https://api.example.com/items -H "Authorization: Bearer $API_TOKEN"
 
 Do not write keys in the config file. List the names of environment variables in `secrets`, and their values are passed to `headers` and to the second argument of `run`.
 
-```ts title="edgeload.config.ts"
+```ts title="edgeload.config.ts" wrap
 import { defineConfig } from "edgeload";
 
 export default defineConfig({
@@ -38,7 +38,7 @@ export default defineConfig({
 });
 ```
 
-```bash
+```bash wrap
 API_KEY=... npx edgeload run
 ```
 
@@ -50,7 +50,7 @@ The values are not saved in the results. With `--on cloudflare`, they are stored
 
 To log in and get a token before the test, use `setup`. It runs once on your computer before each scenario. Its requests are not measured and can go to any host, even one that is not in `hosts`.
 
-```ts title="edgeload.config.ts"
+```ts title="edgeload.config.ts" wrap
 import { defineConfig } from "edgeload";
 
 export default defineConfig({
@@ -73,7 +73,9 @@ export default defineConfig({
       duration: "1m",
       run: async (http, { token }) => {
         await http.get("https://api.example.com/orders", {
-          headers: { Authorization: `Bearer ${token}` },
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
         });
       },
     },
@@ -87,7 +89,7 @@ The return value of `setup` is passed to `run` and `headers`. It must be an obje
 
 Get several tokens in `setup` and return them as a list, such as `{ tokens: [...] }`. Pick one for each iteration in `run`:
 
-```ts
+```ts wrap
 run: async (http, { tokens }) => {
   const token = tokens[Math.floor(Math.random() * tokens.length)];
   await http.get("https://api.example.com/orders", { headers: { Authorization: `Bearer ${token}` } });

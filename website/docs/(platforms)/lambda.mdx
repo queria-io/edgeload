@@ -13,7 +13,7 @@ edgeload uses `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` from the environme
 
 ## Running a test
 
-```bash
+```bash wrap
 npx edgeload run --on lambda --region ap-northeast-1 --region us-east-1
 ```
 
@@ -48,23 +48,30 @@ Lambda needs an IAM role to create a function. edgeload gives this role no permi
 
 To test a host on a private network, set the subnets and the security groups of your VPC in the config. The functions then send the requests from inside the VPC:
 
-```ts title="edgeload.config.ts"
+```ts title="edgeload.config.ts" wrap
 import { defineConfig } from "edgeload";
 
 export default defineConfig({
   name: "orders",
   lambda: {
     vpc: {
-      "ap-northeast-1": { subnets: ["subnet-0a1b2c3d", "subnet-4e5f6a7b"], securityGroups: ["sg-0a1b2c3d"] },
+      "ap-northeast-1": {
+        subnets: ["subnet-0a1b2c3d", "subnet-4e5f6a7b"],
+        securityGroups: ["sg-0a1b2c3d"],
+      },
     },
   },
   scenarios: {
-    items: { url: "http://orders.internal/items", rate: 50, duration: "1m" },
+    items: {
+      url: "http://orders.internal/items",
+      rate: 50,
+      duration: "1m",
+    },
   },
 });
 ```
 
-```bash
+```bash wrap
 npx edgeload run --on lambda
 ```
 
@@ -81,7 +88,7 @@ In a VPC, the role of the functions needs permission to create network interface
 
 If you cannot create IAM roles, set the ARN of a role that Lambda can assume. edgeload then creates and deletes nothing in IAM:
 
-```ts
+```ts wrap
 lambda: {
   role: "arn:aws:iam::123456789012:role/load-test",
 },
@@ -103,7 +110,7 @@ This is an estimate, so check the [current prices](https://aws.amazon.com/lambda
 
 ## Required permissions
 
-```json
+```json wrap
 {
   "Version": "2012-10-17",
   "Statement": [
@@ -127,7 +134,7 @@ This is an estimate, so check the [current prices](https://aws.amazon.com/lambda
 
 With `lambda.vpc`, add `iam:PutRolePolicy`, `iam:GetRolePolicy` and `iam:DeleteRolePolicy` to the second statement, and this statement:
 
-```json
+```json wrap
 {
   "Effect": "Allow",
   "Action": ["ec2:DescribeSecurityGroups", "ec2:DescribeSubnets", "ec2:DescribeVpcs", "ec2:GetSecurityGroupsForVpc", "ec2:DescribeNetworkInterfaces"],

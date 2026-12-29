@@ -9,7 +9,7 @@ description: 世界の複数の地域から、サイトの応答時間を計測�
 
 シナリオの `regions` にリージョンを列挙します。rate は均等に分かれます。次の設定は、東京・バージニア北部・アイルランドから、それぞれ 1 秒あたり 3 件を送信します。
 
-```ts title="edgeload.config.ts"
+```ts title="edgeload.config.ts" wrap
 import { defineConfig } from "edgeload";
 
 export default defineConfig({
@@ -25,7 +25,7 @@ export default defineConfig({
 });
 ```
 
-```bash
+```bash wrap
 npx edgeload run --on lambda
 ```
 
@@ -55,11 +55,11 @@ Cloudflare Workers から Cloudflare 上のテスト対象へのリクエスト�
 
 結果は、リージョンごとの数値を `regions` に持っています。JSON からスクリプトで、応答が速いリージョンから順に並べた表を作成します。[カスタムレポート](/ja/reports)を参照してください。
 
-```bash
+```bash wrap
 npx edgeload report --json | node by-region.mjs > regions.md
 ```
 
-```js title="by-region.mjs"
+```js title="by-region.mjs" wrap
 import { text } from "node:stream/consumers";
 
 const run = JSON.parse((await text(process.stdin)).trim().split("\n").at(-1));
@@ -78,7 +78,7 @@ console.log([
 ].join("\n"));
 ```
 
-```md title="regions.md"
+```md title="regions.md" wrap
 # page の地域ごとの応答時間
 
 | リージョン | p50 (ms) | リクエスト数 | p50 |

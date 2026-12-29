@@ -15,7 +15,7 @@ Workers Paid プランの Cloudflare アカウントが必要です。
 
 ## 実行
 
-```bash
+```bash wrap
 npx edgeload run --on cloudflare
 ```
 
@@ -50,7 +50,7 @@ Cloudflare の仕様により、指定した地域とは別の地域から送信
 
 1 つの Runner が同時に送信できるリクエストは 6 件です。対象の応答に約 100 ミリ秒以上かかる場合は、イテレーションがスキップされることがあります。`--rate-per-runner` で Runner 1 つあたりの頻度を下げると、Runner の数が増え、設定した負荷で送信できます。
 
-```bash
+```bash wrap
 npx edgeload run --on cloudflare --rate-per-runner 20
 ```
 

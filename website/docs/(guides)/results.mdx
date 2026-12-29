@@ -21,7 +21,7 @@ description: The structure of the results, how to read the report, and output as
 
 ## Report
 
-```bash
+```bash wrap
 npx edgeload report --md
 ```
 
@@ -44,7 +44,7 @@ Response times differ from run to run, and from your computer they include its n
 
 ## Notes and labels
 
-```bash
+```bash wrap
 npx edgeload run --note "added an index" --label version=1.4.2
 ```
 
@@ -65,7 +65,7 @@ POST /orders          2400    62   58   71   88  104  151  203       3
 - A value of `secrets` or `setup` in a path shows as its name, such as `/bot{API_KEY}/send`. Values shorter than 8 characters are not replaced, so give a `name`
 - Up to 50 endpoints are counted one by one. The rest is `other endpoints`
 
-```ts
+```ts wrap
 await http.get(`https://api.example.com/users/${user}`, { name: "GET /users/{user}" });
 ```
 
@@ -97,7 +97,7 @@ await http.get(`https://api.example.com/users/${user}`, { name: "GET /users/{use
 | `--csv` | One result on each line |
 | `--json` | One result on each line, as JSON. See [Result fields](/result-fields) |
 
-```bash
+```bash wrap
 npx edgeload report                          # the latest run
 npx edgeload report items --last 5           # the scenario items in the last 5 runs
 npx edgeload report 20261229T013000 --md     # one run, as Markdown
@@ -109,7 +109,7 @@ Scenario names, `--label` and a URL go with an ID, `--last` and `--all`. With no
 
 `edgeload run` takes `--md`, `--csv` and `--json` too. The results go to standard output, the progress and the messages to standard error.
 
-```bash
+```bash wrap
 npx edgeload run --json | jq '.latencyMs.p95'
 ```
 
@@ -117,7 +117,7 @@ In a pipe, the last command decides the exit code, also when edgeload fails. Run
 
 `runs.jsonl` can be queried as it is, for example with [DuckDB](https://duckdb.org/).
 
-```sql
+```sql wrap
 SELECT startedAt, scenario, note, latencyMs.p95, errorRate
 FROM 'results/shop/runs.jsonl'
 ORDER BY startedAt;

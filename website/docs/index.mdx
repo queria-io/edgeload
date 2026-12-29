@@ -7,7 +7,7 @@ edgeload is an open-source command line tool for load testing APIs and websites.
 
 ![Your computer starts runners in several regions, and they send requests to your API or website](/concept-en.svg)
 
-```bash
+```bash wrap
 # -q: requests per second, -z: how long to send
 npx edgeload https://edgeload.udus.dev/ -q 50 -z 6s
 ```
@@ -40,7 +40,7 @@ Response time
 
 Add `--on cloudflare` or `--on lambda` to the same command. This needs a Cloudflare or AWS account. edgeload creates the Worker or the functions in it and shows the results of each region. You can measure the response times from several regions of the world without setting up servers there:
 
-```bash
+```bash wrap
 npx edgeload https://edgeload-target.udus.workers.dev/ --on cloudflare
 ```
 
@@ -73,6 +73,18 @@ By default, the computer that runs the command sends the requests. With `--on`, 
 | Use it for | Development and CI | Response times by region, larger loads |
 
 [Getting Started](/getting-started) covers the installation and your first test.
+
+## Comparison with existing tools
+
+edgeload was built to bring the strengths of three tools into one CLI. The first goal was distributed load testing from Cloudflare Workers.
+
+| Tool | What edgeload takes from it | In edgeload |
+| --- | --- | --- |
+| [oha](https://github.com/hatoo/oha) | One command with a URL starts a test, and the terminal shows the progress and the distribution | `npx edgeload <URL>` |
+| [k6](https://k6.io/) | Scenarios are written as code | `edgeload.config.ts` in TypeScript |
+| [Artillery](https://www.artillery.io/) | Distributed load testing on serverless, without setting up servers to send the load | `--on cloudflare`, `--on lambda` |
+
+The requests come from Cloudflare Workers and AWS Lambda, which run only during a test. No server stays up, so there is no cost for servers between tests.
 
 ## Source code
 

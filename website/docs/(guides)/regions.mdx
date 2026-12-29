@@ -9,7 +9,7 @@ With `--on`, edgeload sends the same requests from several regions and reports t
 
 `regions` of the scenario lists the regions. The rate is split evenly: this config sends 3 requests per second from each of Tokyo, Northern Virginia and Ireland.
 
-```ts title="edgeload.config.ts"
+```ts title="edgeload.config.ts" wrap
 import { defineConfig } from "edgeload";
 
 export default defineConfig({
@@ -25,7 +25,7 @@ export default defineConfig({
 });
 ```
 
-```bash
+```bash wrap
 npx edgeload run --on lambda
 ```
 
@@ -55,11 +55,11 @@ Requests from Cloudflare Workers to a target on Cloudflare stay inside its netwo
 
 Each run has the numbers of its regions in `regions`. A script makes a table of them from the JSON, fastest region first. See [Custom reports](/reports).
 
-```bash
+```bash wrap
 npx edgeload report --json | node by-region.mjs > regions.md
 ```
 
-```js title="by-region.mjs"
+```js title="by-region.mjs" wrap
 import { text } from "node:stream/consumers";
 
 const run = JSON.parse((await text(process.stdin)).trim().split("\n").at(-1));
@@ -78,7 +78,7 @@ console.log([
 ].join("\n"));
 ```
 
-```md title="regions.md"
+```md title="regions.md" wrap
 # page by region
 
 | Region | p50 (ms) | Requests | p50 |

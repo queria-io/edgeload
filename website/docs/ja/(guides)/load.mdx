@@ -3,6 +3,8 @@ title: 負荷プロファイル
 description: rate・rampTo・stages・concurrency の使い分けと、段階ごとの結果
 ---
 
+負荷プロファイルは、テストの時間に対してどれだけの負荷をかけるかの定義です。一定の頻度、ランプアップ、段階があります。シナリオの `rate`・`rampTo`・`stages`・`concurrency` で指定します。
+
 | 設定 | 負荷のかけ方 | 用途 |
 | --- | --- | --- |
 | `rate` + `duration` | 一定の頻度（オープンモデル） | 想定の負荷でのレスポンスタイム |
@@ -12,8 +14,12 @@ description: rate・rampTo・stages・concurrency の使い分けと、段階ご
 
 ## 一定の頻度
 
-```ts
-items: { url: "https://api.example.com/items", rate: 100, duration: "1m" },
+```ts wrap
+items: {
+  url: "https://api.example.com/items",
+  rate: 100,
+  duration: "1m",
+},
 ```
 
 `rate` は、1 秒あたりに開始するイテレーションの数です。応答を待たずに開始するため、対象が遅くなっても頻度は変わりません。1 イテレーションが 2 件のリクエストを送信するシナリオでは、`rate: 20` で 40 RPS になります。
@@ -22,11 +28,16 @@ items: { url: "https://api.example.com/items", rate: 100, duration: "1m" },
 
 ## ランプアップ
 
-```ts
-items: { url: "https://api.example.com/items", rate: 10, rampTo: 500, duration: "5m" },
+```ts wrap
+items: {
+  url: "https://api.example.com/items",
+  rate: 10,
+  rampTo: 500,
+  duration: "5m",
+},
 ```
 
-```bash
+```bash wrap
 npx edgeload https://api.example.com/items -q 10 --ramp-to 500 -z 5m
 ```
 
@@ -34,7 +45,7 @@ npx edgeload https://api.example.com/items -q 10 --ramp-to 500 -z 5m
 
 ## 段階
 
-```ts
+```ts wrap
 items: {
   url: "https://api.example.com/items",
   stages: [
@@ -58,11 +69,15 @@ stage                requests  mean  p50  p75  p90  p95  p99  max  errors
 
 ## 最大スループット
 
-```ts
-items: { url: "https://api.example.com/items", concurrency: 50, duration: "30s" },
+```ts wrap
+items: {
+  url: "https://api.example.com/items",
+  concurrency: 50,
+  duration: "30s",
+},
 ```
 
-```bash
+```bash wrap
 npx edgeload https://api.example.com/items -c 50 -z 30s
 ```
 
@@ -77,7 +92,7 @@ npx edgeload https://api.example.com/items -c 50 -z 30s
 
 ## コマンドでの変更
 
-```bash
+```bash wrap
 npx edgeload run items --rate 1 --duration 5s
 ```
 

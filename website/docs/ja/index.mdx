@@ -7,7 +7,7 @@ edgeload は、API やウェブサイトの負荷試験を行うオープンソ�
 
 ![手元の PC が複数の地域でプログラムを起動し、そのプログラムが API やサイトにリクエストを送信します](/concept-ja.svg)
 
-```bash
+```bash wrap
 # -q: 1 秒あたりのリクエスト数、-z: 送信する時間
 npx edgeload https://edgeload.udus.dev/ -q 50 -z 6s
 ```
@@ -40,7 +40,7 @@ Response time
 
 同じコマンドに `--on cloudflare` または `--on lambda` を追加します。Cloudflare または AWS のアカウントが必要です。edgeload がアカウントに Worker または関数を作成し、リージョンごとの結果を表示します。各リージョンにサーバーを用意しなくても、世界の複数のリージョンからのレスポンスタイムを計測できます。
 
-```bash
+```bash wrap
 npx edgeload https://edgeload-target.udus.workers.dev/ --on cloudflare
 ```
 
@@ -73,6 +73,18 @@ total        100   10.0    54   48   69   82   92  101  118       0
 | 用途 | 開発中の計測、CI | 地域ごとのレスポンスタイムの計測、大きな負荷のテスト |
 
 [はじめに](/ja/getting-started)では、インストールから最初のテストまでを説明します。
+
+## 既存ツールとの比較
+
+edgeload は、次の 3 つのツールの利点を 1 つの CLI にまとめることを目標に開発しました。最初の目標は、Cloudflare Workers からの分散負荷試験です。
+
+| ツール | 取り入れた点 | edgeload での形 |
+| --- | --- | --- |
+| [oha](https://github.com/hatoo/oha) | URL を指定するコマンド 1 つでテストを開始し、進捗と分布をターミナルに表示する | `npx edgeload <URL>` |
+| [k6](https://k6.io/) | シナリオをコードで記述する | TypeScript の `edgeload.config.ts` |
+| [Artillery](https://www.artillery.io/) | 負荷をかけるサーバーを構築せずに、サーバーレスで分散負荷試験を実行する | `--on cloudflare`、`--on lambda` |
+
+リクエストの送信元は Cloudflare Workers と AWS Lambda で、テストの間だけ動作します。常時起動するサーバーがないため、テストをしていない間のサーバーの費用はかかりません。
 
 ## ソースコード
 

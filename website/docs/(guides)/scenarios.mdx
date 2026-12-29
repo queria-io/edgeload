@@ -9,18 +9,22 @@ A scenario is the requests of one iteration together with a load. Scenarios are 
 
 With `url`, an iteration sends a GET request to that URL.
 
-```ts title="edgeload.config.ts"
+```ts title="edgeload.config.ts" wrap
 import { defineConfig } from "edgeload";
 
 export default defineConfig({
   name: "shop",
   scenarios: {
-    items: { url: "https://api.example.com/items", rate: 100, duration: "1m" },
+    items: {
+      url: "https://api.example.com/items",
+      rate: 100,
+      duration: "1m",
+    },
   },
 });
 ```
 
-```bash
+```bash wrap
 npx edgeload run
 ```
 
@@ -36,7 +40,7 @@ For completion and type checks in your editor, install edgeload with `npm instal
 
 To send a POST request or a sequence of requests, write a function in `run` instead of `url`. One call of the function is one iteration.
 
-```ts title="edgeload.config.ts"
+```ts title="edgeload.config.ts" wrap
 import { defineConfig } from "edgeload";
 
 export default defineConfig({
@@ -49,7 +53,9 @@ export default defineConfig({
       run: async (http) => {
         await http.get("https://api.example.com/cart");
         await http.post("https://api.example.com/orders", JSON.stringify({ item: 1 }), {
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+          },
         });
       },
     },
@@ -65,7 +71,7 @@ export default defineConfig({
 
 The methods of `http` return a `Response`, as `fetch` does. A failed connection or a timeout does not throw: the `Response` has `ok` set to `false`.
 
-```ts
+```ts wrap
 run: async (http) => {
   const list = await http.get("https://api.example.com/items");
   if (!list.ok) return;
@@ -76,9 +82,9 @@ run: async (http) => {
 
 ## Test data
 
-The same request again and again keeps hitting the cache, and the result is faster than real use. Choose the values in `run`.
+To send a different value with each request, keep the test data in an array and pick from it in `run`. It suits search terms, user IDs and product IDs.
 
-```ts
+```ts wrap
 const words = ["tokyo", "osaka", "nagoya"];
 
 // In the scenario
@@ -92,7 +98,7 @@ run: async (http) => {
 
 Think time is the time a user takes before the next action. `wait` pauses between requests for the given milliseconds. With `rate`, more iterations run at the same time; with `concurrency`, fewer requests are sent. When `duration` ends during a pause, the rest of the iteration is not sent.
 
-```ts
+```ts wrap
 import { defineConfig, wait } from "edgeload";
 
 // In the scenario
@@ -116,7 +122,7 @@ With several scenarios in `scenarios`, `edgeload run` runs them in order, one at
 
 The config file is a TypeScript module, and edgeload bundles it with what it imports. The functions of `run`, `check` and `setup` can be in other files.
 
-```ts title="edgeload.config.ts"
+```ts title="edgeload.config.ts" wrap
 import { defineConfig } from "edgeload";
 import { order } from "./scenarios/order";
 import { login } from "./scenarios/login";
@@ -124,7 +130,9 @@ import { login } from "./scenarios/login";
 export default defineConfig({
   name: "shop",
   hosts: ["api.example.com"],
-  scenarios: { order: { rate: 20, duration: "2m", run: order } },
+  scenarios: {
+    order: { rate: 20, duration: "2m", run: order },
+  },
   setup: login,
 });
 ```

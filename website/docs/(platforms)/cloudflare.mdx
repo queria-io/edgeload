@@ -15,7 +15,7 @@ If you have access to several accounts, choose one with `CLOUDFLARE_ACCOUNT_ID`,
 
 ## Running a test
 
-```bash
+```bash wrap
 npx edgeload run --on cloudflare
 ```
 
@@ -50,7 +50,7 @@ Cloudflare may send the requests from another area than the one you choose. Curr
 
 A runner has at most 6 open requests. If the target takes about 100 ms or longer to answer, iterations can be skipped. A lower `--rate-per-runner` starts more runners, so that they reach the load you set:
 
-```bash
+```bash wrap
 npx edgeload run --on cloudflare --rate-per-runner 20
 ```
 

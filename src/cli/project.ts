@@ -199,7 +199,11 @@ export async function init(dir: string, url = "https://api.example.com/") {
 export default defineConfig({
   name: ${JSON.stringify(new URL(url).hostname.replace(/^\W+|\W+$/g, "").replace(/[^a-z0-9.-]+/g, "-"))},
   scenarios: {
-    example: { url: ${JSON.stringify(target)}, rate: 1, duration: "30s" },
+    example: {
+      url: ${JSON.stringify(target)},
+      rate: 1,
+      duration: "30s",
+    },
   },
 });
 `, { flag: "wx" });

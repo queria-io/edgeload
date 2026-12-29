@@ -5,11 +5,11 @@ description: Reports in your language, your columns or HTML, made from the JSON 
 
 `edgeload report --json` prints one result on each line. A script that reads them from standard input writes the report you need.
 
-```bash
+```bash wrap
 npx edgeload report --all --json | node report-ja.mjs > report-ja.md
 ```
 
-```js title="report-ja.mjs"
+```js title="report-ja.mjs" wrap
 import { text } from "node:stream/consumers";
 
 const runs = (await text(process.stdin)).trim().split("\n").map((line) => JSON.parse(line));
@@ -55,7 +55,7 @@ The text of the report is yours, so it can be in any language. For dates and num
 
 [pandoc](https://pandoc.org/) converts the Markdown of edgeload or of your script to an HTML page:
 
-```bash
+```bash wrap
 npx edgeload report --md | pandoc -s --metadata title="Load test" -o report.html
 ```
 

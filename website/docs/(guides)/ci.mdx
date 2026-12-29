@@ -11,7 +11,7 @@ The speed and the location of CI runners can vary between runs, so leave some ro
 
 You can start this workflow on GitHub. The report appears on the summary page of the workflow run.
 
-```yaml title=".github/workflows/load-test.yml"
+```yaml title=".github/workflows/load-test.yml" wrap
 name: Load test
 on: workflow_dispatch
 
@@ -28,7 +28,7 @@ jobs:
 
 If the test needs an API key, save it as a secret of the repository and pass it as an environment variable:
 
-```yaml
+```yaml wrap
       - run: npx edgeload run
         env:
           API_KEY: ${{ secrets.API_KEY }}
@@ -38,7 +38,7 @@ If the test needs an API key, save it as a secret of the repository and pass it 
 
 This workflow tests each pull request and posts the result as a comment. It keeps the results of `main` in the Actions cache and compares the pull request with them.
 
-```yaml title=".github/workflows/load-test.yml"
+```yaml title=".github/workflows/load-test.yml" wrap
 name: Load test
 on:
   push:

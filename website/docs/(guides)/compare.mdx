@@ -5,7 +5,7 @@ description: Run several scenarios one after another, each with its own result a
 
 `edgeload run` runs the scenarios of the config in order, one at a time. Each scenario has a result of its own: one line in `runs.jsonl`, one row in the report, and one verdict. A comparison follows the last one.
 
-```ts title="edgeload.config.ts"
+```ts title="edgeload.config.ts" wrap
 import { defineConfig } from "edgeload";
 
 const url = "https://api.example.com/items";
@@ -14,9 +14,21 @@ export default defineConfig({
   name: "shop",
   pause: "30s",
   scenarios: {
-    "rate-50": { url, rate: 50, duration: "1m" },
-    "rate-100": { url, rate: 100, duration: "1m" },
-    "rate-200": { url, rate: 200, duration: "1m" },
+    "rate-50": {
+      url,
+      rate: 50,
+      duration: "1m",
+    },
+    "rate-100": {
+      url,
+      rate: 100,
+      duration: "1m",
+    },
+    "rate-200": {
+      url,
+      rate: 200,
+      duration: "1m",
+    },
   },
 });
 ```
@@ -38,7 +50,7 @@ export default defineConfig({
 
 The config is TypeScript, so a function with arguments makes the scenarios that differ in a value. `labels` of a scenario are kept with each of its results, and `report --label` finds the results of several scenarios together.
 
-```ts title="edgeload.config.ts"
+```ts title="edgeload.config.ts" wrap
 import { defineConfig, type Http } from "edgeload";
 
 const order = (items: number, rate: number) => ({
@@ -54,11 +66,15 @@ const order = (items: number, rate: number) => ({
 export default defineConfig({
   name: "shop",
   hosts: ["api.example.com"],
-  scenarios: { "order-1": order(1, 10), "order-5": order(5, 10), "order-5-fast": order(5, 50) },
+  scenarios: {
+    "order-1": order(1, 10),
+    "order-5": order(5, 10),
+    "order-5-fast": order(5, 50),
+  },
 });
 ```
 
-```bash
+```bash wrap
 npx edgeload report --label case=order --all --csv
 ```
 

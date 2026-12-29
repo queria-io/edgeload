@@ -15,7 +15,7 @@ Without an ID, the output is the latest run. See [Results and reports](/results#
 
 ## Pull request comment
 
-```bash
+```bash wrap
 npx edgeload report --md | gh pr comment --edit-last --create-if-none -F -
 ```
 
@@ -23,7 +23,7 @@ The [GitHub CLI](https://cli.github.com/) posts the report on the pull request o
 
 ## Slack
 
-```bash
+```bash wrap
 npx edgeload report --json | jq -s '{text: map(
   "\(if .result == "ok" then ":white_check_mark:" else ":x:" end) *\(.scenario)* \(.load): "
   + "p95 \(.latencyMs.p95 | round) ms, errors \(.errorRate * 100)%") | join("\n")}' \
@@ -38,7 +38,7 @@ npx edgeload report --json | jq -s '{text: map(
 
 ## Datadog
 
-```bash
+```bash wrap
 npx edgeload report --json | jq -s '{series: map(
   (.endedAt | sub("\\.\\d+Z$"; "Z") | fromdate) as $at
   | ["test:\(.name)", "scenario:\(.scenario)", "result:\(.result)"] as $tags
@@ -53,7 +53,7 @@ Each result becomes one point for each metric, at the time the scenario ended, a
 
 ## Google Sheets
 
-```bash
+```bash wrap
 npx edgeload report --json \
   | jq -s 'map([.startedAt, .scenario, .load, .result, .latencyMs.p95, .errorRate, .requests])' \
   | curl -fsSL -d @- "$SHEETS_URL"
@@ -61,7 +61,7 @@ npx edgeload report --json \
 
 `SHEETS_URL` is the URL of a web app of Google Apps Script that is bound to the spreadsheet. It adds a row for each result:
 
-```js title="Code.gs"
+```js title="Code.gs" wrap
 function doPost(e) {
   const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheets()[0];
   JSON.parse(e.postData.contents).forEach((row) => sheet.appendRow(row));

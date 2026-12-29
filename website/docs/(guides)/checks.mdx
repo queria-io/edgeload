@@ -11,7 +11,7 @@ description: The verdict of a test with pass, check and abortOnErrorRate
 
 ## Thresholds
 
-```ts
+```ts wrap
 items: {
   url: "https://api.example.com/items",
   rate: 50,
@@ -28,7 +28,7 @@ Without `pass`, a scenario fails only when every request fails or when the run e
 
 A 4xx or 5xx status counts as an error. For a 200 response with the wrong content, set `check`.
 
-```ts
+```ts wrap
 items: {
   url: "https://api.example.com/items",
   check: async (res) => (await res.json()).items.length > 0,
@@ -39,7 +39,7 @@ items: {
 
 When `check` returns `false` or throws, the request counts as a `check_failed` error. In a scenario with `run`, set it for each request.
 
-```ts
+```ts wrap
 await http.get("https://api.example.com/cart", { check: async (res) => (await res.text()).includes("total") });
 ```
 
@@ -48,7 +48,7 @@ await http.get("https://api.example.com/cart", { check: async (res) => (await re
 
 ## Stopping early
 
-```ts
+```ts wrap
 items: {
   url: "https://api.example.com/items",
   rate: 50,
