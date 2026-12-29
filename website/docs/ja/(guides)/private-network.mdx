@@ -5,7 +5,7 @@ description: 手元の PC または VPC 内の AWS Lambda から、インター�
 
 | 送信元 | 接続できる対象 | 負荷 |
 | --- | --- | --- |
-| 手元の PC（`--on` なし） | PC から接続できるホスト。`localhost`、VPN、社内ネットワーク | PC 1 台分 |
+| 手元の PC（`--on` なし） | PC から接続できるホスト。`localhost`、VPN の先、社内 LAN | PC 1 台分 |
 | VPC 内の AWS Lambda（`--on lambda`） | サブネットから接続できるホスト。内部ロードバランサー、プライベート IP アドレス | 複数の関数 |
 | Cloudflare Workers | 公開されているホストのみ | |
 

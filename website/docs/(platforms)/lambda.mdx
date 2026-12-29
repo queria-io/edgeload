@@ -46,7 +46,7 @@ Lambda needs an IAM role to create a function. edgeload gives this role no permi
 
 ## Sending from inside a VPC
 
-To test a host on an internal network, set the subnets and the security groups of your VPC in the config. The functions then send the requests from inside the VPC:
+To test a host on a private network, set the subnets and the security groups of your VPC in the config. The functions then send the requests from inside the VPC:
 
 ```ts title="edgeload.config.ts"
 import { defineConfig } from "edgeload";
