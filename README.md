@@ -1,6 +1,6 @@
 # <picture><source media="(prefers-color-scheme: dark)" srcset="https://edgeload.udus.dev/wordmark-dark.svg"><img src="https://edgeload.udus.dev/wordmark-light.svg" alt="edgeload" height="48"></picture>
 
-**Distributed load testing with one command, without setting up servers to send the load. The results come out as JSON, CSV or Markdown, to pipe to other tools.**
+**Distributed load testing with one command, without setting up servers to send the load.**
 
 edgeload is an open-source load testing tool. Give it a URL and it sends requests from your computer. With `--on`, the same test sends them from several regions at once (distributed load testing), using Cloudflare Workers or AWS Lambda in your own account.
 

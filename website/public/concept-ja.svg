@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 300" role="img" aria-label="手元の PC が複数の地域でプログラムを起動し、そのプログラムが API やサイトにリクエストを送信します" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', 'Hiragino Sans', 'Noto Sans JP', sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 300" role="img" aria-label="手元の PC から複数リージョンの Runner を起動し、API やサイトにリクエストを送信する構成図" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', 'Hiragino Sans', 'Noto Sans JP', sans-serif">
 <rect x="1" y="1" width="758" height="298" rx="20" fill="#f0fdfa" stroke="#99f6e4" stroke-width="2"/>
 <rect x="40" y="78" width="180" height="116" rx="10" fill="#fff" stroke="#0f766e" stroke-width="2"/>
 <rect x="40" y="78" width="180" height="24" rx="10" fill="#ccfbf1"/><rect x="40" y="92" width="180" height="10" fill="#ccfbf1"/>

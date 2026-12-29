@@ -68,7 +68,7 @@ local        100   10.0    50   35   45   76   93  287  372       0
 | `p50` to `p99` | Percentiles of the response time. A `p95` of 93 means that 95% of the requests were answered within 93 ms |
 | `errors` | Number of failed requests |
 
-Below the table, a chart shows the distribution of the response times. The left column is the response time, and the next is the number of requests. The last line is the path of the report, which holds the results of every run.
+Below the table, a chart shows the distribution of the response times. The left column is the response time, and the next is the number of requests. The last line is the path of the results file (`runs.jsonl`), which holds the results of every run.
 
 ```text
 Response time
@@ -96,7 +96,7 @@ Results: ~/.edgeload/url/results/edgeload.udus.dev/runs.jsonl
 npx edgeload https://edgeload.udus.dev/ -q 20 -z 5s
 ```
 
-Everyone shares this site, so do not send it more than this.
+Everyone shares this site, so do not send more than 50 requests per second.
 
 ## Show earlier results
 

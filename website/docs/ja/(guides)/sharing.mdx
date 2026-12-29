@@ -3,7 +3,7 @@ title: 外部サービス連携
 description: 結果をプルリクエスト、Slack、Datadog、スプレッドシートにパイプで渡す
 ---
 
-`edgeload report` は結果を標準出力に出力します。edgeload 自身は送信しません。出力を連携先のツールにパイプで渡します。
+edgeload 自体には外部サービスへの通知機能はありません。`edgeload report` の標準出力を `gh` や `curl` にパイプして連携します。
 
 | 出力 | 用途 |
 | --- | --- |
@@ -19,7 +19,7 @@ ID を指定しない場合、出力は直近の実行です。[結果とレポ�
 npx edgeload report --md | gh pr comment --edit-last --create-if-none -F -
 ```
 
-[GitHub CLI](https://cli.github.com/) が、現在のブランチのプルリクエストにレポートを投稿します。`--edit-last --create-if-none` は、自分の最後のコメントを更新し、なければ作成します。GitHub Actions のワークフローは [CI](/ja/ci#プルリクエストでの実行) にあります。
+[GitHub CLI](https://cli.github.com/) を使って、現在のブランチのプルリクエストにレポートをコメントします。`--edit-last --create-if-none` は自分の最後のコメントを更新し、なければ作成します。GitHub Actions のワークフローは [CI](/ja/ci#プルリクエストでの実行) にあります。
 
 ## Slack
 
@@ -49,7 +49,7 @@ npx edgeload report --json | jq -s '{series: map(
     https://api.datadoghq.com/api/v2/series
 ```
 
-1 つの結果が、メトリクスごとに 1 点のゲージ（`type: 3`）になります。時刻はシナリオの終了時刻です。[メトリクス API](https://docs.datadoghq.com/api/latest/metrics/#submit-metrics) は 1 時間より古い点を受け付けません。ほかの[サイト](https://docs.datadoghq.com/getting_started/site/)ではホストを変更します。
+1 つの結果が、メトリクスごとに 1 点のゲージ（`type: 3`）になります。時刻はシナリオの終了時刻です。[メトリクス API](https://docs.datadoghq.com/api/latest/metrics/#submit-metrics) は 1 時間より古い点を受け付けません。US1 以外の [Datadog サイト](https://docs.datadoghq.com/getting_started/site/)を使う場合は送信先ホストを変更してください。
 
 ## Google スプレッドシート
 

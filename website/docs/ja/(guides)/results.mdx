@@ -52,7 +52,7 @@ npx edgeload run --note "インデックスを追加" --label version=1.4.2
 
 ## エンドポイント別の結果
 
-複数のエンドポイントに送信するシナリオでは、エンドポイントごとの行が出力されます。
+複数のエンドポイントに送信するシナリオでは、エンドポイント別の集計も表示されます。
 
 ```text
 endpoint          requests  mean  p50  p75  p90  p95  p99  max  errors
@@ -78,7 +78,7 @@ await http.get(`https://api.example.com/users/${user}`, { name: "GET /users/{use
 
 ## 出力
 
-`edgeload report` は、保存済みの結果を標準出力に出力します。リクエストは送信しません。絞り込みで対象の結果を、形式で出力の形を指定します。
+`edgeload report` は、保存済みの結果を標準出力に出力します（リクエストは送信しません）。
 
 | 絞り込み | 出力する結果 |
 | --- | --- |

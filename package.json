@@ -1,7 +1,7 @@
 {
   "name": "edgeload",
   "version": "0.0.0-semantic-release",
-  "description": "Distributed load testing with one command, without setting up servers to send the load. Share the results on Slack or a pull request",
+  "description": "Distributed load testing with one command, without setting up servers to send the load",
   "license": "MIT",
   "type": "module",
   "repository": {
