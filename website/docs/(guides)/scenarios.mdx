@@ -1,9 +1,9 @@
 ---
-title: Writing scenarios
+title: Scenarios
 description: How to write the scenarios of the config file edgeload.config.ts
 ---
 
-A scenario is the requests of one iteration together with a load. Scenarios are in `scenarios` of the config file `edgeload.config.ts`.
+A scenario is the requests of one iteration together with a load. Scenarios are in `scenarios` of the config file `edgeload.config.ts`. edgeload looks for the config file in the current directory, then in each parent directory.
 
 ## A scenario with a URL
 
@@ -26,9 +26,9 @@ npx edgeload run
 
 - `name`: the name of the test. The results are kept in `results/shop/`
 - `items`: the name of the scenario
-- `rate`, `duration`: iterations per second, and for how long. See [Finding the limit with a rising load](/load)
-- `headers`: request headers. See [Testing behind a login](/logins)
-- `check`, `pass`: checks of the responses and pass criteria. See [Setting pass criteria](/checks)
+- `rate`, `duration`: iterations per second, and for how long. See [Load profiles](/load)
+- `headers`: request headers. See [Authentication](/logins)
+- `check`, `pass`: checks of the responses and pass criteria. See [Pass criteria](/checks)
 
 For completion and type checks in your editor, install edgeload with `npm install -D edgeload`.
 
@@ -90,7 +90,7 @@ run: async (http) => {
 
 ## Think time
 
-`wait` pauses between requests for the given milliseconds. When `duration` ends during a pause, the rest of the iteration is not sent.
+Think time is the time a user takes before the next action. `wait` pauses between requests for the given milliseconds. With `rate`, more iterations run at the same time; with `concurrency`, fewer requests are sent. When `duration` ends during a pause, the rest of the iteration is not sent.
 
 ```ts
 import { defineConfig, wait } from "edgeload";
@@ -110,4 +110,23 @@ run: async (http) => {
 
 ## Several scenarios
 
-With several scenarios in `scenarios`, `edgeload run` runs them in order, one at a time. `edgeload run items` runs only the ones you name. See [Comparing several loads](/compare).
+With several scenarios in `scenarios`, `edgeload run` runs them in order, one at a time. `edgeload run items` runs only the ones you name. See [Scenario comparison](/compare).
+
+## Splitting into files
+
+The config file is a TypeScript module, and edgeload bundles it with what it imports. The functions of `run`, `check`, `setup`, `reports` and `send` can be in other files.
+
+```ts title="edgeload.config.ts"
+import { defineConfig } from "edgeload";
+import { order } from "./scenarios/order";
+import { ja } from "./reports/ja";
+
+export default defineConfig({
+  name: "shop",
+  hosts: ["api.example.com"],
+  scenarios: { order: { rate: 20, duration: "2m", run: order } },
+  reports: { "report-ja.md": ja },
+});
+```
+
+npm packages can be imported too. With `--on`, the functions of a scenario run on Cloudflare Workers or AWS Lambda, so they cannot read files of your computer. The functions of `reports` and `send` run on the computer that runs the CLI.

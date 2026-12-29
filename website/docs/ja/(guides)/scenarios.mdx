@@ -1,9 +1,9 @@
 ---
-title: シナリオを書く
+title: シナリオ
 description: 設定ファイル edgeload.config.ts のシナリオの書き方
 ---
 
-シナリオは、1 回のイテレーションで送信するリクエストと、負荷の組み合わせです。設定ファイル `edgeload.config.ts` の `scenarios` に記述します。
+シナリオは、1 回のイテレーションで送信するリクエストと、負荷の組み合わせです。設定ファイル `edgeload.config.ts` の `scenarios` に記述します。edgeload は、カレントディレクトリから親ディレクトリへ順に設定ファイルを検索します。
 
 ## URL だけのシナリオ
 
@@ -26,9 +26,9 @@ npx edgeload run
 
 - `name`: テストの名前。結果は `results/shop/` に保存
 - `items`: シナリオの名前
-- `rate`、`duration`: 1 秒あたりのイテレーション数と時間。[負荷を上げて限界を調べる](/ja/load)を参照
-- `headers`: リクエストヘッダー。[認証が必要な対象をテストする](/ja/logins)を参照
-- `check`、`pass`: レスポンスの検査と合格条件。[合格条件を決める](/ja/checks)を参照
+- `rate`、`duration`: 1 秒あたりのイテレーション数と時間。[負荷プロファイル](/ja/load)を参照
+- `headers`: リクエストヘッダー。[認証](/ja/logins)を参照
+- `check`、`pass`: レスポンスの検査と合格条件。[合否判定](/ja/checks)を参照
 
 エディターの補完と型チェックを使うには、`npm install -D edgeload` でインストールします。
 
@@ -88,9 +88,9 @@ run: async (http) => {
 },
 ```
 
-## think time
+## 待機時間（think time）
 
-リクエストの間に待機時間を入れるには、`wait` にミリ秒を指定します。待機中に `duration` が終わると、残りのリクエストは送信されません。
+think time は、利用者が次の操作をするまでの時間です。`wait` にミリ秒を指定して、リクエストの間に入れます。`rate` のテストでは同時に実行中のイテレーションが増え、`concurrency` のテストでは送信の頻度が下がります。待機中に `duration` が終わると、残りのリクエストは送信されません。
 
 ```ts
 import { defineConfig, wait } from "edgeload";
@@ -110,4 +110,23 @@ run: async (http) => {
 
 ## 複数のシナリオ
 
-`scenarios` に複数のシナリオを記述すると、`edgeload run` が上から順に 1 つずつ実行します。`edgeload run items` のように名前を指定すると、そのシナリオだけを実行します。[複数の条件を比べる](/ja/compare)を参照してください。
+`scenarios` に複数のシナリオを記述すると、`edgeload run` が上から順に 1 つずつ実行します。`edgeload run items` のように名前を指定すると、そのシナリオだけを実行します。[シナリオの比較](/ja/compare)を参照してください。
+
+## ファイルの分割
+
+設定ファイルは TypeScript のモジュールで、edgeload が import 先を含めてバンドルします。`run`・`check`・`setup`・`reports`・`send` の関数は、別のファイルに記述して import できます。
+
+```ts title="edgeload.config.ts"
+import { defineConfig } from "edgeload";
+import { order } from "./scenarios/order";
+import { ja } from "./reports/ja";
+
+export default defineConfig({
+  name: "shop",
+  hosts: ["api.example.com"],
+  scenarios: { order: { rate: 20, duration: "2m", run: order } },
+  reports: { "report-ja.md": ja },
+});
+```
+
+npm のパッケージも import できます。`--on` を指定すると、シナリオの関数は Cloudflare Workers または AWS Lambda で実行されるため、手元のファイルは読み込めません。`reports` と `send` の関数は、CLI を実行したコンピューターで実行されます。

@@ -1,5 +1,5 @@
 ---
-title: Sending from several regions
+title: Distributed load testing
 description: Send requests from several regions with Cloudflare Workers or AWS Lambda
 ---
 
@@ -28,7 +28,7 @@ If you have no preference, use the one where you already have an account. If the
 
 ## Hosts you can test
 
-With `--on`, the target needs a domain name on the public internet. You cannot test `localhost`, IP addresses or hosts on an internal network. The requests do not come from fixed IP addresses, so you also cannot test hosts that only accept certain addresses. To test such hosts, [send from inside a VPC](/lambda#sending-from-inside-a-vpc) with AWS Lambda.
+With `--on`, the target needs a domain name on the public internet. You cannot test `localhost`, IP addresses or hosts on a private network. The requests do not come from fixed IP addresses, so you also cannot test hosts that only accept certain addresses. To test such hosts, [send from inside a VPC](/lambda#sending-from-inside-a-vpc) with AWS Lambda.
 
 If you have no target of your own, use this site, which is made for trying edgeload. Others use it too, so keep the load low.
 
