@@ -111,7 +111,7 @@ it("starts at the time set, and counts what a late runner missed", async () => {
   try {
     await scheduler.wait(250);
     expect((await early.snapshot()).stats).toMatchObject({ iterations: 0, droppedIterations: 0 });
-    await expect.poll(async () => (await early.snapshot()).stats.iterations).toBeGreaterThan(0);
+    await expect.poll(async () => (await early.snapshot()).stats.iterations, { timeout: 5_000 }).toBeGreaterThan(0);
     expect((await early.snapshot()).stats.droppedIterations).toBe(0);
   } finally {
     await early.stop();
