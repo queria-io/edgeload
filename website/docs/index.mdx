@@ -74,6 +74,18 @@ By default, the computer that runs the command sends the requests. With `--on`, 
 
 [Getting Started](/getting-started) covers the installation and your first test.
 
+## Comparison with existing tools
+
+edgeload was built to bring the strengths of three tools into one CLI. The first goal was distributed load testing from Cloudflare Workers.
+
+| Tool | What edgeload takes from it | In edgeload |
+| --- | --- | --- |
+| [oha](https://github.com/hatoo/oha) | One command with a URL starts a test, and the terminal shows the progress and the distribution | `npx edgeload <URL>` |
+| [k6](https://k6.io/) | Scenarios are written as code | `edgeload.config.ts` in TypeScript |
+| [Artillery](https://www.artillery.io/) | Distributed load testing on serverless, without setting up servers to send the load | `--on cloudflare`, `--on lambda` |
+
+The requests come from Cloudflare Workers and AWS Lambda, which run only during a test. No server stays up, so there is no cost for servers between tests.
+
 ## Source code
 
 <GithubInfo />

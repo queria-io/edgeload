@@ -74,6 +74,18 @@ total        100   10.0    54   48   69   82   92  101  118       0
 
 [はじめに](/ja/getting-started)では、インストールから最初のテストまでを説明します。
 
+## 既存ツールとの比較
+
+edgeload は、次の 3 つのツールの利点を 1 つの CLI にまとめることを目標に開発しました。最初の目標は、Cloudflare Workers からの分散負荷試験です。
+
+| ツール | 取り入れた点 | edgeload での形 |
+| --- | --- | --- |
+| [oha](https://github.com/hatoo/oha) | URL を指定するコマンド 1 つでテストを開始し、進捗と分布をターミナルに表示する | `npx edgeload <URL>` |
+| [k6](https://k6.io/) | シナリオをコードで記述する | TypeScript の `edgeload.config.ts` |
+| [Artillery](https://www.artillery.io/) | 負荷をかけるサーバーを構築せずに、サーバーレスで分散負荷試験を実行する | `--on cloudflare`、`--on lambda` |
+
+リクエストの送信元は Cloudflare Workers と AWS Lambda で、テストの間だけ動作します。常時起動するサーバーがないため、テストをしていない間のサーバーの費用はかかりません。
+
 ## ソースコード
 
 <GithubInfo />
