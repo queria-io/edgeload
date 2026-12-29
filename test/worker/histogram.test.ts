@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { iterationsWithin, share } from "../../src/worker/iteration";
+import { iterationsWithin, share, stageAt } from "../../src/worker/iteration";
 import { add, endpointOf, stats } from "../../src/worker/stats";
 import { byTime, distribution, histogram, merge, quantile, record, since, summarize } from "../../src/worker/histogram";
 
@@ -77,4 +77,10 @@ it("counts the endpoints beyond the limit together", () => {
   add(both, s);
   expect(Object.keys(both.endpoints)).toHaveLength(51);
   expect(both.endpoints["other endpoints"]?.requests).toBe(20);
+});
+
+it("finds the stage of a moment", () => {
+  const stages = [{ rate: 1, durationMs: 1_000 }, { rate: 2, durationMs: 2_000 }];
+  expect([0, 999, 1_000, 2_999, 3_000].map((ms) => stageAt(ms, stages))).toEqual([0, 0, 1, 1, 1]);
+  expect(stageAt(500, stages.slice(0, 1))).toBeUndefined();
 });

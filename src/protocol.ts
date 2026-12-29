@@ -207,6 +207,12 @@ export interface EndpointStatus extends Pick<Totals, "requests" | "errors" | "la
   name: string;
 }
 
+/** The requests of the iterations that started in one stage, from all regions. */
+export interface StageStatus extends Pick<Totals, "requests" | "errors" | "latencyMs"> {
+  /** Such as "10/s to 100/s over 30s". */
+  load: string;
+}
+
 export interface RegionStatus extends Totals {
   /** "local" for the computer that runs the CLI. */
   region: Region | "local";
@@ -227,6 +233,8 @@ export interface RunStatus {
   regions: RegionStatus[];
   /** In the order of their first requests. */
   endpoints: EndpointStatus[];
+  /** One for each stage, in their order. Empty for a run of one stage. */
+  stages: StageStatus[];
 }
 
 /** Response times and throughput between two moments of a run. */

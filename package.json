@@ -1,7 +1,7 @@
 {
   "name": "edgeload",
   "version": "0.0.0-semantic-release",
-  "description": "Load testing with one command, from your computer or distributed over several regions with Cloudflare Workers or AWS Lambda",
+  "description": "Distributed load testing with one command, without setting up servers to send the load. Share the results on Slack or a pull request",
   "license": "MIT",
   "type": "module",
   "repository": {

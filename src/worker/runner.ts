@@ -2,7 +2,7 @@ import { DurableObject } from "cloudflare:workers";
 import config from "edgeload-config";
 import type { Scenario, Values } from "../config";
 import type { WorkerVars } from "../protocol";
-import { iterate, iterationsWithin, type Stage } from "./iteration";
+import { iterate, iterationsWithin, stageAt, type Stage } from "./iteration";
 import { Slots } from "./slots";
 import { stats, type Stats } from "./stats";
 
@@ -173,7 +173,8 @@ export class Runner extends DurableObject<WorkerVars> {
       const start = Math.max(0, Math.min(count, this.#slots.free, MAX_OPEN - this.#open));
       p.tick = current + 1;
       p.stats.droppedIterations += count - start;
-      for (let i = 0; i < start; i++) this.ctx.waitUntil(this.#iteration(scenario, values, p.stats, timeoutMs));
+      const stage = stageAt(now - p.config.startAt, stages);
+      for (let i = 0; i < start; i++) this.ctx.waitUntil(this.#iteration(scenario, values, p.stats, timeoutMs, stage));
     }
     if (p.closed) return;
     const next = concurrency === undefined ? Math.min(stopAt, firstTickAt + p.tick * TICK_MS) : Date.now();
@@ -194,9 +195,9 @@ export class Runner extends DurableObject<WorkerVars> {
     this.#kept--;
   }
 
-  async #iteration(scenario: Scenario, values: Values, s: Stats, timeoutMs: number) {
+  async #iteration(scenario: Scenario, values: Values, s: Stats, timeoutMs: number, stage?: number) {
     this.#open++;
-    await iterate(scenario, values, s, { slots: this.#slots, allowed: this.#allowed, timeoutMs, run: this.#stop.signal });
+    await iterate(scenario, values, s, { slots: this.#slots, allowed: this.#allowed, timeoutMs, run: this.#stop.signal, stage });
     this.#open--;
   }
 }

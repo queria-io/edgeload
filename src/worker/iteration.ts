@@ -26,6 +26,14 @@ export function iterationsWithin(elapsedMs: number, stages: Stage[], phase = 0) 
   return Math.ceil(started - phase - 1e-9);
 }
 
+/** The stage at `elapsedMs`, when there are several. */
+export function stageAt(elapsedMs: number, stages: Stage[]) {
+  if (stages.length < 2) return undefined;
+  let end = 0;
+  const index = stages.findIndex(({ durationMs }) => elapsedMs < (end += durationMs));
+  return index < 0 ? stages.length - 1 : index;
+}
+
 async function steps(scenario: Scenario, http: Http, values: Values) {
   if (scenario.run) return scenario.run(http, values);
   const { url, headers, check } = scenario;

@@ -27,7 +27,7 @@ const projectWith = (dir: string, hosts: string[]): project.Project =>
 const sample: RunStatus = {
   id: "sample", state: "aborted", reason: "error rate threshold exceeded",
   options: { rate: 24, duration: "2m" }, startedAt: 100, elapsedMs: 2000,
-  total: totals, distribution: [{ upToMs: 3, count: 36 }, { upToMs: 9, count: 4 }], regions: [{ region: "weur", runners: 1, ...totals }], endpoints: [],
+  total: totals, distribution: [{ upToMs: 3, count: 36 }, { upToMs: 9, count: 4 }], regions: [{ region: "weur", runners: 1, ...totals }], endpoints: [], stages: [],
 };
 
 const plain = { labels: {}, send: [], failFast: false, yes: false };

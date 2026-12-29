@@ -15,7 +15,7 @@ export interface About {
 }
 
 /** A finished run: one line of runs.jsonl. Other tools read it, so fields are only added, never renamed. */
-export interface RunRecord extends About, Totals, Pick<RunStatus, "id" | "options" | "elapsedMs" | "distribution" | "regions" | "endpoints">, Pick<Finished, "series"> {
+export interface RunRecord extends About, Totals, Pick<RunStatus, "id" | "options" | "elapsedMs" | "distribution" | "regions" | "endpoints">, Partial<Pick<RunStatus, "stages">>, Pick<Finished, "series"> {
   startedAt: string;
   endedAt: string;
   result: string;
@@ -28,11 +28,11 @@ export interface RunRecord extends About, Totals, Pick<RunStatus, "id" | "option
 }
 
 export function toRecord(about: About, { status, series }: Finished): RunRecord {
-  const { id, startedAt, elapsedMs, options, total, distribution, regions, endpoints } = status;
+  const { id, startedAt, elapsedMs, options, total, distribution, regions, endpoints, stages } = status;
   return {
     ...about, id, startedAt: new Date(startedAt).toISOString(), endedAt: new Date(startedAt + elapsedMs).toISOString(),
     result: outcome(status), reason: failure(status) ?? status.reason, load: loadText(options), options,
-    elapsedMs, errorRate: errorRate(total), ...total, distribution, regions, endpoints, series,
+    elapsedMs, errorRate: errorRate(total), ...total, distribution, regions, endpoints, stages, series,
   };
 }
 

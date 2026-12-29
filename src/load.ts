@@ -1,6 +1,6 @@
 import type { Scenario, Values } from "./config";
 import type { Client } from "./worker/http";
-import { iterate, iterationsWithin, type Stage } from "./worker/iteration";
+import { iterate, iterationsWithin, stageAt, type Stage } from "./worker/iteration";
 import type { Stats } from "./worker/stats";
 
 const TICK_MS = 10;
@@ -58,8 +58,9 @@ export async function load({ scenario, values, stages, concurrency, phase = 0, s
     const count = Math.max(0, Math.min(due - late, client.slots.free, maxOpen - open.size));
     recorded.droppedIterations += due - handled - count;
     handled = due;
+    const stage = stageAt(now, stages);
     for (let i = 0; i < count; i++) {
-      const iteration: Promise<void> = iterate(scenario, values, recorded, client).finally(() => { open.delete(iteration); });
+      const iteration: Promise<void> = iterate(scenario, values, recorded, { ...client, stage }).finally(() => { open.delete(iteration); });
       open.add(iteration);
     }
     if (now >= toMs) break;
