@@ -448,7 +448,7 @@ Run aborted: error rate threshold exceeded after 2.0s`);
     const done = { ...sample, state: "done" as const };
     expect(failure(done)).toBeUndefined();
     expect(failure({ ...done, total: { ...totals, errors: { status_5xx: 30, timeout: 10 } } })).toBe("Every request failed");
-    expect(failure({ ...done, total: { ...totals, errors: { network: 30, timeout: 10 } } })).toMatch(/reached from the internet$/);
+    expect(failure({ ...done, total: { ...totals, errors: { network: 30, timeout: 10 } } })).toMatch(/reached from the internet, or from the VPC of the functions$/);
     expect(failure({ ...done, total: { ...totals, errors: { status_4xx: 40 } } })).toContain("blocks bots");
     expect(failure({ ...done, total: { ...totals, requests: 0, errors: {} } })).toBe("No request completed");
   });

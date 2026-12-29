@@ -54,8 +54,22 @@ const saveState = async (dir: string, state: Deployed) => {
 const fingerprint = ({ settings: { name, hosts, lambda }, code }: Project) =>
   createHash("sha256").update(JSON.stringify([version, FUNCTION, name, hosts, code, ...(lambda ? [lambda] : [])])).digest("hex");
 
-/** Lets a function create its network interfaces in a VPC, and write its logs. */
+/** What edgeload 0.10 attached to the role for a VPC. It also allowed logs, which stayed in the account. */
 const VPC_POLICY = "arn:aws:iam::aws:policy/service-role/AWSLambdaVPCAccessExecutionRole";
+/** Lets a function create its network interfaces in a VPC, and nothing else. */
+const VPC_ACCESS = {
+  PolicyName: "vpc",
+  PolicyDocument: JSON.stringify({
+    Version: "2012-10-17",
+    Statement: [{
+      Effect: "Allow", Resource: "*",
+      Action: [
+        "ec2:CreateNetworkInterface", "ec2:DescribeNetworkInterfaces", "ec2:DescribeSubnets", "ec2:DeleteNetworkInterface",
+        "ec2:AssignPrivateIpAddresses", "ec2:UnassignPrivateIpAddresses",
+      ],
+    }],
+  }),
+};
 
 /** The regions to send from when the config names none: those with a VPC. */
 export const vpcRegions = ({ settings: { lambda } }: Pick<Project, "settings">) => lambda?.vpc && Object.keys(lambda.vpc);
@@ -92,7 +106,7 @@ async function ensureRole({ query }: Aws, name: string, vpc: boolean) {
   const xml = found ?? await query("iam", { Action: "CreateRole", RoleName: name, AssumeRolePolicyDocument: JSON.stringify(TRUST) });
   const arn = /<Arn>([^<]+)<\/Arn>/.exec(xml)?.[1];
   if (!arn) throw new Error("AWS did not return the role");
-  if (vpc) await query("iam", { Action: "AttachRolePolicy", RoleName: name, PolicyArn: VPC_POLICY });
+  if (vpc) await query("iam", { Action: "PutRolePolicy", RoleName: name, ...VPC_ACCESS });
   return arn;
 }
 
@@ -144,13 +158,13 @@ export async function deployLambda(aws: Aws, project: Project, regions: AwsRegio
       `  Account:   ${await describeAccount(aws)}`,
       `  Functions: ${name} in ${added.join(", ")}`,
       role ? `  IAM role:  none, the functions use ${role}`
-        : `  IAM role:  ${name} (${vpc ? "may create network interfaces in the VPC and write logs" : "without permissions"})`,
+        : `  IAM role:  ${name} (${vpc ? "may only create network interfaces in the VPC" : "without permissions"})`,
       ...(vpc ? added.map((region) => `  VPC:       ${vpc[region]?.subnets.join(", ")} with ${vpc[region]?.securityGroups.join(", ")} in ${region}`) : []),
       `  Sends to:  ${allowed.join(", ")}`,
       "They stay in the account until you run edgeload delete --on lambda.",
     ], yes);
   }
-  console.error("Deploying to AWS Lambda");
+  console.error(vpc ? "Deploying to AWS Lambda. AWS takes a few minutes to connect a function to a VPC" : "Deploying to AWS Lambda");
   // Saved first, so that edgeload delete also finds what an interrupted deploy has created.
   const known = { ...state, ...Object.fromEntries(missing.map((region) => [region, ""])) };
   await saveState(dir, known);
@@ -179,6 +193,7 @@ export async function undeployLambda(aws: Aws, { dir, settings: { name, lambda }
     aws.lambda(region, "DELETE", functionPath(name)).catch(unless("ResourceNotFoundException"))));
   // A role of the config is not edgeload's to delete.
   if (!lambda?.role) {
+    await aws.query("iam", { Action: "DeleteRolePolicy", RoleName: name, PolicyName: VPC_ACCESS.PolicyName }).catch(unless("NoSuchEntity"));
     await aws.query("iam", { Action: "DetachRolePolicy", RoleName: name, PolicyArn: VPC_POLICY }).catch(unless("NoSuchEntity"));
     await aws.query("iam", { Action: "DeleteRole", RoleName: name }).catch(unless("NoSuchEntity"));
   }

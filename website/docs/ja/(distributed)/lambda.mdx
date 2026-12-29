@@ -74,7 +74,7 @@ npx edgeload run --on lambda
 - VPC 内の関数がインターネットに接続するには、NAT ゲートウェイが必要です。NAT ゲートウェイを通すと送信元が NAT ゲートウェイの IP アドレスになるため、IP アドレスで接続を制限しているホストもテストできます。
 - VPC で初めて実行するときは、AWS がネットワークインターフェースを作成するため、開始までに 1〜2 分かかります。
 
-VPC では、関数のロールにネットワークインターフェースを作成する権限が必要です。edgeload は、作成するロールに AWS の管理ポリシー `AWSLambdaVPCAccessExecutionRole` をアタッチします。
+VPC では、関数のロールにネットワークインターフェースを作成する権限が必要です。edgeload は、作成するロールにこの権限だけを付けます。関数はログを出力しません。
 
 ### 既存のロールの使用
 
@@ -86,7 +86,7 @@ lambda: {
 },
 ```
 
-VPC で使う場合は、このロールにポリシー `AWSLambdaVPCAccessExecutionRole` が必要です。
+VPC で使う場合は、このロールに AWS の管理ポリシー `AWSLambdaVPCAccessExecutionRole` の権限が必要です。このポリシーを付けると、関数は CloudWatch にログも出力します。`edgeload delete` は、このログを削除しません。
 
 ## 料金
 
@@ -124,7 +124,7 @@ VPC で使う場合は、このロールにポリシー `AWSLambdaVPCAccessExecu
 }
 ```
 
-`lambda.vpc` を指定する場合は、2 つ目のステートメントに `iam:AttachRolePolicy` と `iam:DetachRolePolicy` を追加し、次のステートメントも追加します。
+`lambda.vpc` を指定する場合は、2 つ目のステートメントに `iam:PutRolePolicy` と `iam:DeleteRolePolicy` を追加し、次のステートメントも追加します。
 
 ```json
 {
