@@ -100,11 +100,21 @@ Everyone shares this site, so do not send it more than this.
 
 ## Show earlier results
 
-Each test saves its result on your computer. `edgeload report` with the URL prints a report of all your tests so far:
+Each test saves its result on your computer, and `edgeload report` prints a report from the saved results. Each command gets an ID from the time it started, in UTC.
 
 ```bash
-npx edgeload report https://edgeload.udus.dev/
+npx edgeload report https://edgeload.udus.dev/                    # every result of this URL
+npx edgeload report https://edgeload.udus.dev/ --list             # the list, with the IDs
+npx edgeload report https://edgeload.udus.dev/ 20261229-013000    # one command, by its ID
 ```
+
+```text
+| ID | Started (UTC) | Scenario | Load | p95 (ms) | Result | Note | Labels |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 20261229-013000 | 2026-12-29 01:30 | https://edgeload.udus.dev/ | 10/s for 10s | 93 | ok |  |  |
+```
+
+A test with a config file needs no URL. [Results and reports](/results#output) has the filters and the formats.
 
 ## Create a config file
 

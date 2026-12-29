@@ -12,8 +12,11 @@ With scenarios in edgeload.config.ts:
   edgeload init [dir] [https://api.example.com/path]
   edgeload run [name ...] [options]
                        Runs these scenarios, or all of them, one after another
-  edgeload report [https://edgeload.udus.dev/] [--last n] [--csv | --json]
-                       Prints the runs so far as Markdown, CSV or JSON Lines
+  edgeload report [https://edgeload.udus.dev/] [id] [--last n] [--label key=value] [--csv | --json]
+                       Prints the runs so far as Markdown, CSV or JSON Lines. With an ID, the runs
+                       of one command
+  edgeload report --list
+                       Lists the runs with their IDs
   edgeload deploy --on lambda
                        Creates or updates what --on needs, without running a test
   edgeload delete --on lambda
@@ -82,7 +85,7 @@ type Command = { command: "help" } | { command: "version" } | {
 } | {
   command: "delete"; on: Place; config?: string;
 } | {
-  command: "report"; url?: string; config?: string; format?: Format; last?: number; send: Choice[];
+  command: "report"; url?: string; id?: string; list?: true; labels?: Record<string, string>; config?: string; format?: Format; last?: number; send: Choice[];
 } | ({
   command: "run"; names: string[]; config?: string;
 } & RunFlags) | ({
@@ -116,15 +119,24 @@ const parseLabels = (labels: string[]) => Object.fromEntries(labels.map((label) 
 
 const FORMATS = ["md", "csv", "json"] as const;
 
+const ID = /^\d{8}-\d{6}$/;
+
 function parseReport(values: Record<string, unknown>, given: string[], send: Choice[], format?: Format): Command {
-  const { config, last } = values;
-  const other = Object.keys(values).find((flag) => !["config", "last", "send", ...FORMATS].includes(flag));
+  const { config, last, list, label } = values;
+  const other = Object.keys(values).find((flag) => !["config", "last", "list", "label", "send", ...FORMATS].includes(flag));
   if (other) throw new Error(`--${other} is not available with edgeload report`);
-  const [url, ...extra] = given;
-  if (extra.length || (url !== undefined && (!isUrl(url) || config !== undefined))) throw new Error(help);
+  const [url, ...urls] = given.filter(isUrl);
+  const [id, ...ids] = given.filter((value) => !isUrl(value));
+  if (urls.length || ids.length || (url !== undefined && config !== undefined)) throw new Error(help);
+  if (id !== undefined && !ID.test(id)) throw new Error(`${id} is not the ID of a run. See the IDs with edgeload report --list`);
+  if (list && (id !== undefined || format || send.length)) throw new Error("--list shows the IDs only. Use it without an ID, a format or --send");
   const count = last === undefined ? undefined : Number(last);
   if (count !== undefined && !(Number.isSafeInteger(count) && count > 0)) throw new Error("--last must be a positive integer");
-  return { command: "report", url, send, ...(format && { format }), config: typeof config === "string" ? config : undefined, last: count ?? (send.length ? 1 : undefined) };
+  const labels = Array.isArray(label) && label.length ? parseLabels(label) : undefined;
+  return {
+    command: "report", url, send, ...(id && { id }), ...(list ? { list: true as const } : {}), ...(labels && { labels }), ...(format && { format }),
+    config: typeof config === "string" ? config : undefined, last: count ?? (send.length && !id ? 1 : undefined),
+  };
 }
 
 export function parseCommand(args: string[]): Command {
@@ -146,6 +158,7 @@ export function parseCommand(args: string[]): Command {
       "fail-fast": { type: "boolean" },
       pause: { type: "string" },
       last: { type: "string" },
+      list: { type: "boolean" },
       md: { type: "boolean" },
       csv: { type: "boolean" },
       json: { type: "boolean" },

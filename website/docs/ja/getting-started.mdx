@@ -100,11 +100,21 @@ npx edgeload https://edgeload.udus.dev/ -q 20 -z 5s
 
 ## 過去の結果の表示
 
-結果は、テストのたびに手元の PC に保存されます。`edgeload report` に URL を指定すると、これまでの結果を並べたレポートが表示されます。
+結果は、テストのたびに手元の PC に保存されます。`edgeload report` は、保存済みの結果からレポートを出力します。コマンド 1 回ごとに、開始日時（UTC）から ID が付きます。
 
 ```bash
-npx edgeload report https://edgeload.udus.dev/
+npx edgeload report https://edgeload.udus.dev/                    # この URL のすべての結果
+npx edgeload report https://edgeload.udus.dev/ --list             # 一覧と ID
+npx edgeload report https://edgeload.udus.dev/ 20261229-013000    # ID を指定した 1 回
 ```
+
+```text
+| ID | Started (UTC) | Scenario | Load | p95 (ms) | Result | Note | Labels |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 20261229-013000 | 2026-12-29 01:30 | https://edgeload.udus.dev/ | 10/s for 10s | 93 | ok |  |  |
+```
+
+設定ファイルがあるテストでは URL は不要です。絞り込みと出力形式は[結果とレポート](/ja/results#出力)にあります。
 
 ## 設定ファイルの作成
 

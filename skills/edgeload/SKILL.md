@@ -57,6 +57,7 @@ export default defineConfig({
 npx edgeload run              # all scenarios, one after another
 npx edgeload run list --json  # one scenario, the result as JSON
 npx edgeload report --last 2  # the report of the last 2 tests, without sending requests
+npx edgeload report --list    # the runs with their IDs; npx edgeload report <id> prints one of them
 ```
 
 - `rate` is iterations started per second over all regions, not a number of users.

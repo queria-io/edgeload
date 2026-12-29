@@ -3,7 +3,8 @@ import { join } from "node:path";
 import { csv } from "./csv";
 import { markdown } from "./markdown";
 import { readOptional } from "./project";
-import type { RunRecord } from "./record";
+import { table } from "../config";
+import { batchId, type RunRecord } from "./record";
 import { writeReports, type Reports } from "./reports";
 
 export type Format = "md" | "csv" | "json";
@@ -11,6 +12,18 @@ export type Format = "md" | "csv" | "json";
 /** The runs `shown` as text. `runs` are all runs of the test, to compare with earlier ones. */
 export const format = (type: Format, shown: RunRecord[], runs: RunRecord[]) =>
   type === "md" ? markdown(shown, runs) : type === "csv" ? csv(shown) : shown.map((run) => JSON.stringify(run)).join("\n");
+
+/** One line for each run, to choose a command by its ID. */
+export const list = (runs: RunRecord[]) => table(runs, {
+  ID: ({ batch }) => batchId(batch),
+  "Started (UTC)": ({ startedAt }) => startedAt.slice(0, 16).replace("T", " "),
+  Scenario: ({ scenario }) => scenario,
+  Load: ({ load }) => load,
+  "p95 (ms)": ({ latencyMs }) => (latencyMs ? Math.round(latencyMs.p95) : ""),
+  Result: ({ result }) => result,
+  Note: ({ note }) => note,
+  Labels: ({ labels }) => Object.entries(labels).map(([key, value]) => `${key}=${value}`).join(" "),
+});
 
 const folder = (dir: string, name: string) => join(dir, "results", name.replace(/[^\w.-]+/g, "-"));
 

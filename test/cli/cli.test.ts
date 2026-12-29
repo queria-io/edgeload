@@ -97,6 +97,11 @@ describe("run flags", () => {
     expect(() => parseCommand(["run", "--send=Mail"])).toThrow("Unknown --send Mail");
     // A name in lowercase may be a function in send of the config.
     expect(parseCommand(["run", "--send=sheets"])).toMatchObject({ send: ["sheets"] });
+    expect(parseCommand(["report", "20261229-013000", "--label", "version=2"])).toEqual({ command: "report", id: "20261229-013000", labels: { version: "2" }, send: [] });
+    expect(parseCommand(["report", "20261229-013000", "https://api.example.com/x", "--send", "slack"])).toMatchObject({ id: "20261229-013000", url: "https://api.example.com/x", last: undefined });
+    expect(parseCommand(["report", "--list"])).toEqual({ command: "report", list: true, send: [] });
+    expect(() => parseCommand(["report", "yesterday"])).toThrow("is not the ID of a run");
+    expect(() => parseCommand(["report", "--list", "--csv"])).toThrow("--list shows the IDs only");
     expect(() => parseCommand(["report", "--rate", "1"])).toThrow("--rate is not available");
     expect(() => parseCommand(["report", "--last", "0"])).toThrow("positive integer");
     expect(() => parseCommand(["run", "--last", "1"])).toThrow("only available with edgeload report");

@@ -10,7 +10,8 @@ description: Commands, flags and exit codes
 | `edgeload <url>` | Tests one URL |
 | `edgeload init [dir] [url]` | Creates `edgeload.config.ts` |
 | `edgeload run [name ...]` | Runs the scenarios you name, or all of them |
-| `edgeload report [url]` | Prints the [report](/results) of the runs so far |
+| `edgeload report [url] [id]` | Prints the [report](/results#output) of the runs so far. With an ID, of the runs of that command |
+| `edgeload report --list` | Lists the runs with their IDs |
 | `edgeload deploy --on <place>` | Creates or updates what `--on` needs, without running a test |
 | `edgeload delete --on <place>` | Deletes what was created for `--on` from your account |
 
@@ -26,14 +27,15 @@ description: Commands, flags and exit codes
 | `-z`, `--duration` | Length, such as `30s`, `2m` or `1h`. Default for a URL: `10s` |
 | `-H "Name: value"` | Header to send, only with a URL. Repeat it for several |
 | `--note` | Text shown with the result |
-| `--label key=value` | Label shown with the result, such as a version. Repeat it for several |
+| `--label key=value` | Label shown with the result, such as a version. Repeat it for several. With `report`, prints only the runs with that label |
 | `--fail-fast` | Does not run the other scenarios after one fails |
 | `--pause 30s` | Waits this long between two scenarios |
 | `--config` | Config to use. Default: the nearest `edgeload.config.ts` in this directory or above |
 | `--md`, `--csv`, `--json` | Prints only the results, as Markdown, CSV or [JSON Lines](/results#output) |
 | `--send` | Sends the results to `slack`, `github`, `github:<number>` or `datadog`. Without a name, to every destination in the config. See [Integrations](/sharing). Repeat it for several |
 | `--version`, `--help` | Prints the version or the usage |
-| `--last` | Number of the latest tests to print, only with `report` |
+| `--last` | Number of the latest commands to print, only with `report` |
+| `--list` | Lists the runs with their IDs instead of the report, only with `report` |
 | `--on cloudflare`, `--on lambda` | Sends the requests from [several regions](/cloud) instead of your computer |
 | `--region` | Region to send from, only with `--on`. Repeat it for several |
 | `--rate-per-runner` | Iterations one runner starts per second at most, only with `--on` |

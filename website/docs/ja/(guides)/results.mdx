@@ -74,15 +74,24 @@ await http.get(`https://api.example.com/users/${user}`, { name: "GET /users/{use
 
 ## 出力
 
-```bash
-npx edgeload report            # Markdown
-npx edgeload report --last 5   # 最後の 5 コマンド
-npx edgeload report --csv      # CSV
-npx edgeload report --json     # 1 行に 1 実行の JSON
-npx edgeload report https://api.example.com/items   # URL を直接指定したテスト
-```
-
 `edgeload report` は保存済みの結果を出力し、リクエストは送信しません。
+
+| 指定 | 出力する実行 |
+| --- | --- |
+| なし | テストのすべての実行 |
+| `--list` | 実行の一覧。ID・開始日時・シナリオ・負荷・p95・結果・メモ・ラベル |
+| ID（`20261229-013000`） | その ID のコマンドの実行。ID はコマンドの開始日時（UTC） |
+| `--last 5` | 最後の 5 コマンド |
+| `--label version=2` | そのラベルを持つ実行。複数指定するとすべてを満たす実行 |
+| URL | URL を直接指定したテスト。パスがあればその URL だけ、なければホスト全体 |
+
+```bash
+npx edgeload report --list
+npx edgeload report 20261229-013000          # Markdown
+npx edgeload report 20261229-013000 --csv    # CSV
+npx edgeload report --label version=2 --json # 1 行に 1 実行の JSON
+npx edgeload report 20261229-013000 --send slack
+```
 
 `--md`・`--csv`・`--json` は `edgeload run` にも指定できます。結果は標準出力、進捗とメッセージは標準エラー出力に出力されます。
 

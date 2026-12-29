@@ -7,8 +7,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { Scenario } from "../../src/config";
 import { markdown } from "../../src/cli/markdown";
 import { csv } from "../../src/cli/csv";
-import { lastBatches, type RunRecord } from "../../src/cli/record";
-import { readRuns } from "../../src/cli/report";
+import { batchId, lastBatches, ofBatch, withLabels, type RunRecord } from "../../src/cli/record";
+import { list, readRuns } from "../../src/cli/report";
 import { local } from "../../src/cli/local";
 import { runAll, type Planned } from "../../src/cli/run";
 
@@ -69,6 +69,12 @@ it("adds each run to the others of the test and compares it with the one before"
   const report = await readFile(join(dir, "results/api/report.md"), "utf8");
   expect(report).toMatch(/\| a\\\|b \| p95 is [\d.,]+ ms \(earlier run: [\d.,]+ ms\) \| [\d.,]+ \| [\d.,]+ \| 0\.00% \| 0\.00% \|/);
   expect(report).toMatch(/\| before \|.*\n.*version=2/);
+  // A run is found by the ID of its command and by its labels.
+  const [, last] = runs;
+  expect(batchId("2026-12-29T01:30:00.123Z")).toBe("20261229-013000");
+  expect(ofBatch(runs, batchId(last!.batch))).toEqual([last]);
+  expect(withLabels(runs, { version: "2" })).toEqual([last]);
+  expect(list(runs).split("\n").at(-1)).toMatch(new RegExp(`^\\| ${batchId(last!.batch)} \\| .* \\| a\\\\\\|b \\| .* \\| ok \\| with "index", v2 \\| version=2 \\|$`));
   // Only the last run is shown, still compared with the one before.
   expect(markdown(lastBatches(runs, 1), runs)).toContain("(earlier run: ");
   expect(markdown(lastBatches(runs, 1), runs)).not.toContain("| before |");

@@ -9,8 +9,8 @@ import { cloud } from "./cloud";
 import { isExample } from "./guard";
 import { awsRegions, deployLambda, lambda, undeployLambda, vpcRegions } from "./lambda";
 import { local } from "./local";
-import { lastBatches } from "./record";
-import { format, readRuns } from "./report";
+import { lastBatches, ofBatch, withLabels } from "./record";
+import { format, list, readRuns } from "./report";
 import { COMMAND } from "./root";
 import { runAll } from "./run";
 import { sendTo } from "./send";
@@ -37,7 +37,13 @@ async function main(args: string[]) {
     const { dir, name, settings } = options.url ? await urlProject(options.url) : await openProject(options.config);
     const runs = await readRuns(dir, name);
     if (!runs.length) throw new Error(`${name} has no runs yet`);
-    const shown = options.last ? lastBatches(runs, options.last) : runs;
+    const target = options.url ? new URL(options.url) : undefined;
+    // A URL with a path shows that URL only; without one, every URL of the host.
+    const about = withLabels(target && target.pathname !== "/" ? runs.filter(({ scenario }) => scenario === target.href) : runs, options.labels ?? {});
+    const chosen = options.id ? ofBatch(about, options.id) : about;
+    if (!chosen.length) throw new Error(options.id ? `No run has the ID ${options.id}. See the IDs with ${COMMAND} report --list` : "No run is of this URL with these labels");
+    const shown = options.last ? lastBatches(chosen, options.last) : chosen;
+    if (options.list) return console.log(list(shown));
     const { send } = options;
     if (options.format || !send.length) console.log(format(options.format ?? "md", shown, runs));
     const failed = await (await sendTo(send, settings.send))(shown, runs);

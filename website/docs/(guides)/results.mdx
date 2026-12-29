@@ -74,15 +74,24 @@ await http.get(`https://api.example.com/users/${user}`, { name: "GET /users/{use
 
 ## Output
 
-```bash
-npx edgeload report            # Markdown
-npx edgeload report --last 5   # the last 5 commands
-npx edgeload report --csv      # CSV
-npx edgeload report --json     # one run on each line, as JSON
-npx edgeload report https://api.example.com/items   # a test of a URL
-```
-
 `edgeload report` prints the saved results. It sends no requests.
+
+| Given | Runs that are printed |
+| --- | --- |
+| Nothing | Every run of the test |
+| `--list` | The list of the runs: ID, start, scenario, load, p95, result, note and labels |
+| An ID (`20261229-013000`) | The runs of the command with that ID. The ID is the time the command started, in UTC |
+| `--last 5` | The last 5 commands |
+| `--label version=2` | The runs with that label. With several, the runs that have them all |
+| A URL | A test of a URL without a config. With a path, that URL only; without one, the whole host |
+
+```bash
+npx edgeload report --list
+npx edgeload report 20261229-013000          # Markdown
+npx edgeload report 20261229-013000 --csv    # CSV
+npx edgeload report --label version=2 --json # one run on each line, as JSON
+npx edgeload report 20261229-013000 --send slack
+```
 
 `edgeload run` takes `--md`, `--csv` and `--json` too. The results go to standard output, the progress and the messages to standard error.
 

@@ -34,3 +34,13 @@ export function lastBatches(runs: RunRecord[], count: number) {
   const kept = new Set([...new Set(runs.map(({ batch }) => batch))].slice(-count));
   return runs.filter(({ batch }) => kept.has(batch));
 }
+
+/** The ID of a command, from the time it started: "20261229-013000", in UTC. */
+export const batchId = (batch: string) => batch.replace(/[-:]/g, "").replace("T", "-").slice(0, 15);
+
+/** The runs of the command with this ID. */
+export const ofBatch = (runs: RunRecord[], id: string) => runs.filter(({ batch }) => batchId(batch) === id);
+
+/** The runs that have all these labels. */
+export const withLabels = (runs: RunRecord[], labels: Record<string, string>) =>
+  runs.filter((run) => Object.entries(labels).every(([key, value]) => run.labels[key] === value));
