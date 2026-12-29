@@ -87,7 +87,9 @@ describe("run flags", () => {
   });
 
   it("reads the arguments of report", () => {
-    expect(parseCommand(["report"])).toEqual({ command: "report", send: [] });
+    expect(parseCommand(["report"])).toEqual({ command: "report", last: 1, send: [] });
+    expect(parseCommand(["report", "--all", "--json"])).toEqual({ command: "report", all: true, format: "json", send: [] });
+    expect(() => parseCommand(["report", "--all", "--last", "2"])).toThrow("--all prints every run");
     expect(parseCommand(["report", "https://api.example.com/x", "--last", "2", "--csv"])).toEqual({ command: "report", format: "csv", url: "https://api.example.com/x", last: 2, send: [] });
     expect(parseCommand(["report", "--send", "slack"])).toEqual({ command: "report", last: 1, send: ["slack"] });
     expect(parseCommand(["run", "--send", "slack", "--send", "github:12"])).toMatchObject({ send: ["slack", "github:12"] });
@@ -98,6 +100,7 @@ describe("run flags", () => {
     // A name in lowercase may be a function in send of the config.
     expect(parseCommand(["run", "--send=sheets"])).toMatchObject({ send: ["sheets"] });
     expect(parseCommand(["report", "20261229-013000", "--label", "version=2"])).toEqual({ command: "report", id: "20261229-013000", labels: { version: "2" }, send: [] });
+    expect(parseCommand(["report", "--label", "version=2"])).toMatchObject({ last: 1 });
     expect(parseCommand(["report", "20261229-013000", "https://api.example.com/x", "--send", "slack"])).toMatchObject({ id: "20261229-013000", url: "https://api.example.com/x", last: undefined });
     expect(parseCommand(["report", "--list"])).toEqual({ command: "report", list: true, send: [] });
     expect(() => parseCommand(["report", "yesterday"])).toThrow("is not the ID of a run");

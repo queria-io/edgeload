@@ -78,20 +78,24 @@ await http.get(`https://api.example.com/users/${user}`, { name: "GET /users/{use
 
 | Given | Runs that are printed |
 | --- | --- |
-| Nothing | Every run of the test |
+| Nothing | The runs of the latest command |
 | `--list` | The list of the runs: ID, start, scenario, load, p95, result, note and labels |
-| An ID (`20261229-013000`) | The runs of the command with that ID. The ID is the time the command started, in UTC |
+| An ID (`20261229-013000`) | The runs of the command with that ID. The ID is the time the command started (date-time, in UTC) |
 | `--last 5` | The last 5 commands |
-| `--label version=2` | The runs with that label. With several, the runs that have them all |
+| `--all` | Every run of the test |
+| `--label version=2` | Only the runs with that label. With several, the runs that have them all |
 | A URL | A test of a URL without a config. With a path, that URL only; without one, the whole host |
 
 ```bash
 npx edgeload report --list
 npx edgeload report 20261229-013000          # Markdown
 npx edgeload report 20261229-013000 --csv    # CSV
-npx edgeload report --label version=2 --json # one run on each line, as JSON
+npx edgeload report --all --json             # every run, one on each line, as JSON
+npx edgeload report --label version=2 --all  # every run with the label
 npx edgeload report 20261229-013000 --send slack
 ```
+
+The filters (a URL, `--label`) go with an ID, `--last`, `--all` and `--list`. With none of these, the latest command among the filtered runs is printed.
 
 `edgeload run` takes `--md`, `--csv` and `--json` too. The results go to standard output, the progress and the messages to standard error.
 

@@ -44,6 +44,8 @@ async function main(args: string[]) {
     if (!chosen.length) throw new Error(options.id ? `No run has the ID ${options.id}. See the IDs with ${COMMAND} report --list` : "No run is of this URL with these labels");
     const shown = options.last ? lastBatches(chosen, options.last) : chosen;
     if (options.list) return console.log(list(shown));
+    const others = new Set(chosen.map(({ batch }) => batch)).size - new Set(shown.map(({ batch }) => batch)).size;
+    if (others) console.error(`Earlier commands not shown: ${others}. --list lists them, and --all prints every run`);
     const { send } = options;
     if (options.format || !send.length) console.log(format(options.format ?? "md", shown, runs));
     const failed = await (await sendTo(send, settings.send))(shown, runs);

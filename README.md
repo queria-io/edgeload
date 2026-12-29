@@ -40,7 +40,7 @@ Change the rate and the length with `-q` and `-z`, and print all runs so far as 
 
 ```sh
 npx edgeload https://api.example.com/v1/x -q 100 -z 1m
-npx edgeload report https://api.example.com/v1/x
+npx edgeload report https://api.example.com/v1/x --all
 ```
 
 The results stay on your computer. Nothing is uploaded.

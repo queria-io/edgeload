@@ -10,7 +10,7 @@ description: コマンド、オプション、終了コードの一覧
 | `edgeload <url>` | 指定した URL をテスト |
 | `edgeload init [dir] [url]` | `edgeload.config.ts` を作成 |
 | `edgeload run [name ...]` | 指定したシナリオを実行。省略時はすべてのシナリオ |
-| `edgeload report [url] [id]` | 過去のテストの[結果とレポート](/ja/results#出力)を出力。ID を指定すると、そのコマンドの実行だけ |
+| `edgeload report [url] [id]` | 直近のコマンドの[結果とレポート](/ja/results#出力)を出力。ID を指定すると、そのコマンドの実行 |
 | `edgeload report --list` | 実行の一覧と ID を出力 |
 | `edgeload deploy --on <実行環境>` | `--on` で使用する Worker や関数を作成または更新。テストは実行しない |
 | `edgeload delete --on <実行環境>` | `--on` のために作成したものをアカウントから削除 |
@@ -36,6 +36,7 @@ description: コマンド、オプション、終了コードの一覧
 | `--version`、`--help` | バージョン、使い方を表示 |
 | `--last` | 出力するコマンドの数（最新から）。`report` のみ |
 | `--list` | レポートの代わりに、実行の一覧と ID を出力。`report` のみ |
+| `--all` | すべての実行を出力。`report` のみ |
 | `--on cloudflare`、`--on lambda` | [複数のリージョン](/ja/cloud)から送信 |
 | `--region` | 送信元のリージョン。`--on` のみ。複数指定可 |
 | `--rate-per-runner` | Runner 1 つの 1 秒あたりの開始回数の上限。`--on` のみ |

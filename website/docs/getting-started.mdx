@@ -100,10 +100,10 @@ Everyone shares this site, so do not send it more than this.
 
 ## Show earlier results
 
-Each test saves its result on your computer, and `edgeload report` prints a report from the saved results. Each command gets an ID from the time it started, in UTC.
+Each test saves its result on your computer, and `edgeload report` prints the report of the latest command. For an earlier one, give its ID from the list. The ID is the time the command started (date-time, in UTC).
 
 ```bash
-npx edgeload report https://edgeload.udus.dev/                    # every result of this URL
+npx edgeload report https://edgeload.udus.dev/                    # the latest command
 npx edgeload report https://edgeload.udus.dev/ --list             # the list, with the IDs
 npx edgeload report https://edgeload.udus.dev/ 20261229-013000    # one command, by its ID
 ```

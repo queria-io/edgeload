@@ -65,13 +65,13 @@ npx edgeload report --list    # the runs with their IDs; npx edgeload report <id
 - `rampTo` raises the load evenly from `rate` over `duration`. Use it to find the load at which the response times start to rise.
 - `check` returns `false` for a wrong response, which counts as the error `check_failed`. In `run`, pass it with the request: `http.get(url, { check })`.
 - Response times are also shown for each endpoint. IDs in the path become `{id}`. Set `{ name: "GET /users/{user}" }` on a request to group other paths.
-- For a report in another language or format, write a short script that reads `npx edgeload report --json`: one JSON object per line with `scenario`, `startedAt`, `load`, `result`, `latencyMs.p95`, `errorRate` and `requests`.
+- For a report in another language or format, write a short script that reads `npx edgeload report --all --json`: one JSON object per line with `scenario`, `startedAt`, `load`, `result`, `latencyMs.p95`, `errorRate` and `requests`.
 - Never write a key or token in the config, in `--note` or in `--label`.
 
 ## Read the result
 
 - Exit code: `0` passed, `1` a run failed its `pass` criteria, ended early, or had no successful request, `2` the command itself failed.
-- Read `npx edgeload report --last 1`: the numbers, the range of the last 5 runs with the same settings, each region and endpoint, and the course of the test. `--csv` and `--json` print the data.
+- Read `npx edgeload report`: the numbers, the range of the last 5 runs with the same settings, each region and endpoint, and the course of the test. `--csv` and `--json` print the data.
 - The files are `report.md` and `runs.jsonl` in `results/<name>/` next to the config. For a URL, use `npx edgeload report <url>`. Nothing is uploaded, unless you add `--send slack`, `--send github` (a comment on the pull request) or `--send datadog`. Others see what is sent, so add it only when the user asks.
 
 Check these before you draw a conclusion:
