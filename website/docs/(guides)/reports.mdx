@@ -3,7 +3,7 @@ title: Custom reports
 description: Reports in your language, your columns or your HTML, written as a function in the config
 ---
 
-`reports` in the config maps a file name to a function. The function gets every run of the test, oldest first, and returns the report as Markdown. After each test, edgeload writes the files beside `report.md`.
+`reports` in the config maps a file name to a function. The function gets every run of the test, oldest first, and returns the report as Markdown. After each test, edgeload writes the files beside `runs.jsonl`.
 
 A file named `.md` gets the Markdown as it is. A file named `.html` gets it as an HTML page.
 

@@ -68,8 +68,8 @@ export function checkReports(reports: unknown) {
   if (reports === undefined) return;
   if (typeof reports !== "object" || reports === null) throw new Error("Expected reports to be an object of file names and functions");
   for (const [name, report] of Object.entries(reports)) {
-    if (name !== basename(name) || !/^[\w.-]+\.\w+$/.test(name) || ["report.md", "runs.jsonl"].includes(name)) {
-      throw new Error(`Expected reports.${name} to be a file name such as report-ja.md, other than report.md and runs.jsonl`);
+    if (name !== basename(name) || !/^[\w.-]+\.\w+$/.test(name) || name === "runs.jsonl") {
+      throw new Error(`Expected reports.${name} to be a file name such as report-ja.md, other than runs.jsonl`);
     }
     const content: unknown = typeof report === "object" && report !== null && "content" in report ? report.content : report;
     if (typeof content !== "function") throw new Error(`Expected reports.${name} to be a function that returns the report`);
@@ -79,7 +79,7 @@ export function checkReports(reports: unknown) {
   }
 }
 
-/** Writes each report beside report.md and returns the paths. `base` is the folder of the config, for the templates. */
+/** Writes each report beside runs.jsonl and returns the paths. `base` is the folder of the config, for the templates. */
 export const writeReports = (reports: Reports, folder: string, base: string, runs: RunRecord[]) =>
   Promise.all(Object.entries(reports).map(async ([name, report]) => {
     const { content, template } = typeof report === "function" ? { content: report, template: undefined } : report;

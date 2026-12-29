@@ -1,4 +1,4 @@
-import { appendFile, mkdir, writeFile } from "node:fs/promises";
+import { appendFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { csv } from "./csv";
 import { markdown } from "./markdown";
@@ -47,12 +47,8 @@ export async function appendRun(dir: string, run: RunRecord) {
   await appendFile(join(folder(dir, run.name), "runs.jsonl"), `${JSON.stringify(run)}\n`);
 }
 
-/** Writes the report of all runs and returns its path. */
-export async function writeReport(dir: string, name: string, runs: RunRecord[]) {
-  const path = join(folder(dir, name), "report.md");
-  await writeFile(path, `${markdown(runs, runs)}\n`);
-  return path;
-}
+/** Where the runs of a test are kept. */
+export const runsPath = (dir: string, name: string) => join(folder(dir, name), "runs.jsonl");
 
 /** Writes the reports of the config beside it and returns their paths. */
 export const writeOwnReports = (dir: string, name: string, reports: Reports, runs: RunRecord[]) => writeReports(reports, folder(dir, name), dir, runs);

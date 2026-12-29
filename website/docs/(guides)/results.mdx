@@ -15,14 +15,17 @@ description: The structure of the results, how to read the report, and output as
 | File | Content |
 | --- | --- |
 | `runs.jsonl` | Every run, as one line of JSON. Each run is appended, so earlier runs of the same scenario stay, each with its `startedAt`. See [Result fields](/result-fields) |
-| `report.md` | The report in Markdown, made from `runs.jsonl` |
 
 - A test of a URL without a config is kept in `~/.edgeload/url/results/<host>/`
 - Request headers, response bodies and the values of `secrets` are not kept. You can commit `results/` to Git
 
 ## Report
 
-```markdown title="results/shop/report.md"
+```bash
+npx edgeload report --md
+```
+
+```markdown
 # Load test of shop
 
 Latest test: 2026-12-27 08:40 UTC, added an index
@@ -34,7 +37,8 @@ Latest test: 2026-12-27 08:40 UTC, added an index
 
 - The first table is the result of the last command
 - `Earlier` is the lowest and the highest value of the earlier runs, up to 5, of the same scenario with the same load and regions
-- Below it are all runs, and the details of the last command: the kinds of errors, the endpoints, the stages and the course of the response times
+- The report is made from `runs.jsonl` each time and is not kept as a file. To keep one, redirect it: `npx edgeload report --md > report.md`
+- Below it are the runs, and the details of the last command: the kinds of errors, the endpoints, the stages and the course of the response times
 
 Response times differ from run to run, and from your computer they include its network. To see the effect of a change, run 2 or 3 times and look whether the result is outside the earlier range.
 

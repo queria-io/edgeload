@@ -47,7 +47,7 @@ it("writes the reports of the config beside the report", async () => {
 
 it("rejects reports that are not a file name with a function", () => {
   expect(() => checkReports({ "report-ja.md": report, "a.html": { content: report, template: "t.html" } })).not.toThrow();
-  for (const wrong of [{ "../x.md": report }, { "report.md": report }, { "runs.jsonl": report }, { name: report }, { "a.md": "text" }, { "a.html": { content: report } }]) {
+  for (const wrong of [{ "../x.md": report }, { "runs.jsonl": report }, { name: report }, { "a.md": "text" }, { "a.html": { content: report } }]) {
     expect(() => checkReports(wrong)).toThrow(/Expected reports\./);
   }
 });

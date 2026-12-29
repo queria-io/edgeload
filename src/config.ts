@@ -66,7 +66,7 @@ export interface Config {
     [name: string]: object | SendRuns | undefined;
   };
   /**
-   * Your own reports by file name, such as `"report-ja.md"` or `"report.html"`, written beside report.md after each test.
+   * Your own reports by file name, such as `"report-ja.md"` or `"report.html"`, written beside runs.jsonl after each test.
    * With `template`, the HTML file at that path gets the report in place of `{{content}}` and the runs as JSON in place of `{{runs}}`.
    */
   reports?: Record<string, Report | { content: Report; template: string }>;

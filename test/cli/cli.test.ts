@@ -596,8 +596,8 @@ b.js      error           -      -    -    -       -
 c.js      ok             40   20.0  2.0  5.0   7.50%
 (response times in ms)
 
-Report: `);
-      expect(output).toMatch(/results\/api\/report\.md \(data: runs\.jsonl\)$/);
+Results: `);
+      expect(output).toMatch(/results\/api\/runs\.jsonl$/);
     });
 
     it("skips the others after a failure with failFast", async () => {

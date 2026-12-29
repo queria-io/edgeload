@@ -7,7 +7,7 @@ import { isAws, loadText, validate } from "../worker/options";
 import { failure } from "../outcome";
 import type { Project } from "./project";
 import { toRecord, type RunRecord } from "./record";
-import { appendRun, format, readRuns, writeOwnReports, writeReport, type Format } from "./report";
+import { appendRun, format, readRuns, runsPath, writeOwnReports, type Format } from "./report";
 import type { Send } from "./send";
 import { color, comparison, painter, results, screen, type Ended } from "./screen";
 
@@ -136,8 +136,7 @@ export async function runAll(send: Sender, { dir, name, setup, reports }: Pick<P
   // Without the earlier runs, there is still the result of this one.
   const saved = await readRuns(dir, name).catch(unsaved);
   if (type === "md" || type === "csv") console.log(format(type, records, saved ?? records));
-  const path = saved && await writeReport(dir, name, saved).catch(unsaved);
-  if (path) print(`\nReport: ${shown(path)} (data: runs.jsonl)`);
+  if (saved) print(`\nResults: ${shown(runsPath(dir, name))}`);
   const own = saved && reports ? await writeOwnReports(dir, name, reports, saved).catch((error: unknown) => {
     console.error(`Could not write the reports of your config: ${error instanceof Error ? error.message : error}`);
   }) : undefined;

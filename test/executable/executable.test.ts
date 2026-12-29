@@ -66,7 +66,7 @@ export default defineConfig({
   const result = JSON.parse(stdout);
   expect(result).toMatchObject({ scenario: "items", result: "ok", endpoints: [{ name: "GET /items" }] });
   expect(iterations(result)).toBe(10);
-  expect(await readFile(join(dir, "results/api/report.md"), "utf8")).toContain("items");
+  expect(await readFile(join(dir, "results/api/runs.jsonl"), "utf8")).toContain("items");
 });
 
 it("bundles the Worker and the function", async () => {

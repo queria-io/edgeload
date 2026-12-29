@@ -33,7 +33,7 @@ region  requests  req/s  mean  p50  p75  p90  p95  p99  max  errors
 local        100   10.0    50   35   45   76   93  287  372       0
 (response times in ms)
 
-Report: ~/.edgeload/url/results/edgeload.udus.dev/report.md (data: runs.jsonl)
+Results: ~/.edgeload/url/results/edgeload.udus.dev/runs.jsonl
 ```
 
 Change the rate and the length with `-q` and `-z`, and print all runs so far as a report:

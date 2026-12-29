@@ -66,7 +66,7 @@ it("adds each run to the others of the test and compares it with the one before"
   await run(scenarios, { title: "a|b", note: 'with "index", v2', labels: { version: "2" } });
   const runs = await readRuns(dir, "api");
   expect(runs.map(({ note }) => note)).toEqual(["before", 'with "index", v2']);
-  const report = await readFile(join(dir, "results/api/report.md"), "utf8");
+  const report = markdown(runs, runs);
   expect(report).toMatch(/\| a\\\|b \| p95 is [\d.,]+ ms \(earlier run: [\d.,]+ ms\) \| [\d.,]+ \| [\d.,]+ \| 0\.00% \| 0\.00% \|/);
   expect(report).toMatch(/\| before \|.*\n.*version=2/);
   // A run is found by the ID of its command and by its labels.
@@ -95,8 +95,8 @@ it("runs scenarios one after another with one report for all of them", async () 
   });
   expect(code).toBe(1);
   expect(runs.map(({ errors }) => errors)).toEqual([{}, { status_5xx: 5 }]);
-  expect(errors).toMatch(/Report: .*report\.md/);
-  expect(await readFile(join(dir, "results/api/report.md"), "utf8")).toMatch(/\| good \| p95 is .*\n\| broken \| failed: Every request failed \|/);
+  expect(errors).toMatch(/Results: .*runs\.jsonl/);
+  expect(markdown(runs, runs)).toMatch(/\| good \| p95 is .*\n\| broken \| failed: Every request failed \|/);
 });
 
 it("gives secrets and flags to the scenario, and keeps it to its hosts", async () => {
@@ -176,7 +176,7 @@ it("measures each endpoint and checks the responses", async () => {
     { name: "GET /items/{id}", requests: 2, errors: {}, latencyMs: { p95: expect.any(Number) } },
     { name: "Empty | list", requests: 2, errors: { check_failed: 2 } },
   ]);
-  const report = await readFile(join(dir, "results/api/report.md"), "utf8");
+  const report = markdown([first], [first]);
   expect(report).toMatch(/\| Endpoint \| Requests .*\n.*\n\| GET \/items\/\{id\} \| 2 \|.*\| 0 \|\n\| Empty \\\| list \| 2 \|.*\| 2 \|/);
   // Runs of earlier versions have no endpoints.
   expect(markdown([{ ...first, endpoints: undefined as never }], [])).not.toContain("Endpoint");
