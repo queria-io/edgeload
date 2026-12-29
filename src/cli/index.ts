@@ -13,6 +13,8 @@ import { lastBatches, ofBatch, withLabels } from "./record";
 import { format, list, readRuns } from "./report";
 import { COMMAND } from "./root";
 import { runAll } from "./run";
+import { color } from "./screen";
+import { text } from "./text";
 import { isAws, milliseconds, validate } from "../worker/options";
 import type { Region } from "../protocol";
 
@@ -39,13 +41,15 @@ async function main(args: string[]) {
     const target = options.url ? new URL(options.url) : undefined;
     // A URL with a path shows that URL only; without one, every URL of the host.
     const about = withLabels(target && target.pathname !== "/" ? runs.filter(({ scenario }) => scenario === target.href) : runs, options.labels ?? {});
-    const chosen = options.id ? ofBatch(about, options.id) : about;
-    if (!chosen.length) throw new Error(options.id ? `No run has the ID ${options.id}. See the IDs with ${COMMAND} report --list` : "No run is of this URL with these labels");
+    const named = options.scenarios ? about.filter(({ scenario }) => options.scenarios?.includes(scenario)) : about;
+    const chosen = options.id ? ofBatch(named, options.id) : named;
+    if (!chosen.length) throw new Error(`No run matches. See the runs with ${COMMAND} report --list`);
     const shown = options.last ? lastBatches(chosen, options.last) : chosen;
     if (options.list) return console.log(list(shown));
     const others = new Set(chosen.map(({ batch }) => batch)).size - new Set(shown.map(({ batch }) => batch)).size;
     if (others) console.error(`Earlier commands not shown: ${others}. --list lists them, and --all prints every run`);
-    return console.log(format(options.format ?? "md", shown, runs));
+    const lines = options.format ? format(options.format, shown, runs) : text(shown, runs).split("\n").map((line) => color(line, process.stdout)).join("\n");
+    return console.log(lines);
   }
   const project = await openProject(options.config);
   if (options.command === "deploy") {

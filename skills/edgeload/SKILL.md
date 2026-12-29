@@ -56,7 +56,7 @@ export default defineConfig({
 ```sh
 npx edgeload run              # all scenarios, one after another
 npx edgeload run list --json  # one scenario, the result as JSON
-npx edgeload report --last 2  # the report of the last 2 tests, without sending requests
+npx edgeload report --last 2  # the runs of the last 2 commands, without sending requests
 npx edgeload report --list    # the runs with their IDs; npx edgeload report <id> prints one of them
 ```
 
@@ -71,7 +71,7 @@ npx edgeload report --list    # the runs with their IDs; npx edgeload report <id
 ## Read the result
 
 - Exit code: `0` passed, `1` a run failed its `pass` criteria, ended early, or had no successful request, `2` the command itself failed.
-- Read `npx edgeload report`: the numbers, the range of the last 5 runs with the same settings, each region and endpoint, and the course of the test. `--csv` and `--json` print the data.
+- Read `npx edgeload report --md`: the numbers, the range of the last 5 runs with the same settings, each region and endpoint, and the course of the test. `--csv` and `--json` print the data.
 - The results are in `results/<name>/runs.jsonl` next to the config, one line of JSON for each run. For a URL, use `npx edgeload report <url>`. edgeload uploads nothing. To post the results, pipe `npx edgeload report --md` or `--json` to another tool, only when the user asks.
 
 Check these before you draw a conclusion:

@@ -78,27 +78,34 @@ await http.get(`https://api.example.com/users/${user}`, { name: "GET /users/{use
 
 ## 出力
 
-`edgeload report` は保存済みの結果を出力し、リクエストは送信しません。
+`edgeload report` は、保存済みの結果を標準出力に出力します。リクエストは送信しません。絞り込みで対象の実行を、形式で出力の形を指定します。
 
-| 指定 | 出力する実行 |
+| 絞り込み | 出力する実行 |
 | --- | --- |
 | なし | 直近のコマンドの実行 |
-| `--list` | 実行の一覧。ID・開始日時・シナリオ・負荷・p95・結果・メモ・ラベル |
 | ID（`20261229-013000`） | その ID のコマンドの実行。ID はコマンドの開始日時（年月日-時分秒、UTC） |
 | `--last 5` | 最後の 5 コマンド |
 | `--all` | テストのすべての実行 |
-| `--label version=2` | そのラベルを持つ実行に絞り込み。複数指定するとすべてを満たす実行 |
+| シナリオ名（`items cart`） | そのシナリオの実行 |
+| `--label version=2` | そのラベルを持つ実行。複数指定するとすべてを満たす実行 |
 | URL | URL を直接指定したテスト。パスがあればその URL だけ、なければホスト全体 |
 
+| 形式 | 出力 |
+| --- | --- |
+| なし | ターミナル用の表。1 コマンドなら実行ごとの詳細、複数コマンドなら 1 実行 1 行 |
+| `--md` | Markdown の[レポート](#レポート) |
+| `--csv` | 1 行に 1 実行 |
+| `--json` | 1 行に 1 実行の JSON。項目は[結果の項目](/ja/result-fields)を参照 |
+
 ```bash
-npx edgeload report --list
-npx edgeload report 20261229-013000          # Markdown
-npx edgeload report 20261229-013000 --csv    # CSV
-npx edgeload report --all --json             # すべての実行。1 行に 1 実行の JSON
-npx edgeload report --label version=2 --all  # ラベルを持つすべての実行
+npx edgeload report                          # 直近のコマンド
+npx edgeload report items --last 5           # シナリオ items の最後の 5 コマンド
+npx edgeload report 20261229-013000 --md     # 特定のコマンドを Markdown で
+npx edgeload report --label version=2 --all --csv
+npx edgeload report --all --json | jq 'select(.result != "ok")'
 ```
 
-絞り込み（URL・`--label`）は、ID・`--last`・`--all`・`--list` と組み合わせられます。どれも指定しない場合は、絞り込んだ中の直近のコマンドを出力します。
+シナリオ名・`--label`・URL は、ID・`--last`・`--all` と組み合わせられます。どれも指定しない場合は、絞り込んだ中の直近のコマンドを出力します。`--list` は、実行の一覧をコマンドの ID・メモ・ラベルとともに出力します。
 
 `--md`・`--csv`・`--json` は `edgeload run` にも指定できます。結果は標準出力、進捗とメッセージは標準エラー出力に出力されます。
 

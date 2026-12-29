@@ -36,7 +36,7 @@ local        100   10.0    50   35   45   76   93  287  372       0
 Results: ~/.edgeload/url/results/edgeload.udus.dev/runs.jsonl
 ```
 
-Change the rate and the length with `-q` and `-z`, and print all runs so far as a report:
+Change the rate and the length with `-q` and `-z`, and print all runs so far:
 
 ```sh
 npx edgeload https://api.example.com/v1/x -q 100 -z 1m
@@ -60,7 +60,7 @@ This needs a target with a public domain name, and a Cloudflare account on the *
 - [Find the limit with a rising load](https://edgeload.udus.dev/load), with the result of each stage, or [compare several loads](https://edgeload.udus.dev/compare) in one command
 - [Set pass criteria](https://edgeload.udus.dev/checks) and [run in CI](https://edgeload.udus.dev/ci)
 - [Pipe the results](https://edgeload.udus.dev/sharing) to a pull request, Slack, Datadog or a spreadsheet
-- [Read the results](https://edgeload.udus.dev/results) as Markdown, CSV or JSON Lines, and [make your own reports](https://edgeload.udus.dev/reports) from them
+- [Read the results](https://edgeload.udus.dev/results) as Markdown, CSV or JSON Lines, and [make your own reports](https://edgeload.udus.dev/reports) from the JSON
 - [Measure response times by region](https://edgeload.udus.dev/regions) and [test hosts on a private network](https://edgeload.udus.dev/private-network)
 - [Let an AI agent write and run the tests](https://edgeload.udus.dev/ai-agents): `npx skills add udus122/edgeload`
 

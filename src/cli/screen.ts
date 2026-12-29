@@ -23,7 +23,7 @@ export function sparkline(values: number[]) {
   return values.map((value) => LEVELS[max ? Math.round((value / max) * (LEVELS.length - 1)) : 0]).join("");
 }
 
-function histogram({ distribution }: RunStatus, width = 40) {
+function histogram({ distribution }: Pick<RunStatus, "distribution">, width = 40) {
   const max = Math.max(...distribution.map(({ count }) => count), 1);
   const rows = distribution.map(({ upToMs, count }) => ({ label: `${milliseconds(upToMs)} ms`, count }));
   const labels = Math.max(...rows.map(({ label }) => label.length), 0);
@@ -40,7 +40,7 @@ export function align(rows: string[][], texts = 1) {
   return rows.map((cells) => cells.map((cell, i) => i < texts ? cell.padEnd(widths[i] ?? 0) : cell.padStart(widths[i] ?? 0)).join("  ").trimEnd());
 }
 
-function table({ regions, total }: RunStatus) {
+function table({ regions, total }: Pick<RunStatus, "regions" | "total">) {
   const row = (name: string, totals: Totals) => [
     name, integer(totals.requests), totals.achievedRps.toFixed(1),
     ...COLUMNS.map((key) => totals.latencyMs ? milliseconds(totals.latencyMs[key]) : "-"),
@@ -54,7 +54,7 @@ function table({ regions, total }: RunStatus) {
 }
 
 /** Only with several endpoints, as the other tables have the numbers of a single one. */
-function endpointTable({ endpoints }: RunStatus) {
+function endpointTable({ endpoints }: Pick<RunStatus, "endpoints">) {
   if (endpoints.length < 2) return [];
   return ["", ...align([
     ["endpoint", "requests", ...COLUMNS, "errors"],
@@ -77,7 +77,7 @@ export const comparison = (runs: Ended[]) => align([
 ], 2);
 
 /** Only with several stages. The requests of an iteration count for the stage in which it started. */
-function stageTable({ stages }: RunStatus) {
+function stageTable({ stages }: Pick<RunStatus, "stages">) {
   if (!stages.length) return [];
   return ["", ...align([
     ["stage", "requests", ...COLUMNS, "errors"],
@@ -87,8 +87,10 @@ function stageTable({ stages }: RunStatus) {
   ])];
 }
 
+export type Measured = Pick<RunStatus, "total" | "regions" | "endpoints" | "stages" | "distribution">;
+
 /** The part that the live screen and the final summary share. */
-export function results(status: RunStatus) {
+export function results(status: Measured) {
   const { total } = status;
   const errors = Object.entries(total.errors).sort().map(([kind, count]) => `${kind} ${integer(count)}`).join(", ");
   return [

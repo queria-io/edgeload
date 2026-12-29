@@ -1,36 +1,34 @@
 ---
 title: カスタムレポート
-description: 設定ファイルの関数で、言語・列・HTML を変えたレポートを作成する方法
+description: 結果の JSON から、任意の言語・列・HTML のレポートを作成する
 ---
 
-設定ファイルの `reports` に、ファイル名と関数を記述します。関数は、テストのすべての実行を古い順に受け取り、レポートを Markdown で返します。edgeload は、テストのたびに `runs.jsonl` と同じ場所にファイルを保存します。
+`edgeload report --json` は、1 行に 1 実行を出力します。標準入力から読み込むスクリプトで、必要なレポートを作成します。
 
-`.md` のファイルには Markdown がそのまま、`.html` のファイルには HTML に変換したページが保存されます。
-
-```ts title="edgeload.config.ts"
-import { defineConfig, table, type Run } from "edgeload";
-
-const results: Record<string, string> = { ok: "合格", failed: "不合格", aborted: "中断", stopped: "停止" };
-
-const ja = (runs: Run[]) => `# ${runs[0]?.name} の負荷試験
-
-${table(runs, {
-  日時: (run) => new Date(run.startedAt).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo" }),
-  シナリオ: (run) => run.scenario,
-  負荷: (run) => run.load,
-  結果: (run) => results[run.result] ?? run.result,
-  "p95 (ms)": (run) => (run.latencyMs ? Math.round(run.latencyMs.p95) : "-"),
-  エラー率: (run) => `${(run.errorRate * 100).toFixed(2)}%`,
-})}`;
-
-export default defineConfig({
-  name: "shop",
-  scenarios: { items: { url: "https://api.example.com/items", rate: 10, duration: "30s" } },
-  reports: { "report-ja.md": ja, "report-ja.html": ja },
-});
+```bash
+npx edgeload report --all --json | node report-ja.mjs > report-ja.md
 ```
 
-```markdown title="results/shop/report-ja.md"
+```js title="report-ja.mjs"
+import { text } from "node:stream/consumers";
+
+const runs = (await text(process.stdin)).trim().split("\n").map((line) => JSON.parse(line));
+const results = { ok: "合格", failed: "不合格", aborted: "中断", stopped: "停止" };
+const row = (cells) => `| ${cells.join(" | ")} |`;
+
+console.log([
+  `# ${runs[0]?.name} の負荷試験\n`,
+  row(["日時", "シナリオ", "負荷", "結果", "p95 (ms)", "エラー率"]),
+  row(Array(6).fill("---")),
+  ...runs.map((run) => row([
+    new Date(run.startedAt).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo" }),
+    run.scenario, run.load, results[run.result] ?? run.result,
+    run.latencyMs ? Math.round(run.latencyMs.p95) : "-", `${(run.errorRate * 100).toFixed(2)}%`,
+  ])),
+].join("\n"));
+```
+
+```markdown title="report-ja.md"
 # shop の負荷試験
 
 | 日時 | シナリオ | 負荷 | 結果 | p95 (ms) | エラー率 |
@@ -38,37 +36,27 @@ export default defineConfig({
 | 2026/1/1 9:00:00 | items | 10/s for 30s | 合格 | 212 | 0.00% |
 ```
 
-## 実行のデータ
+## 実行の取得
 
-1 回の実行は `runs.jsonl` の 1 行で、型は `Run` です。項目は[結果の項目](/ja/result-fields)にあります。最後のコマンドの実行は、`batch` が同じです。
+| 対象 | コマンド |
+| --- | --- |
+| 直近のコマンド | `npx edgeload report --json` |
+| 特定のコマンド | `npx edgeload report 20261229-013000 --json` |
+| ラベルが付いた実行 | `npx edgeload report --all --label version=2 --json` |
+| すべての実行 | `npx edgeload report --all --json`、または `results/<name>/runs.jsonl` を読み込む |
 
-```ts
-const latest = (runs: Run[]) => runs.filter((run) => run.batch === runs.at(-1)?.batch);
-```
-
-`table(rows, columns)` は Markdown の表を返します。列ごとに、見出しと、行からセルの値を返す関数を指定します。
+実行の項目は[結果の項目](/ja/result-fields)を参照してください。TypeScript では `import type { Run } from "edgeload"` が実行の型です。
 
 ## 言語とロケール
 
-レポートの文言は関数が返すため、どの言語でも記述できます。日時と数値は、例のように `Intl` や `toLocaleString` にロケールを指定して整形します。
+レポートの文言は自分で書くため、言語は自由です。日時と数値は、例のように `Intl` や `toLocaleString` にロケールを指定して整形します。
 
-## HTML のテンプレート
+## HTML
 
-HTML のレポートの見た目を変えるには、テンプレートのパスを指定します。`{{content}}` はレポート、`{{runs}}` は実行の JSON、`{{title}}` はテストの名前に置き換わります。テンプレート内のスクリプトで、実行のデータからグラフを描画できます。
+[pandoc](https://pandoc.org/) で、edgeload またはスクリプトの Markdown を HTML のページに変換します。
 
-```html title="template.html"
-<!doctype html>
-<meta charset="utf-8">
-<title>{{title}}</title>
-<main>{{content}}</main>
-<script>
-  const runs = {{runs}};
-  console.log(runs.map((run) => run.latencyMs?.p95));
-</script>
+```bash
+npx edgeload report --md | pandoc -s --metadata title="Load test" -o report.html
 ```
 
-```ts
-reports: { "report.html": { content: ja, template: "template.html" } },
-```
-
-関数が HTML（`<` で始まる文字列）を返した場合は、変換されません。
+グラフを描画する場合は、JSON を自分のページに埋め込んで描画します。

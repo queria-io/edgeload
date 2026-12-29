@@ -7,7 +7,7 @@ import { isAws, loadText, validate } from "../worker/options";
 import { failure } from "../outcome";
 import type { Project } from "./project";
 import { toRecord, type RunRecord } from "./record";
-import { appendRun, format, readRuns, runsPath, writeOwnReports, type Format } from "./report";
+import { appendRun, format, readRuns, runsPath, type Format } from "./report";
 import { color, comparison, painter, results, screen, type Ended } from "./screen";
 
 export function formatSummary(status: RunStatus, title: string) {
@@ -90,7 +90,7 @@ export interface Output {
 }
 
 /** Runs the scenarios one after another. A failed one does not keep the others from running, unless `failFast` is set; Ctrl+C does. */
-export async function runAll(send: Sender, { dir, name, setup, reports }: Pick<Project, "dir" | "name" | "setup" | "reports">, planned: Planned[], { format: type, failFast, pauseMs = 0 }: Output = {}) {
+export async function runAll(send: Sender, { dir, name, setup }: Pick<Project, "dir" | "name" | "setup">, planned: Planned[], { format: type, failFast, pauseMs = 0 }: Output = {}) {
   const several = planned.length > 1;
   // Standard output is left to the results.
   const print = type ? console.error : console.log;
@@ -132,10 +132,6 @@ export async function runAll(send: Sender, { dir, name, setup, reports }: Pick<P
   const saved = await readRuns(dir, name).catch(unsaved);
   if (type === "md" || type === "csv") console.log(format(type, records, saved ?? records));
   if (saved) print(`\nResults: ${shown(runsPath(dir, name))}`);
-  const own = saved && reports ? await writeOwnReports(dir, name, reports, saved).catch((error: unknown) => {
-    console.error(`Could not write the reports of your config: ${error instanceof Error ? error.message : error}`);
-  }) : undefined;
-  for (const written of own ?? []) print(`Report: ${shown(written)}`);
   return code;
 }
 

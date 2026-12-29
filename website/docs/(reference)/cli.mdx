@@ -10,7 +10,7 @@ description: Commands, flags and exit codes
 | `edgeload <url>` | Tests one URL |
 | `edgeload init [dir] [url]` | Creates `edgeload.config.ts` |
 | `edgeload run [name ...]` | Runs the scenarios you name, or all of them |
-| `edgeload report [url] [id]` | Prints the [report](/results#output) of the latest command. With an ID, of that command |
+| `edgeload report [url] [id] [scenario...]` | Prints the [results](/results#output) of the latest command. With an ID, of that command. With scenario names, of those scenarios |
 | `edgeload report --list` | Lists the runs with their IDs |
 | `edgeload deploy --on <place>` | Creates or updates what `--on` needs, without running a test |
 | `edgeload delete --on <place>` | Deletes what was created for `--on` from your account |
@@ -31,7 +31,7 @@ description: Commands, flags and exit codes
 | `--fail-fast` | Does not run the other scenarios after one fails |
 | `--pause 30s` | Waits this long between two scenarios |
 | `--config` | Config to use. Default: the nearest `edgeload.config.ts` in this directory or above |
-| `--md`, `--csv`, `--json` | Prints only the results, as Markdown, CSV or [JSON Lines](/results#output) |
+| `--md`, `--csv`, `--json` | Prints only the results, as Markdown, CSV or [JSON Lines](/results#output). Without one, `report` prints tables for a terminal |
 | `--version`, `--help` | Prints the version or the usage |
 | `--last` | Number of the latest commands to print, only with `report` |
 | `--list` | Lists the runs with their IDs instead of the report, only with `report` |

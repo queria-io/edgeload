@@ -3,15 +3,20 @@ import { join } from "node:path";
 import { csv } from "./csv";
 import { markdown } from "./markdown";
 import { readOptional } from "./project";
-import { table } from "../config";
 import { batchId, type RunRecord } from "./record";
-import { writeReports, type Reports } from "./reports";
 
 export type Format = "md" | "csv" | "json";
 
 /** The runs `shown` as text. `runs` are all runs of the test, to compare with earlier ones. */
 export const format = (type: Format, shown: RunRecord[], runs: RunRecord[]) =>
   type === "md" ? markdown(shown, runs) : type === "csv" ? csv(shown) : shown.map((run) => JSON.stringify(run)).join("\n");
+
+/** A Markdown table of `rows`. Each column has its heading and what it shows of a row. */
+function table<Row>(rows: Row[], columns: Record<string, (row: Row) => unknown>) {
+  const line = (cells: unknown[]) => `| ${cells.map((cell) => String(cell ?? "").replace(/\s+/g, " ").replace(/\|/g, "\\|")).join(" | ")} |`;
+  const names = Object.keys(columns);
+  return [line(names), line(names.map(() => "---")), ...rows.map((row) => line(Object.values(columns).map((cell) => cell(row))))].join("\n");
+}
 
 /** One line for each run, to choose a command by its ID. */
 export const list = (runs: RunRecord[]) => table(runs, {
@@ -49,6 +54,3 @@ export async function appendRun(dir: string, run: RunRecord) {
 
 /** Where the runs of a test are kept. */
 export const runsPath = (dir: string, name: string) => join(folder(dir, name), "runs.jsonl");
-
-/** Writes the reports of the config beside it and returns their paths. */
-export const writeOwnReports = (dir: string, name: string, reports: Reports, runs: RunRecord[]) => writeReports(reports, folder(dir, name), dir, runs);

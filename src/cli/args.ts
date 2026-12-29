@@ -11,9 +11,10 @@ With scenarios in edgeload.config.ts:
   edgeload init [dir] [https://api.example.com/path]
   edgeload run [name ...] [options]
                        Runs these scenarios, or all of them, one after another
-  edgeload report [https://edgeload.udus.dev/] [id] [--last n | --all] [--label key=value] [--csv | --json]
-                       Prints the runs of the latest command as Markdown, CSV or JSON Lines. With an
-                       ID from --list, the runs of that command. With --all, every run
+  edgeload report [https://edgeload.udus.dev/] [id] [scenario...] [--last n | --all] [--label key=value] [--md | --csv | --json]
+                       Prints the runs of the latest command, of these scenarios or all. With an
+                       ID from --list, the runs of that command. With --all, every run.
+                       As tables for a terminal, or as Markdown, CSV or JSON Lines
   edgeload report --list
                        Lists the runs with the ID of their command, which is the time it started
   edgeload deploy --on lambda
@@ -80,7 +81,7 @@ type Command = { command: "help" } | { command: "version" } | {
 } | {
   command: "delete"; on: Place; config?: string;
 } | {
-  command: "report"; url?: string; id?: string; list?: true; all?: true; labels?: Record<string, string>; config?: string; format?: Format; last?: number;
+  command: "report"; url?: string; id?: string; scenarios?: string[]; list?: true; all?: true; labels?: Record<string, string>; config?: string; format?: Format; last?: number;
 } | ({
   command: "run"; names: string[]; config?: string;
 } & RunFlags) | ({
@@ -121,16 +122,16 @@ function parseReport(values: Record<string, unknown>, given: string[], format?: 
   const other = Object.keys(values).find((flag) => !["config", "last", "list", "all", "label", ...FORMATS].includes(flag));
   if (other) throw new Error(`--${other} is not available with edgeload report`);
   const [url, ...urls] = given.filter(isUrl);
-  const [id, ...ids] = given.filter((value) => !isUrl(value));
-  if (urls.length || ids.length || (url !== undefined && config !== undefined)) throw new Error(help);
-  if (id !== undefined && !ID.test(id)) throw new Error(`${id} is not the ID of a run. See the IDs with edgeload report --list`);
+  const [id, ...ids] = given.filter((value) => ID.test(value));
+  const scenarios = given.filter((value) => !isUrl(value) && !ID.test(value));
+  if (urls.length || ids.length || (url !== undefined && (config !== undefined || scenarios.length))) throw new Error(help);
   if (list && (id !== undefined || format)) throw new Error("--list shows the IDs only. Use it without an ID or a format");
   if (all && (id !== undefined || last !== undefined)) throw new Error("--all prints every run. Use it without an ID or --last");
   const count = last === undefined ? undefined : Number(last);
   if (count !== undefined && !(Number.isSafeInteger(count) && count > 0)) throw new Error("--last must be a positive integer");
   const labels = Array.isArray(label) && label.length ? parseLabels(label) : undefined;
   return {
-    command: "report", url, ...(id && { id }), ...(list ? { list: true as const } : {}), ...(all ? { all: true as const } : {}), ...(labels && { labels }), ...(format && { format }),
+    command: "report", url, ...(id && { id }), ...(scenarios.length && { scenarios }), ...(list ? { list: true as const } : {}), ...(all ? { all: true as const } : {}), ...(labels && { labels }), ...(format && { format }),
     config: typeof config === "string" ? config : undefined, last: count ?? (id || all || list ? undefined : 1),
   };
 }

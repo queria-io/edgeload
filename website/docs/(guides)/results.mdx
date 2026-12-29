@@ -78,27 +78,34 @@ await http.get(`https://api.example.com/users/${user}`, { name: "GET /users/{use
 
 ## Output
 
-`edgeload report` prints the saved results. It sends no requests.
+`edgeload report` prints the saved results to standard output. It sends no requests. A filter chooses the runs, and a format chooses how they are printed.
 
-| Given | Runs that are printed |
+| Filter | Runs that are printed |
 | --- | --- |
 | Nothing | The runs of the latest command |
-| `--list` | The list of the runs: ID, start, scenario, load, p95, result, note and labels |
 | An ID (`20261229-013000`) | The runs of the command with that ID. The ID is the time the command started (date-time, in UTC) |
 | `--last 5` | The last 5 commands |
 | `--all` | Every run of the test |
+| Scenario names (`items cart`) | Only the runs of these scenarios |
 | `--label version=2` | Only the runs with that label. With several, the runs that have them all |
 | A URL | A test of a URL without a config. With a path, that URL only; without one, the whole host |
 
+| Format | Output |
+| --- | --- |
+| Nothing | Tables for a terminal. One command has the details of each run, several commands have one line for each run |
+| `--md` | The [report](#report) in Markdown |
+| `--csv` | One run on each line |
+| `--json` | One run on each line, as JSON. See [Result fields](/result-fields) |
+
 ```bash
-npx edgeload report --list
-npx edgeload report 20261229-013000          # Markdown
-npx edgeload report 20261229-013000 --csv    # CSV
-npx edgeload report --all --json             # every run, one on each line, as JSON
-npx edgeload report --label version=2 --all  # every run with the label
+npx edgeload report                          # the latest command
+npx edgeload report items --last 5           # the last 5 commands with the scenario items
+npx edgeload report 20261229-013000 --md     # one command, as Markdown
+npx edgeload report --label version=2 --all --csv
+npx edgeload report --all --json | jq 'select(.result != "ok")'
 ```
 
-The filters (a URL, `--label`) go with an ID, `--last`, `--all` and `--list`. With none of these, the latest command among the filtered runs is printed.
+Scenario names, `--label` and a URL go with an ID, `--last` and `--all`. With none of these, the latest command among the filtered runs is printed. `--list` lists the runs with the ID of their command, the note and the labels.
 
 `edgeload run` takes `--md`, `--csv` and `--json` too. The results go to standard output, the progress and the messages to standard error.
 
