@@ -67,7 +67,7 @@ await http.get(`https://api.example.com/users/${user}`, { name: "GET /users/{use
 
 ## スキップされたイテレーション
 
-`iterations were skipped` と表示された場合、実際の負荷は設定より低くなっています。同時接続数の上限に達して、予定の時刻に開始できなかったイテレーションです。上限は[計測方法](/ja/how-it-works)にあります。
+`iterations were skipped` と表示された場合、実際の負荷は設定より低くなっています。同時接続数の上限に達して、予定の時刻に開始できなかったイテレーションです。上限は[仕組み](/ja/how-it-works)にあります。
 
 - 手元から送信している場合: `rate` を下げるか、[分散負荷試験](/ja/cloud)
 - `--on` の場合: 結果に表示された `--rate-per-runner` の値を指定して、もう一度実行
