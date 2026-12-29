@@ -29,19 +29,17 @@ Runner の数は、`rate` を Runner 1 つあたりの頻度で割って決ま�
 
 ## 分散負荷試験の仕組み
 
-`--on cloudflare` では、手元の PC が、アカウントに作成した Worker を通して、指定したリージョンで Runner を起動します。Runner は Durable Object で、リクエストの送信と計測を行います。手元の PC は、すべての Runner の結果を 1 秒ごとに取得して集計します。
+`--on cloudflare`・`--on lambda` の構成や動作の詳細は[アーキテクチャ](/ja/architecture)を参照してください。
 
-Cloudflare を使用しているサイトをテストすると、通信が Cloudflare のネットワーク内で完結します。そのため、レスポンスタイムは実際の利用者より短くなります。
+なお、Cloudflare を利用しているサイトに `--on cloudflare` で送信すると通信が Cloudflare のネットワーク内で完結するため、実際の利用者よりレスポンスタイムが短く計測されます。
 
-`--on lambda` では、指定したリージョンに Lambda 関数を作成します。手元の PC が関数を 5 秒分ずつ呼び出し、返された結果を集計します。
-
-どちらの場合も、テストが終わるまで、PC をインターネットに接続しておいてください。PC との接続が切れると、送信は停止します。停止までの時間は、Cloudflare では 1 分、Lambda では数秒です。構成要素とテスト中の動作は、[アーキテクチャ](/ja/architecture)を参照してください。
+どちらの場合も、テスト終了まで手元の PC をオンラインにしておいてください。接続が切れると、Cloudflare では 1 分後、Lambda では数秒後に送信が停止します。
 
 ## 対応していないこと
 
 - ブラウザの操作と、ページの表示速度の計測
-- WebSocket など、HTTP のリクエスト以外の通信
+- WebSocket など、HTTP リクエスト以外の通信
 - 複数のシナリオの同時実行
-- 対象のサーバーの CPU やメモリの計測
+- 対象サーバーの CPU やメモリの計測
 
-設計の詳細は、[設計メモ](https://github.com/udus122/edgeload/blob/main/DESIGN.md)（英語）にあります。
+設計の詳細は[設計メモ](https://github.com/udus122/edgeload/blob/main/DESIGN.md)（英語）にあります。

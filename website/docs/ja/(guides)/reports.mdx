@@ -47,16 +47,12 @@ console.log([
 
 項目は[結果の項目](/ja/result-fields)を参照してください。TypeScript では `import type { Result } from "edgeload"` が結果の型です。
 
-## 言語とロケール
-
-レポートの文言は自分で書くため、言語は自由です。日時と数値は、例のように `Intl` や `toLocaleString` にロケールを指定して整形します。
-
 ## HTML
 
-[pandoc](https://pandoc.org/) で、edgeload またはスクリプトの Markdown を HTML のページに変換します。
+[pandoc](https://pandoc.org/) で、edgeload や自作スクリプトの Markdown を HTML に変換できます。
 
 ```bash wrap
 npx edgeload report --md | pandoc -s --metadata title="Load test" -o report.html
 ```
 
-グラフを描画する場合は、JSON を自分のページに埋め込んで描画します。
+推移グラフを作る場合は、JSON の `series` などを HTML に埋め込んで描画します。

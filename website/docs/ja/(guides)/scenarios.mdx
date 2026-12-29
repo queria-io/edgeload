@@ -63,7 +63,7 @@ export default defineConfig({
 });
 ```
 
-- 計測されるのは、`http` で送信したリクエストです
+- 計測対象になるのは引数 `http` で送信したリクエストのみです
 - `hosts` には、`run` から送信するホストをすべて記述します。`hosts` にないホストへのリクエストは、送信されずにエラーになります
 - メソッドは `http.get` と `http.post` です。その他は `http.request("PUT", url, init)` のように指定します
 
@@ -82,7 +82,7 @@ run: async (http) => {
 
 ## テストデータ
 
-リクエストごとに異なる値を送信するには、テストデータを配列で用意し、`run` の中で選択します。検索語、ユーザー ID、商品 ID などに使用できます。
+リクエストごとに異なる値を送信するには、テストデータを配列で用意し、`run` の中で選択します。
 
 ```ts wrap
 const words = ["tokyo", "osaka", "nagoya"];
@@ -137,4 +137,4 @@ export default defineConfig({
 });
 ```
 
-npm のパッケージも import できます。`--on` を指定すると、シナリオの関数は Cloudflare Workers または AWS Lambda で実行されるため、手元のファイルは読み込めません。`setup` は、CLI を実行したコンピューターで実行されます。
+npm のパッケージも import できます。`--on` を指定するとシナリオの関数は Cloudflare Workers または AWS Lambda で実行されるため、手元のファイルは読み込めません。`setup` は手元の PC で実行されます。

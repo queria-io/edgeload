@@ -30,7 +30,7 @@ It publishes no results. It stays in the account until you run edgeload delete -
 Continue? (y/N)
 ```
 
-テストは手元の PC が進めます。PC は Runner を起動し、計測結果を 1 秒ごとに取得し、テストの終了時に結果を保存します。テストが終わるまで、PC をインターネットに接続しておいてください。Runner は、1 分間問い合わせがないと送信を停止します。Worker は結果を保存しません。Runner は、テストの 1 分後に計測結果を削除します。Worker の URL を知っている人がいても、手元の PC に保存されたトークンがなければ、テストの開始や計測結果の取得はできません。
+テストの進行と結果の保存は手元の PC が担うため、完了までオンラインに保ってください（通信が 1 分間途絶えると Runner は自動停止します）。Worker 側に結果は残らず、手元の `.edgeload/` にあるトークンなしでは第三者が Worker を操作することもできません。内部動作の詳細は[アーキテクチャ](/ja/architecture)を参照してください。
 
 ## リージョン
 

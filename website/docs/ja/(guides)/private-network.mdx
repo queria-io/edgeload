@@ -11,7 +11,7 @@ description: 手元の PC または VPC 内の AWS Lambda から、インター�
 
 ## VPC 内の AWS Lambda からの送信
 
-設定ファイルに、VPC のサブネットとセキュリティグループを指定します。関数は VPC の中から送信します。
+設定ファイルに VPC のサブネットとセキュリティグループを指定すると、Lambda 関数がその VPC 内からリクエストを送信します。
 
 ```ts title="edgeload.config.ts" wrap
 import { defineConfig } from "edgeload";
@@ -41,7 +41,7 @@ npx edgeload run --on lambda
 ```
 
 - セキュリティグループでテスト対象への送信を許可し、テスト対象でこのセキュリティグループからの接続を許可します
-- 関数とロールは、実行した人の AWS の認証情報で作成されます。必要な権限は [AWS Lambda](/ja/lambda#必要な権限) にあります
+- 関数とロールは設定済みの AWS 認証情報で作成されます。必要な権限は [AWS Lambda](/ja/lambda#必要な権限) にあります
 - IAM ロールを作成できない場合は、`lambda.role` に既存のロールを指定します。この場合、edgeload は IAM に何も作成しません
 
-NAT ゲートウェイ、初回の実行、`edgeload delete` で削除されるものは、[AWS Lambda](/ja/lambda#vpc-内からの送信) で説明しています。
+NAT ゲートウェイ、初回の実行、`edgeload delete` で削除されるものは [AWS Lambda](/ja/lambda#vpc-内からの送信) で説明しています。

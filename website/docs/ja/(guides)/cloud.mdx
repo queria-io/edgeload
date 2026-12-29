@@ -14,6 +14,8 @@ npx edgeload run --on lambda
 
 ## Cloudflare Workers と AWS Lambda の違い
 
+リクエストを送信するプログラム（Runner）は、負荷に応じて各リージョンで必要な数だけ起動します。
+
 | | [Cloudflare Workers](/ja/cloudflare) | [AWS Lambda](/ja/lambda) |
 | --- | --- | --- |
 | リージョンの指定 | 西ヨーロッパなどの地域。近くの別の地域から送信されることがある | `ap-northeast-1` などの AWS リージョン |
@@ -22,15 +24,13 @@ npx edgeload run --on lambda
 | Runner 1 つが同時に送信できるリクエスト | 6 件 | 500 件 |
 | Runner 1 つが 1 秒あたりに開始できるイテレーション | 50 回 | 200 回 |
 
-Runner は、リクエストを送信するプログラムです。負荷に応じて、必要な数の Runner が各リージョンで起動します。
-
-どちらを使うか決まっていない場合は、すでにアカウントがあるほうを使用してください。対象のサイトが Cloudflare を使用している場合は、AWS Lambda を使用してください。
+どちらを使うか決まっていない場合は、すでにアカウントがあるほうを使用してください。対象のサイトが Cloudflare を使用している場合は AWS Lambda を使用してください。
 
 ## テストできるホスト
 
 `--on` を指定した場合は、インターネットに公開されているドメイン名のホストだけをテストできます。`localhost`、IP アドレス、プライベートネットワークのホストはテストできません。送信元の IP アドレスは固定されないため、IP アドレスで接続を制限しているホストもテストできません。これらのホストをテストするには、AWS Lambda で [VPC 内から送信](/ja/lambda#vpc-内からの送信)します。
 
-自分の対象がない場合は、edgeload を試すためのサイトを使用できます。ほかの人も使用するため、負荷は小さくしてください。
+試せる対象がない場合は、動作確認用の公開 URL を利用できます（共用のため小さい負荷でお試しください）。
 
 ```bash wrap
 npx edgeload https://edgeload-target.udus.workers.dev/ --on lambda
@@ -42,16 +42,16 @@ npx edgeload https://edgeload-target.udus.workers.dev/ --on lambda
 
 初めて実行すると、アカウントに作成するものの一覧と確認メッセージが表示されます。`y` を入力すると作成され、テストが始まります。2 回目以降は同じものを使用し、設定ファイルに変更があれば更新します。
 
-作成したものは、削除するまでアカウントに残ります。不要になったら `edgeload delete` で削除してください。
+作成したものは削除するまでアカウントに残ります。不要になったら `edgeload delete` で削除してください。
 
 ```bash wrap
 npx edgeload delete --on cloudflare
 npx edgeload delete --on lambda
 ```
 
-URL を直接指定したテストで作成したものを削除するには、`--config ~/.edgeload/url/edgeload.config.js` を追加します。手元の PC に保存された結果は、削除されません。
+URL を直接指定したテストで作成したものを削除するには、`--config ~/.edgeload/url/edgeload.config.js` を追加します。手元の PC に保存された結果は削除されません。
 
-1 つのフォルダーが作成するのは、1 つの Worker、または 1 組の関数です。設定ファイルの `name` を変更する場合や、別のアカウントを使用する場合は、先に `edgeload delete` を実行してください。削除するまで、`--on` はエラーで停止します。`edgeload delete` で削除できないものがアカウントに残るのを防ぐためです。
+作成される Worker や Lambda 関数はディレクトリごとに 1 組です。設定ファイルの `name` を変更する場合や別のアカウントを使用する場合は、先に `edgeload delete` を実行してください。削除するまで `--on` はエラーで停止します（`edgeload delete` で削除できないリソースがアカウントに残るのを防ぐためです）。
 
 `--on` を使用すると、設定ファイルと同じディレクトリに `.edgeload/` が作成されます。接続に使うトークンなどが含まれるため、Git にコミットしないでください。`.gitignore` には自動で追加されます。
 
@@ -65,7 +65,7 @@ npx edgeload run --on cloudflare --region apac --region weur
 
 指定できる値は、[Cloudflare Workers](/ja/cloudflare#リージョン) と [AWS Lambda](/ja/lambda#リージョン) のページにあります。
 
-結果は、リージョンごとに表示されます。次の数値は例です。
+結果はリージョンごとに表示されます。
 
 ```text
 region  requests  req/s  mean  p50  p75  p90  p95  p99  max  errors
