@@ -187,12 +187,36 @@ export async function deployLambda(aws: Aws, project: Project, regions: AwsRegio
 }
 
 /** Deletes the functions and the role. */
-export async function undeployLambda(aws: Aws, { dir, settings: { name, lambda } }: Project, regions: AwsRegion[]) {
+/** How many network interfaces Lambda still keeps in a VPC for the functions of a name. */
+const interfaces = async (aws: Aws, name: string, regions: string[]) =>
+  (await Promise.all(regions.map((region) => aws.ec2(region, {
+    Action: "DescribeNetworkInterfaces", "Filter.1.Name": "description", "Filter.1.Value.1": `AWS Lambda VPC ENI-${name}-*`,
+  })))).reduce((count, xml) => count + (xml.match(/<networkInterfaceId>/g)?.length ?? 0), 0);
+
+/**
+ * Waits until Lambda has deleted its network interfaces. Lambda deletes them with the permissions of the role,
+ * so a role deleted earlier leaves them in the VPC.
+ */
+async function interfacesGone(aws: Aws, name: string, regions: string[], { everyMs = 15_000, forMs = 30 * 60_000 } = {}) {
+  const until = Date.now() + forMs;
+  const left = async (told: boolean): Promise<void> => {
+    if (!await interfaces(aws, name, regions)) return;
+    if (!told) console.error(`Waiting for AWS to delete the network interfaces in the VPC, which takes up to 20 minutes. If you stop, run edgeload delete --on lambda again to delete the role ${name}`);
+    if (Date.now() >= until) throw new Error(`AWS still has network interfaces in the VPC, so the role ${name} stays. Run edgeload delete --on lambda again later`);
+    await new Promise((resolve) => setTimeout(resolve, everyMs));
+    return left(true);
+  };
+  await left(false);
+}
+
+export async function undeployLambda(aws: Aws, { dir, settings: { name, lambda } }: Project, regions: AwsRegion[], waiting?: { everyMs?: number; forMs?: number }) {
   const state = await readState(dir);
-  await Promise.all([...new Set([...Object.keys(state), ...regions])].map((region) =>
-    aws.lambda(region, "DELETE", functionPath(name)).catch(unless("ResourceNotFoundException"))));
+  const all = [...new Set([...Object.keys(state), ...regions])];
+  await Promise.all(all.map((region) => aws.lambda(region, "DELETE", functionPath(name)).catch(unless("ResourceNotFoundException"))));
   // A role of the config is not edgeload's to delete.
   if (!lambda?.role) {
+    const inVpc = await aws.query("iam", { Action: "GetRolePolicy", RoleName: name, PolicyName: VPC_ACCESS.PolicyName }).catch(unless("NoSuchEntity"));
+    if (inVpc) await interfacesGone(aws, name, all, waiting);
     await aws.query("iam", { Action: "DeleteRolePolicy", RoleName: name, PolicyName: VPC_ACCESS.PolicyName }).catch(unless("NoSuchEntity"));
     await aws.query("iam", { Action: "DetachRolePolicy", RoleName: name, PolicyArn: VPC_POLICY }).catch(unless("NoSuchEntity"));
     await aws.query("iam", { Action: "DeleteRole", RoleName: name }).catch(unless("NoSuchEntity"));

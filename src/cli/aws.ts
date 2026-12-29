@@ -84,6 +84,13 @@ export function aws(credentials: () => Promise<AwsCredentials>) {
     body: new URLSearchParams({ Version: service === "iam" ? "2010-05-08" : "2011-06-15", ...params }).toString(),
   })).text;
 
+  /** EC2, which takes the same kind of form at an address for each region. */
+  const ec2 = async (region: string, params: Record<string, string>) => (await call({
+    service: "ec2", region, method: "POST", url: `https://ec2.${region}.amazonaws.com/`,
+    headers: { "content-type": "application/x-www-form-urlencoded; charset=utf-8" },
+    body: new URLSearchParams({ Version: "2016-11-15", ...params }).toString(),
+  })).text;
+
   const lambda = async (region: string, method: string, path: string, body?: unknown, signal?: AbortSignal) => {
     const { response, text } = await call({
       service: "lambda", region, method, url: `https://lambda.${region}.amazonaws.com${path}`,
@@ -94,7 +101,7 @@ export function aws(credentials: () => Promise<AwsCredentials>) {
     return result;
   };
 
-  return { query, lambda };
+  return { query, ec2, lambda };
 }
 
 /** A zip archive with one file. */
