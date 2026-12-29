@@ -36,14 +36,11 @@ If the test needs an API key, save it as a secret of the repository and pass it 
 
 ## Running on pull requests
 
-This workflow tests each pull request and posts the result as a comment. It keeps the results of `main` in the Actions cache and compares the pull request with them.
+This workflow tests each pull request and posts the result as a comment.
 
 ```yaml title=".github/workflows/load-test.yml" wrap
 name: Load test
-on:
-  push:
-    branches: [main]
-  pull_request:
+on: pull_request
 
 permissions:
   contents: read
@@ -57,24 +54,14 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 22
-      - uses: actions/cache/restore@v6
-        with:
-          path: results
-          key: load-test-${{ github.run_id }}
-          restore-keys: load-test-
       - run: npx edgeload run
-      - if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+      - if: ${{ !cancelled() }}
         run: npx edgeload report --md | gh pr comment "$PR" --edit-last --create-if-none -F -
         env:
           PR: ${{ github.event.pull_request.number }}
           GH_TOKEN: ${{ github.token }}
-      - if: ${{ !cancelled() && github.event_name == 'push' }}
-        uses: actions/cache/save@v6
-        with:
-          path: results
-          key: load-test-${{ github.run_id }}
 ```
 
-If a scenario fails, the comment is still posted, and the job fails. The comparison appears once the workflow has run on `main`. For pull requests from forks, the token has no write permission, so the step of the comment fails.
+If a scenario fails, the comment is still posted, and the job fails. For pull requests from forks, the token has no write permission, so the step of the comment fails.
 
 To send from several regions, add the settings in [Distributed load testing](/cloud#running-in-ci).
