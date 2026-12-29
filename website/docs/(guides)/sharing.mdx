@@ -8,10 +8,10 @@ description: Pipe the results to a pull request, Slack, Datadog or a spreadsheet
 | Output | Use |
 | --- | --- |
 | `--md` | A report to post as it is |
-| `--json` | One run on each line, to transform with `jq` or a script. See [Result fields](/result-fields) |
-| `--csv` | One run on each line, for a spreadsheet |
+| `--json` | One result on each line, to transform with `jq` or a script. See [Result fields](/result-fields) |
+| `--csv` | One result on each line, for a spreadsheet |
 
-Without an ID, the output is the latest command. See [Results and reports](/results#output).
+Without an ID, the output is the latest run. See [Results and reports](/results#output).
 
 ## Pull request comment
 
@@ -49,7 +49,7 @@ npx edgeload report --json | jq -s '{series: map(
     https://api.datadoghq.com/api/v2/series
 ```
 
-Each run becomes one point for each metric, at the time the run ended, as a gauge (`type: 3`). The [metrics API](https://docs.datadoghq.com/api/latest/metrics/#submit-metrics) does not take points older than one hour. For other [sites](https://docs.datadoghq.com/getting_started/site/), change the host.
+Each result becomes one point for each metric, at the time the scenario ended, as a gauge (`type: 3`). The [metrics API](https://docs.datadoghq.com/api/latest/metrics/#submit-metrics) does not take points older than one hour. For other [sites](https://docs.datadoghq.com/getting_started/site/), change the host.
 
 ## Google Sheets
 
@@ -59,7 +59,7 @@ npx edgeload report --json \
   | curl -fsSL -d @- "$SHEETS_URL"
 ```
 
-`SHEETS_URL` is the URL of a web app of Google Apps Script that is bound to the spreadsheet. It adds a row for each run:
+`SHEETS_URL` is the URL of a web app of Google Apps Script that is bound to the spreadsheet. It adds a row for each result:
 
 ```js title="Code.gs"
 function doPost(e) {

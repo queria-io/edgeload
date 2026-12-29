@@ -6,7 +6,7 @@ import { MAX_IN_FLIGHT as ON_LAMBDA } from "../lambda/protocol";
 import { isAws, loadText, validate } from "../worker/options";
 import { failure } from "../outcome";
 import type { Project } from "./project";
-import { toRecord, type RunRecord } from "./record";
+import { toRecord, toRunId, type RunRecord } from "./record";
 import { appendRun, format, readRuns, runsPath, type Format } from "./report";
 import { color, comparison, painter, results, screen, type Ended } from "./screen";
 
@@ -94,7 +94,10 @@ export async function runAll(send: Sender, { dir, name, setup }: Pick<Project, "
   const several = planned.length > 1;
   // Standard output is left to the results.
   const print = type ? console.error : console.log;
-  const batch = new Date().toISOString();
+  // Two runs within a second would get the same ID, so the later one takes the next second that is free.
+  const taken = new Set((await readRuns(dir, name).catch(() => [])).map((run) => run.runId));
+  const free = (at: number): string => taken.has(toRunId(new Date(at).toISOString())) ? free(at + 1000) : toRunId(new Date(at).toISOString());
+  const runId = free(Date.now());
   const ended: Ended[] = [];
   const records: RunRecord[] = [];
   const unsaved = (error: unknown) => console.error(`Could not save the result: ${error instanceof Error ? error.message : error}`);
@@ -106,7 +109,7 @@ export async function runAll(send: Sender, { dir, name, setup }: Pick<Project, "
     try {
       const { finished, interrupted } = await run(send, { ...request, values: await setup?.(process.env) }, title, print, hint);
       const { status } = finished;
-      const record = toRecord({ name, scenario: title, note, labels, batch }, finished);
+      const record = toRecord({ name, scenario: title, note, labels, runId }, finished);
       records.push(record);
       await appendRun(dir, record).catch(unsaved);
       if (type === "json") console.log(format(type, [record], []));

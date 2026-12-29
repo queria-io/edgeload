@@ -256,8 +256,8 @@ export interface About {
   scenario: string;
   note: string;
   labels: Record<string, string>;
-  /** When the command started, the same for all its scenarios. */
-  batch: string;
+  /** The ID of the `edgeload run` that this result is of, from the time it started in UTC: "20261229T013000". The same for all its scenarios. */
+  runId: string;
 }
 
 /** A finished run: one line of runs.jsonl. Other tools read it, so fields are only added, never renamed. */

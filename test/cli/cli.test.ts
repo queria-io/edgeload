@@ -91,10 +91,10 @@ describe("run flags", () => {
     expect(parseCommand(["report", "--all", "--json"])).toEqual({ command: "report", all: true, format: "json" });
     expect(() => parseCommand(["report", "--all", "--last", "2"])).toThrow("--all prints every run");
     expect(parseCommand(["report", "https://api.example.com/x", "--last", "2", "--csv"])).toEqual({ command: "report", format: "csv", url: "https://api.example.com/x", last: 2 });
-    expect(parseCommand(["report", "20261229-013000", "--label", "version=2"])).toEqual({ command: "report", id: "20261229-013000", labels: { version: "2" } });
+    expect(parseCommand(["report", "20261229T013000", "--label", "version=2"])).toEqual({ command: "report", id: "20261229T013000", labels: { version: "2" } });
     expect(parseCommand(["report", "--label", "version=2"])).toMatchObject({ last: 1 });
     expect(parseCommand(["report", "--list"])).toEqual({ command: "report", list: true });
-    expect(parseCommand(["report", "items", "20261229-013000", "cart", "--md"])).toEqual({ command: "report", id: "20261229-013000", scenarios: ["items", "cart"], format: "md" });
+    expect(parseCommand(["report", "items", "20261229T013000", "cart", "--md"])).toEqual({ command: "report", id: "20261229T013000", scenarios: ["items", "cart"], format: "md" });
     expect(() => parseCommand(["report", "https://api.example.com/x", "items"])).toThrow();
     expect(() => parseCommand(["report", "--list", "--csv"])).toThrow("--list shows the IDs only");
     expect(() => parseCommand(["report", "--rate", "1"])).toThrow("--rate is not available");

@@ -46,8 +46,8 @@ async function main(args: string[]) {
     if (!chosen.length) throw new Error(`No run matches. See the runs with ${COMMAND} report --list`);
     const shown = options.last ? lastBatches(chosen, options.last) : chosen;
     if (options.list) return console.log(list(shown));
-    const others = new Set(chosen.map(({ batch }) => batch)).size - new Set(shown.map(({ batch }) => batch)).size;
-    if (others) console.error(`Earlier commands not shown: ${others}. --list lists them, and --all prints every run`);
+    const others = new Set(chosen.map(({ runId }) => runId)).size - new Set(shown.map(({ runId }) => runId)).size;
+    if (others) console.error(`Earlier runs not shown: ${others}. --list lists them, and --all prints every run`);
     const lines = options.format ? format(options.format, shown, runs) : text(shown, runs).split("\n").map((line) => color(line, process.stdout)).join("\n");
     return console.log(lines);
   }

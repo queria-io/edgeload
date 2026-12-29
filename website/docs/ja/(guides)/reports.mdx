@@ -3,7 +3,7 @@ title: カスタムレポート
 description: 結果の JSON から、任意の言語・列・HTML のレポートを作成する
 ---
 
-`edgeload report --json` は、1 行に 1 実行を出力します。標準入力から読み込むスクリプトで、必要なレポートを作成します。
+`edgeload report --json` は、1 行に 1 つの結果を出力します。標準入力から読み込むスクリプトで、必要なレポートを作成します。
 
 ```bash
 npx edgeload report --all --json | node report-ja.mjs > report-ja.md
@@ -36,16 +36,16 @@ console.log([
 | 2026/1/1 9:00:00 | items | 10/s for 30s | 合格 | 212 | 0.00% |
 ```
 
-## 実行の取得
+## 結果の取得
 
 | 対象 | コマンド |
 | --- | --- |
-| 直近のコマンド | `npx edgeload report --json` |
-| 特定のコマンド | `npx edgeload report 20261229-013000 --json` |
-| ラベルが付いた実行 | `npx edgeload report --all --label version=2 --json` |
+| 直近の実行 | `npx edgeload report --json` |
+| 特定の実行 | `npx edgeload report 20261229T013000 --json` |
+| ラベルが付いた結果 | `npx edgeload report --all --label version=2 --json` |
 | すべての実行 | `npx edgeload report --all --json`、または `results/<name>/runs.jsonl` を読み込む |
 
-実行の項目は[結果の項目](/ja/result-fields)を参照してください。TypeScript では `import type { Run } from "edgeload"` が実行の型です。
+項目は[結果の項目](/ja/result-fields)を参照してください。TypeScript では `import type { Result } from "edgeload"` が結果の型です。
 
 ## 言語とロケール
 

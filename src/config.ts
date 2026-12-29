@@ -1,6 +1,6 @@
 import type { Check, Http, Options, Run } from "./protocol.js";
 
-export type { Check, Http, HttpInit, Options, Pass, Region, Run, Stage } from "./protocol.js";
+export type { Check, Http, HttpInit, Options, Pass, Region, Run as Result, Stage } from "./protocol.js";
 
 /** The environment variables named by `secrets` and what `setup` returned. */
 export type Values = Record<string, any>;

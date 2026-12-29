@@ -8,10 +8,10 @@ description: 結果をプルリクエスト、Slack、Datadog、スプレッド�
 | 出力 | 用途 |
 | --- | --- |
 | `--md` | そのまま投稿するレポート |
-| `--json` | 1 行が 1 実行。`jq` やスクリプトで変換する。項目は[結果の項目](/ja/result-fields)を参照 |
-| `--csv` | 1 行が 1 実行。スプレッドシート用 |
+| `--json` | 1 行が 1 つの結果。`jq` やスクリプトで変換する。項目は[結果の項目](/ja/result-fields)を参照 |
+| `--csv` | 1 行が 1 つの結果。スプレッドシート用 |
 
-ID を指定しない場合、出力は直近のコマンドです。[結果とレポート](/ja/results#出力)を参照してください。
+ID を指定しない場合、出力は直近の実行です。[結果とレポート](/ja/results#出力)を参照してください。
 
 ## プルリクエストのコメント
 
@@ -49,7 +49,7 @@ npx edgeload report --json | jq -s '{series: map(
     https://api.datadoghq.com/api/v2/series
 ```
 
-1 実行が、メトリクスごとに 1 点のゲージ（`type: 3`）になります。時刻は実行の終了時刻です。[メトリクス API](https://docs.datadoghq.com/api/latest/metrics/#submit-metrics) は 1 時間より古い点を受け付けません。ほかの[サイト](https://docs.datadoghq.com/getting_started/site/)ではホストを変更します。
+1 つの結果が、メトリクスごとに 1 点のゲージ（`type: 3`）になります。時刻はシナリオの終了時刻です。[メトリクス API](https://docs.datadoghq.com/api/latest/metrics/#submit-metrics) は 1 時間より古い点を受け付けません。ほかの[サイト](https://docs.datadoghq.com/getting_started/site/)ではホストを変更します。
 
 ## Google スプレッドシート
 
@@ -59,7 +59,7 @@ npx edgeload report --json \
   | curl -fsSL -d @- "$SHEETS_URL"
 ```
 
-`SHEETS_URL` は、スプレッドシートに紐づけた Google Apps Script のウェブアプリの URL です。1 実行を 1 行として追記します。
+`SHEETS_URL` は、スプレッドシートに紐づけた Google Apps Script のウェブアプリの URL です。1 つの結果を 1 行として追記します。
 
 ```js title="Code.gs"
 function doPost(e) {

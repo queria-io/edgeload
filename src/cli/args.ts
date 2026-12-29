@@ -12,11 +12,11 @@ With scenarios in edgeload.config.ts:
   edgeload run [name ...] [options]
                        Runs these scenarios, or all of them, one after another
   edgeload report [https://edgeload.udus.dev/] [id] [scenario...] [--last n | --all] [--label key=value] [--md | --csv | --json]
-                       Prints the runs of the latest command, of these scenarios or all. With an
-                       ID from --list, the runs of that command. With --all, every run.
+                       Prints the latest run, with these scenarios or all. With an ID from
+                       --list, that run. With --all, every run.
                        As tables for a terminal, or as Markdown, CSV or JSON Lines
   edgeload report --list
-                       Lists the runs with the ID of their command, which is the time it started
+                       Lists the results with the ID of their run, which is the time it started
   edgeload deploy --on lambda
                        Creates or updates what --on needs, without running a test
   edgeload delete --on lambda
@@ -115,7 +115,7 @@ const parseLabels = (labels: string[]) => Object.fromEntries(labels.map((label) 
 
 const FORMATS = ["md", "csv", "json"] as const;
 
-const ID = /^\d{8}-\d{6}$/;
+const ID = /^\d{8}T\d{6}$/;
 
 function parseReport(values: Record<string, unknown>, given: string[], format?: Format): Command {
   const { config, last, list, label, all } = values;

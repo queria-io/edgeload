@@ -3,7 +3,7 @@ title: Custom reports
 description: Reports in your language, your columns or HTML, made from the JSON of the results
 ---
 
-`edgeload report --json` prints one run on each line. A script that reads them from standard input writes the report you need.
+`edgeload report --json` prints one result on each line. A script that reads them from standard input writes the report you need.
 
 ```bash
 npx edgeload report --all --json | node report-ja.mjs > report-ja.md
@@ -36,16 +36,16 @@ console.log([
 | 2026/1/1 9:00:00 | items | 10/s for 30s | 合格 | 212 | 0.00% |
 ```
 
-## The runs
+## The results
 
-| Runs | Command |
+| Results | Command |
 | --- | --- |
-| The latest command | `npx edgeload report --json` |
-| One command | `npx edgeload report 20261229-013000 --json` |
-| Runs with a label | `npx edgeload report --all --label version=2 --json` |
+| The latest run | `npx edgeload report --json` |
+| One run | `npx edgeload report 20261229T013000 --json` |
+| Results with a label | `npx edgeload report --all --label version=2 --json` |
 | Every run | `npx edgeload report --all --json`, or read `results/<name>/runs.jsonl` |
 
-[Result fields](/result-fields) lists the fields of a run. In TypeScript, `import type { Run } from "edgeload"` is its type.
+[Result fields](/result-fields) lists the fields of a result. In TypeScript, `import type { Result } from "edgeload"` is its type.
 
 ## Language and locale
 

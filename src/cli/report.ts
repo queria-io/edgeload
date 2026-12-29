@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { csv } from "./csv";
 import { markdown } from "./markdown";
 import { readOptional } from "./project";
-import { batchId, type RunRecord } from "./record";
+import { toRunId, type RunRecord } from "./record";
 
 export type Format = "md" | "csv" | "json";
 
@@ -20,7 +20,7 @@ function table<Row>(rows: Row[], columns: Record<string, (row: Row) => unknown>)
 
 /** One line for each run, to choose a command by its ID. */
 export const list = (runs: RunRecord[]) => table(runs, {
-  ID: ({ batch }) => batchId(batch),
+  ID: ({ runId }) => runId,
   "Started (UTC)": ({ startedAt }) => startedAt.slice(0, 16).replace("T", " "),
   Scenario: ({ scenario }) => scenario,
   Load: ({ load }) => load,
@@ -39,7 +39,9 @@ export async function readRuns(dir: string, name: string): Promise<RunRecord[]> 
   return lines.flatMap((line, i) => {
     if (!line.trim()) return [];
     try {
-      return [JSON.parse(line)];
+      const run = JSON.parse(line);
+      // Lines of earlier versions have the time the run started in batch.
+      return [run.runId === undefined && typeof run.batch === "string" ? { ...run, runId: toRunId(run.batch) } : run];
     } catch {
       throw new Error(`Line ${i + 1} of ${path} is not valid JSON. Correct or delete the line`);
     }

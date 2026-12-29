@@ -53,7 +53,7 @@ Cloudflare Workers から Cloudflare 上のテスト対象へのリクエスト�
 
 ## 地域ごとのレポート
 
-実行は、リージョンごとの数値を `regions` に持っています。JSON からスクリプトで、応答が速いリージョンから順に並べた表を作成します。[カスタムレポート](/ja/reports)を参照してください。
+結果は、リージョンごとの数値を `regions` に持っています。JSON からスクリプトで、応答が速いリージョンから順に並べた表を作成します。[カスタムレポート](/ja/reports)を参照してください。
 
 ```bash
 npx edgeload report --json | node by-region.mjs > regions.md

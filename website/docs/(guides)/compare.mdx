@@ -3,7 +3,7 @@ title: Scenario comparison
 description: Run several scenarios one after another, each with its own result and verdict
 ---
 
-`edgeload run` runs the scenarios of the config in order, one at a time. Each scenario is a run of its own: one line in `runs.jsonl`, one row in the report, and one verdict. A comparison follows the last one.
+`edgeload run` runs the scenarios of the config in order, one at a time. Each scenario has a result of its own: one line in `runs.jsonl`, one row in the report, and one verdict. A comparison follows the last one.
 
 ```ts title="edgeload.config.ts"
 import { defineConfig } from "edgeload";
@@ -36,7 +36,7 @@ export default defineConfig({
 
 ## Parameters and labels
 
-The config is TypeScript, so a function with arguments makes the scenarios that differ in a value. `labels` of a scenario are kept with each of its runs, and `report --label` finds the runs of several scenarios together.
+The config is TypeScript, so a function with arguments makes the scenarios that differ in a value. `labels` of a scenario are kept with each of its results, and `report --label` finds the results of several scenarios together.
 
 ```ts title="edgeload.config.ts"
 import { defineConfig, type Http } from "edgeload";
@@ -68,4 +68,4 @@ The arguments work with `--on` too. `--label` of the command adds to the labels 
 
 - `edgeload run rate-100` runs only the scenarios you name
 - `--fail-fast` stops after the first scenario that fails
-- `--note "after the fix"` and `--label version=1.2` mark the runs, so that the report can tell them apart
+- `--note "after the fix"` and `--label version=1.2` mark the run, so that the report can tell them apart
