@@ -5,7 +5,8 @@ description: 負荷を送るサーバーを用意せずに、コマンド 1 つ�
 
 edgeload は、API やウェブサイトの負荷試験を行うオープンソースのコマンドラインツールです。コマンドを 1 つ実行すると手元の PC からテストが始まります。`--on` を指定すると、同じテストのリクエストを自分のアカウントの Cloudflare Workers または AWS Lambda を使って複数のリージョンから同時に送信します（分散負荷試験）。
 
-![手元の PC からのテストの画面と、東京・バージニア北部・アイルランドから送信したテストのリージョン別のレスポンスタイム](/intro-ja.png)
+<img src="/intro-ja-light.png" alt="手元の PC からのテストの画面と、東京・バージニア北部・アイルランドから送信したテストのリージョン別のレスポンスタイム" class="dark:hidden" width="3200" height="1800" loading="lazy" />
+<img src="/intro-ja-dark.png" alt="手元の PC からのテストの画面と、東京・バージニア北部・アイルランドから送信したテストのリージョン別のレスポンスタイム" class="hidden dark:block" width="3200" height="1800" loading="lazy" />
 
 ```bash wrap
 # -q: 1 秒あたりのリクエスト数、-z: 送信する時間
@@ -14,7 +15,8 @@ npx edgeload https://edgeload.udus.dev/ -q 50 -z 6s
 
 テストの実行中は、進捗、1 秒あたりのリクエスト数、レスポンスタイムがターミナルに表示されます。
 
-![ターミナルでのテストの様子。進捗、1 秒あたりのリクエスト数、レスポンスタイムとその分布、終了時の集計](/demo.gif)
+<img src="/demo-light.gif" alt="ターミナルでのテストの様子。進捗、1 秒あたりのリクエスト数、レスポンスタイムとその分布、終了時の集計" class="dark:hidden" width="1600" height="1200" loading="lazy" />
+<img src="/demo-dark.gif" alt="ターミナルでのテストの様子。進捗、1 秒あたりのリクエスト数、レスポンスタイムとその分布、終了時の集計" class="hidden dark:block" width="1600" height="1200" loading="lazy" />
 
 ## 分散負荷試験
 

@@ -6,7 +6,7 @@ edgeload is an open-source load testing tool. Give it a URL and it sends request
 
 **[Documentation](https://edgeload.udus.dev)** · [日本語](https://edgeload.udus.dev/ja)
 
-![The terminal during a test from one computer, and a test that sends requests from Tokyo, N. Virginia and Ireland with the response times of each region](https://edgeload.udus.dev/intro-en.png)
+<picture><source media="(prefers-color-scheme: dark)" srcset="https://edgeload.udus.dev/intro-en-dark.png"><img src="https://edgeload.udus.dev/intro-en-light.png" alt="The terminal during a test from one computer, and a test that sends requests from Tokyo, N. Virginia and Ireland with the response times of each region"></picture>
 
 ## Quick Start
 
@@ -25,7 +25,7 @@ edgeload https://edgeload.udus.dev/
 
 This sends 10 requests per second for 10 seconds from your computer to a site that anyone may use to try edgeload. To test your own, replace the URL; `http://localhost:3000/` works too. While it runs, the terminal shows the progress and the response times. At the end, it prints a summary. This is a test with 50 requests per second for 6 seconds (`-q 50 -z 6s`):
 
-![A test in the terminal: the progress, the requests per second, the response times and their distribution, and the summary at the end](https://edgeload.udus.dev/demo.gif)
+<picture><source media="(prefers-color-scheme: dark)" srcset="https://edgeload.udus.dev/demo-dark.gif"><img src="https://edgeload.udus.dev/demo-light.gif" alt="A test in the terminal: the progress, the requests per second, the response times and their distribution, and the summary at the end"></picture>
 
 Change the rate and the length with `-q` and `-z`, and print all runs so far:
 
