@@ -2,9 +2,6 @@ import type { Check, Http, Options, Run } from "./protocol.js";
 
 export type { Check, Http, HttpInit, Options, Pass, Region, Run, Stage } from "./protocol.js";
 
-/** Your own destination for the results. `runs` are those of this command, `all` every run of the test, oldest first. */
-export type SendRuns = (runs: Run[], more: { all: Run[]; missing: string[] }) => unknown;
-
 /** The text of a report from all runs of the test, oldest first. Markdown becomes HTML in a file named `.html`. */
 export type Report = (runs: Run[]) => string | Promise<string>;
 
@@ -54,17 +51,6 @@ export interface Config {
    * returns, which must be valid as JSON. Its requests are not measured and can go to any host.
    */
   setup?: (env: Record<string, string | undefined>) => Values | Promise<Values>;
-  /** Where `--send` sends the results. Without `--send`, nothing is sent. */
-  send?: {
-    /** `webhook` is the environment variable with the URL. Default: SLACK_WEBHOOK_URL. */
-    slack?: { webhook?: string };
-    /** The pull request of the workflow or of the current branch. */
-    github?: Record<string, never>;
-    /** Default for `site`: DD_SITE, or datadoghq.com. */
-    datadog?: { site?: string };
-    /** Any other name: your own function, for `--send=<name>`. */
-    [name: string]: object | SendRuns | undefined;
-  };
   /**
    * Your own reports by file name, such as `"report-ja.md"` or `"report.html"`, written beside runs.jsonl after each test.
    * With `template`, the HTML file at that path gets the report in place of `{{content}}` and the runs as JSON in place of `{{runs}}`.

@@ -3,7 +3,6 @@ import type { Overrides, Region } from "../protocol";
 import { HINTS, isAws, isHint, milliseconds } from "../worker/options";
 import type { Format } from "./report";
 import { COMMAND } from "./root";
-import { nameSend, parseDestination, type Choice } from "./send";
 
 export const help = `Usage:
   edgeload https://edgeload.udus.dev/ [options]
@@ -36,10 +35,6 @@ Options:
   --config file        Config to use (default: the nearest edgeload.config.ts)
   --md, --csv, --json  Print only the results, as Markdown, CSV or JSON Lines, to pipe them to
                        another command. Everything else goes to standard error
-  --send [slack]       Send the results to slack, github or datadog; repeat for several.
-                       Without a name, to every destination in send of your config
-                       github comments on the pull request; github:123 sets its number
-                       With edgeload report, sends the last test
   --version, --help
 
 The requests come from this computer. To send them from several regions at once:
@@ -76,7 +71,7 @@ export function checkRegions(place: Place, regions: Region[] = []) {
   if (wrong) throw new Error(`${wrong} is a region of AWS. With --on cloudflare, use ${HINTS.join(", ")}`);
 }
 
-export interface RunFlags { overrides: Overrides; note?: string; labels: Record<string, string>; format?: Format; send: Choice[]; failFast: boolean; pause?: string; on?: Place; yes: boolean }
+export interface RunFlags { overrides: Overrides; note?: string; labels: Record<string, string>; format?: Format; failFast: boolean; pause?: string; on?: Place; yes: boolean }
 
 type Command = { command: "help" } | { command: "version" } | {
   command: "init"; path?: string; url?: string;
@@ -85,7 +80,7 @@ type Command = { command: "help" } | { command: "version" } | {
 } | {
   command: "delete"; on: Place; config?: string;
 } | {
-  command: "report"; url?: string; id?: string; list?: true; all?: true; labels?: Record<string, string>; config?: string; format?: Format; last?: number; send: Choice[];
+  command: "report"; url?: string; id?: string; list?: true; all?: true; labels?: Record<string, string>; config?: string; format?: Format; last?: number;
 } | ({
   command: "run"; names: string[]; config?: string;
 } & RunFlags) | ({
@@ -121,28 +116,28 @@ const FORMATS = ["md", "csv", "json"] as const;
 
 const ID = /^\d{8}-\d{6}$/;
 
-function parseReport(values: Record<string, unknown>, given: string[], send: Choice[], format?: Format): Command {
+function parseReport(values: Record<string, unknown>, given: string[], format?: Format): Command {
   const { config, last, list, label, all } = values;
-  const other = Object.keys(values).find((flag) => !["config", "last", "list", "all", "label", "send", ...FORMATS].includes(flag));
+  const other = Object.keys(values).find((flag) => !["config", "last", "list", "all", "label", ...FORMATS].includes(flag));
   if (other) throw new Error(`--${other} is not available with edgeload report`);
   const [url, ...urls] = given.filter(isUrl);
   const [id, ...ids] = given.filter((value) => !isUrl(value));
   if (urls.length || ids.length || (url !== undefined && config !== undefined)) throw new Error(help);
   if (id !== undefined && !ID.test(id)) throw new Error(`${id} is not the ID of a run. See the IDs with edgeload report --list`);
-  if (list && (id !== undefined || format || send.length)) throw new Error("--list shows the IDs only. Use it without an ID, a format or --send");
-  if (all && (id !== undefined || last !== undefined || send.length)) throw new Error("--all prints every run. Use it without an ID, --last or --send");
+  if (list && (id !== undefined || format)) throw new Error("--list shows the IDs only. Use it without an ID or a format");
+  if (all && (id !== undefined || last !== undefined)) throw new Error("--all prints every run. Use it without an ID or --last");
   const count = last === undefined ? undefined : Number(last);
   if (count !== undefined && !(Number.isSafeInteger(count) && count > 0)) throw new Error("--last must be a positive integer");
   const labels = Array.isArray(label) && label.length ? parseLabels(label) : undefined;
   return {
-    command: "report", url, send, ...(id && { id }), ...(list ? { list: true as const } : {}), ...(all ? { all: true as const } : {}), ...(labels && { labels }), ...(format && { format }),
+    command: "report", url, ...(id && { id }), ...(list ? { list: true as const } : {}), ...(all ? { all: true as const } : {}), ...(labels && { labels }), ...(format && { format }),
     config: typeof config === "string" ? config : undefined, last: count ?? (id || all || list ? undefined : 1),
   };
 }
 
 export function parseCommand(args: string[]): Command {
   const { values, positionals: [command, path, ...extra] } = parseArgs({
-    args: nameSend(args), allowPositionals: true,
+    args, allowPositionals: true,
     options: {
       help: { type: "boolean", short: "h" },
       version: { type: "boolean", short: "v" },
@@ -155,7 +150,6 @@ export function parseCommand(args: string[]): Command {
       header: { type: "string", short: "H", multiple: true },
       note: { type: "string" },
       label: { type: "string", multiple: true },
-      send: { type: "string", multiple: true },
       "fail-fast": { type: "boolean" },
       pause: { type: "string" },
       last: { type: "string" },
@@ -183,8 +177,7 @@ export function parseCommand(args: string[]): Command {
   const names = [path, ...extra].filter((value) => value !== undefined);
   const [format, ...otherFormats] = FORMATS.filter((name) => values[name]);
   if (otherFormats.length) throw new Error("Expected only one of --md, --csv and --json");
-  const send = [...new Set(values.send)].map(parseDestination);
-  if (command === "report") return parseReport(values, names, send, format);
+  if (command === "report") return parseReport(values, names, format);
   if (values.last !== undefined) throw new Error("--last is only available with edgeload report");
   const bare = command === "deploy" || command === "delete";
   if (url ? names.length || values.config !== undefined : (command !== "init" && !bare && command !== "run") || names.some(isUrl) || (bare && names.length > 0)) throw new Error(help);
@@ -226,7 +219,7 @@ export function parseCommand(args: string[]): Command {
   });
   if (on) checkRegions(on, overrides.regions);
   const flags = {
-    overrides, labels: parseLabels(values.label ?? []), send, failFast: values["fail-fast"] ?? false, yes, ...(on && { on }), ...(format && { format }),
+    overrides, labels: parseLabels(values.label ?? []), failFast: values["fail-fast"] ?? false, yes, ...(on && { on }), ...(format && { format }),
     ...(values.note !== undefined && { note: values.note }), ...(values.pause !== undefined && { pause: values.pause }),
   };
   return url ? { command: "url", url: new URL(url).href, headers: parseHeaders(values.header ?? []), ...flags } : { command: "run", names, config: values.config, ...flags };

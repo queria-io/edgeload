@@ -114,7 +114,7 @@ With several scenarios in `scenarios`, `edgeload run` runs them in order, one at
 
 ## Splitting into files
 
-The config file is a TypeScript module, and edgeload bundles it with what it imports. The functions of `run`, `check`, `setup`, `reports` and `send` can be in other files.
+The config file is a TypeScript module, and edgeload bundles it with what it imports. The functions of `run`, `check`, `setup` and `reports` can be in other files.
 
 ```ts title="edgeload.config.ts"
 import { defineConfig } from "edgeload";
@@ -129,4 +129,4 @@ export default defineConfig({
 });
 ```
 
-npm packages can be imported too. With `--on`, the functions of a scenario run on Cloudflare Workers or AWS Lambda, so they cannot read files of your computer. The functions of `reports` and `send` run on the computer that runs the CLI.
+npm packages can be imported too. With `--on`, the functions of a scenario run on Cloudflare Workers or AWS Lambda, so they cannot read files of your computer. The functions of `reports` run on the computer that runs the CLI.

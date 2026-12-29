@@ -7,7 +7,6 @@ import { BINDINGS } from "../protocol";
 import { isAws, milliseconds, validate } from "../worker/options";
 import { importModule, ROOT } from "./root";
 import { checkReports, type Reports } from "./reports";
-import { checkSend } from "./send";
 
 const CONFIGS = ["edgeload.config.ts", "edgeload.config.js", "edgeload.config.mts", "edgeload.config.mjs"];
 
@@ -34,7 +33,6 @@ export interface Settings {
   hosts: string[];
   accountId?: string;
   secrets: string[];
-  send?: Config["send"];
   lambda?: Config["lambda"];
   pause?: string;
 }
@@ -113,7 +111,7 @@ function checkLambda(lambda: Config["lambda"]) {
 }
 
 export function readConfig(config: Config): Pick<Project, "name" | "settings" | "scenarios" | "setup" | "reports"> {
-  const { setup, name, hosts = [], accountId, secrets = [], send, reports, lambda, pause, scenarios } = config ?? {};
+  const { setup, name, hosts = [], accountId, secrets = [], reports, lambda, pause, scenarios } = config ?? {};
   if (name !== undefined && !(typeof name === "string" && /^[a-z0-9][a-z0-9.-]*$/.test(name))) {
     throw new Error("Expected name to have only lowercase letters, digits, dots and hyphens");
   }
@@ -127,7 +125,6 @@ export function readConfig(config: Config): Pick<Project, "name" | "settings" | 
     typeof secret === "string" && /^[A-Za-z_]\w*$/.test(secret) && !RESERVED.includes(secret))) {
     throw new Error(`Expected secrets to be names of environment variables, other than ${RESERVED.join(", ")}`);
   }
-  checkSend(send);
   checkReports(reports);
   checkLambda(lambda);
   if (pause !== undefined) {
@@ -152,7 +149,7 @@ export function readConfig(config: Config): Pick<Project, "name" | "settings" | 
   });
   const allHosts = [...new Set([...hosts, ...urlHosts])];
   if (!allHosts.length) throw new Error("Expected hosts to list the hostnames that run sends requests to");
-  return { name: name ?? allHosts[0] ?? "", settings: { name: workerName(name ?? allHosts[0]), hosts: allHosts, accountId, secrets, ...(send && { send }), ...(lambda && { lambda }), ...(pause !== undefined && { pause }) }, setup, ...(reports && { reports }), scenarios: Object.keys(scenarios) };
+  return { name: name ?? allHosts[0] ?? "", settings: { name: workerName(name ?? allHosts[0]), hosts: allHosts, accountId, secrets, ...(lambda && { lambda }), ...(pause !== undefined && { pause }) }, setup, ...(reports && { reports }), scenarios: Object.keys(scenarios) };
 }
 
 export function readSecrets({ secrets }: Pick<Settings, "secrets">, env: NodeJS.ProcessEnv = process.env): Record<string, string> {

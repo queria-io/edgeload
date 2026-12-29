@@ -62,10 +62,12 @@ jobs:
           path: results
           key: load-test-${{ github.run_id }}
           restore-keys: load-test-
-      - run: npx edgeload run $SEND
+      - run: npx edgeload run
+      - if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        run: npx edgeload report --md | gh pr comment "$PR" --edit-last --create-if-none -F -
         env:
-          SEND: ${{ github.event_name == 'pull_request' && '--send github' || '' }}
-          GITHUB_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          GH_TOKEN: ${{ github.token }}
       - if: ${{ !cancelled() && github.event_name == 'push' }}
         uses: actions/cache/save@v6
         with:
@@ -73,6 +75,6 @@ jobs:
           key: load-test-${{ github.run_id }}
 ```
 
-If a scenario fails, the job fails after it has posted the comment. The comparison appears once the workflow has run on `main`. For pull requests from forks, the token has no write permission, so no comment is posted.
+If a scenario fails, the comment is still posted, and the job fails. The comparison appears once the workflow has run on `main`. For pull requests from forks, the token has no write permission, so the step of the comment fails.
 
-[Integrations](/sharing#pull-request-comment) describes the comment. To send from several regions, add the settings in [Distributed load testing](/cloud#running-in-ci).
+To send from several regions, add the settings in [Distributed load testing](/cloud#running-in-ci).

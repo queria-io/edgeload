@@ -72,7 +72,7 @@ npx edgeload report --list    # the runs with their IDs; npx edgeload report <id
 
 - Exit code: `0` passed, `1` a run failed its `pass` criteria, ended early, or had no successful request, `2` the command itself failed.
 - Read `npx edgeload report`: the numbers, the range of the last 5 runs with the same settings, each region and endpoint, and the course of the test. `--csv` and `--json` print the data.
-- The results are in `results/<name>/runs.jsonl` next to the config, one line of JSON for each run. For a URL, use `npx edgeload report <url>`. Nothing is uploaded, unless you add `--send slack`, `--send github` (a comment on the pull request) or `--send datadog`. Others see what is sent, so add it only when the user asks.
+- The results are in `results/<name>/runs.jsonl` next to the config, one line of JSON for each run. For a URL, use `npx edgeload report <url>`. edgeload uploads nothing. To post the results, pipe `npx edgeload report --md` or `--json` to another tool, only when the user asks.
 
 Check these before you draw a conclusion:
 

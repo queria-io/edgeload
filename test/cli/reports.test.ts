@@ -5,7 +5,6 @@ import { afterEach, beforeEach, expect, it } from "vitest";
 import { table } from "../../src/config";
 import type { RunRecord } from "../../src/cli/record";
 import { checkReports, html, page, writeReports } from "../../src/cli/reports";
-import { checkSend, parseDestination, sendTo } from "../../src/cli/send";
 
 const run = (scenario: string, more = {}) => ({ name: "shop", scenario, result: "ok", ...more }) as RunRecord;
 const runs = [run("items"), run("a|b <i>")];
@@ -50,19 +49,4 @@ it("rejects reports that are not a file name with a function", () => {
   for (const wrong of [{ "../x.md": report }, { "runs.jsonl": report }, { name: report }, { "a.md": "text" }, { "a.html": { content: report } }]) {
     expect(() => checkReports(wrong)).toThrow(/Expected reports\./);
   }
-});
-
-it("sends to a function of the config", async () => {
-  const got: unknown[] = [];
-  const config = { sheets: (shown: RunRecord[], more: object) => { got.push(shown, more); }, broken: () => { throw new Error("no access"); } };
-  expect(() => checkSend(config)).not.toThrow();
-  expect(() => checkSend({ Sheets: () => undefined })).toThrow("Unknown send.Sheets");
-  expect(() => checkSend({ sheets: {} })).toThrow("Unknown send.sheets");
-  expect(parseDestination("sheets")).toBe("sheets");
-  expect(await (await sendTo(["sheets"], config, {}))(runs.slice(1), runs, ["cart: not run"])).toEqual([]);
-  expect(got).toEqual([runs.slice(1), { all: runs, missing: ["cart: not run"] }]);
-  // Without a name, to every destination of the config.
-  expect(await (await sendTo([""], config, {}))(runs, runs)).toEqual(["Could not send the results to broken: no access"]);
-  expect(got).toHaveLength(4);
-  await expect(sendTo(["other"], config, {})).rejects.toThrow("send.other of your config is not a function");
 });

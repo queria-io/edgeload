@@ -8,7 +8,6 @@ import { failure } from "../outcome";
 import type { Project } from "./project";
 import { toRecord, type RunRecord } from "./record";
 import { appendRun, format, readRuns, runsPath, writeOwnReports, type Format } from "./report";
-import type { Send } from "./send";
 import { color, comparison, painter, results, screen, type Ended } from "./screen";
 
 export function formatSummary(status: RunStatus, title: string) {
@@ -86,13 +85,12 @@ export interface Output {
   /** Skips the other scenarios after a failure. */
   failFast?: boolean;
   /** A result that could not be sent does not change the exit code. */
-  send?: Send;
   /** How long to wait between two scenarios. */
   pauseMs?: number;
 }
 
 /** Runs the scenarios one after another. A failed one does not keep the others from running, unless `failFast` is set; Ctrl+C does. */
-export async function runAll(send: Sender, { dir, name, setup, reports }: Pick<Project, "dir" | "name" | "setup" | "reports">, planned: Planned[], { format: type, failFast, send: share, pauseMs = 0 }: Output = {}) {
+export async function runAll(send: Sender, { dir, name, setup, reports }: Pick<Project, "dir" | "name" | "setup" | "reports">, planned: Planned[], { format: type, failFast, pauseMs = 0 }: Output = {}) {
   const several = planned.length > 1;
   // Standard output is left to the results.
   const print = type ? console.error : console.log;
@@ -124,12 +122,9 @@ export async function runAll(send: Sender, { dir, name, setup, reports }: Pick<P
       if (failFast || !(error instanceof Rejected)) break;
     }
   }
-  /** The scenarios without a record, so that what is sent does not look complete. */
-  const missing: string[] = [];
   if (several) {
     const skipped = planned.slice(ended.length).map(({ title, scenario }) => ({ title: title ?? scenario, result: "not run" }));
     if (skipped.length) code = Math.max(code, 1);
-    missing.push(...[...ended.filter(({ status }) => !status), ...skipped].map(({ title, result }) => `${title}: ${result}`));
     print(["", ...comparison([...ended, ...skipped]), "(response times in ms)"].join("\n"));
   }
   if (!records.length) return code;
@@ -141,7 +136,6 @@ export async function runAll(send: Sender, { dir, name, setup, reports }: Pick<P
     console.error(`Could not write the reports of your config: ${error instanceof Error ? error.message : error}`);
   }) : undefined;
   for (const written of own ?? []) print(`Report: ${shown(written)}`);
-  for (const failed of await share?.(records, saved ?? records, missing) ?? []) console.error(failed);
   return code;
 }
 

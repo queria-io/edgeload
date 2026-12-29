@@ -125,28 +125,6 @@ it("waits for slow responses, and stops when too many requests fail", async () =
   expect(failing.first).toMatchObject({ result: "aborted", reason: "error rate 1 > 0.1" });
 });
 
-it("keeps the exit code when the results could not be sent", async () => {
-  const error = vi.spyOn(console, "error").mockImplementation(() => {});
-  vi.spyOn(console, "log").mockImplementation(() => {});
-  const scenarios = { a: { url: origin, rate: 10, duration: "300ms" }, b: { url: origin, rate: 10, duration: "300ms" } };
-  const send = vi.fn(async () => ["Could not send the results to slack: HTTP 404"]);
-  const code = await runAll(local({ config: { scenarios }, hosts: ["127.0.0.1"], secrets: {} }), { dir, name: "api", setup: undefined }, [{ scenario: "a" }, { scenario: "b" }], { send });
-  expect(code).toBe(0);
-  expect(send).toHaveBeenCalledExactlyOnceWith([expect.objectContaining({ scenario: "a" }), expect.objectContaining({ scenario: "b" })], expect.any(Array), []);
-  expect(error).toHaveBeenLastCalledWith("Could not send the results to slack: HTTP 404");
-});
-
-it("names the scenarios without a result in what it sends", async () => {
-  vi.spyOn(console, "error").mockImplementation(() => {});
-  vi.spyOn(console, "log").mockImplementation(() => {});
-  const get = { url: origin, rate: 10, duration: "300ms" };
-  const send = vi.fn(async () => []);
-  const setup = vi.fn(() => ({})).mockImplementationOnce(() => ({})).mockImplementationOnce(() => { throw new Error("no login"); });
-  const code = await runAll(local({ config: { scenarios: { a: get, b: get, c: get } }, hosts: ["127.0.0.1"], secrets: {} }), { dir, name: "api", setup }, [{ scenario: "a" }, { scenario: "b" }, { scenario: "c" }], { send });
-  expect(code).toBe(2);
-  expect(send).toHaveBeenCalledExactlyOnceWith([expect.objectContaining({ scenario: "a" })], expect.any(Array), ["b: error", "c: not run"]);
-});
-
 it("stops on Ctrl+C", async () => {
   setTimeout(() => process.emit("SIGINT", "SIGINT"), 300);
   const { code, first } = await run({ a: { url: origin, rate: 10, duration: "20s" }, b: { url: origin, rate: 10, duration: "20s" } });
