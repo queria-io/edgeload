@@ -1,6 +1,6 @@
 ---
 title: Sharing results
-description: Send results to Slack, GitHub or Datadog, or make a report in another language or HTML
+description: Send results to Slack, GitHub or Datadog, or make your own report in HTML
 ---
 
 `--send` sends the results of a test to Slack, a GitHub pull request or Datadog. Without it, nothing is sent.
@@ -28,7 +28,7 @@ Create an [incoming webhook](https://docs.slack.dev/messaging/sending-messages-u
 The message looks like this:
 
 ```text
-Load test of search-api (add an index)
+Load test of shop (add an index)
 ✅ items: p95 is 212 ms (earlier runs: 455–480 ms)
       50/s for 1m, 3,000 requests, p95 212 ms, errors 0.00%
 ```
@@ -71,7 +71,7 @@ If you list the destinations in `send` in the config, you can use `--send` witho
 import { defineConfig } from "edgeload";
 
 export default defineConfig({
-  name: "search-api",
+  name: "shop",
   scenarios: { /* ... */ },
   send: {
     slack: { webhook: "SLACK_URL_PERF" },
@@ -89,45 +89,7 @@ npx edgeload run --send
 
 ## Your own reports
 
-The report of edgeload is in English, in Markdown. To make a report in another language or in HTML, use the output of `edgeload report --json`. The two examples below are scripts for Node.js. [Results](/result-fields) lists the fields you can use.
-
-### Another language
-
-This script writes the report in Japanese:
-
-```js title="report-ja.mjs"
-import { text } from "node:stream/consumers";
-
-const runs = (await text(process.stdin)).trim().split("\n").map((line) => JSON.parse(line));
-const results = { ok: "✅ 合格", failed: "❌ 不合格", aborted: "❌ 中断", stopped: "❌ 停止" };
-const time = (value) => new Date(value).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo", dateStyle: "short", timeStyle: "short" });
-
-const row = (run) => `| ${[
-  time(run.startedAt),
-  run.scenario,
-  run.load,
-  results[run.result],
-  run.latencyMs ? Math.round(run.latencyMs.p95) : "-",
-  `${(run.errorRate * 100).toFixed(2)}%`,
-  run.requests,
-].join(" | ")} |`;
-
-console.log(`# ${runs[0].name} の負荷試験
-
-| 日時 | シナリオ | 負荷 | 結果 | p95 (ms) | エラー率 | リクエスト数 |
-| --- | --- | --- | --- | --- | --- | --- |
-${runs.map(row).join("\n")}`);
-```
-
-```bash
-npx edgeload report --json | node report-ja.mjs > report-ja.md
-```
-
-To post it on a pull request, use the [GitHub CLI](https://cli.github.com/):
-
-```bash
-gh pr comment --body-file report-ja.md --edit-last --create-if-none
-```
+The report of edgeload is in Markdown. To make a report in another form, use the output of `edgeload report --json`. [Results](/result-fields) lists the fields you can use. For a report in another language, see [Reports in other languages](/localization).
 
 ### HTML report
 

@@ -29,7 +29,7 @@ Write `edgeload.config.ts` (`npx edgeload init <url>` creates one):
 import { defineConfig, wait } from "edgeload";
 
 export default defineConfig({
-  name: "search-api",         // the runs are kept together in results/search-api/
+  name: "shop",         // the runs are kept together in results/shop/
   hosts: ["api.example.com"], // needed for run; the host of each url is added
   secrets: ["API_KEY"],       // environment variables, passed to run and headers
   scenarios: {

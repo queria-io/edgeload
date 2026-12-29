@@ -15,9 +15,7 @@ export default defineConfig({
     ],
   },
   content: { sources: [filesystem({ root: "docs" })] },
-  navigation: {
-    featured: [{ label: { en: "GitHub", ja: "GitHub" }, href: "https://github.com/udus122/edgeload", icon: "external-link" }],
-  },
+  github: { owner: "udus122", repo: "edgeload", dir: "website" },
   redirects: [
     { from: "/reference", to: "/cli" },
     { from: "/ja/reference", to: "/ja/cli" },

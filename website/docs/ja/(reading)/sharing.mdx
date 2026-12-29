@@ -1,6 +1,6 @@
 ---
 title: 結果の共有
-description: Slack、GitHub、Datadog への送信と、日本語や HTML のレポートの作成
+description: Slack・GitHub・Datadog への送信と、HTML のレポートの作成
 ---
 
 `--send` を指定すると、テストの結果を Slack、GitHub のプルリクエスト、Datadog に送信します。指定しない場合、結果は送信されません。
@@ -28,7 +28,7 @@ npx edgeload report --send slack   # 保存済みの最新の結果を送信
 次のようなメッセージが投稿されます。
 
 ```text
-Load test of search-api (インデックスを追加)
+Load test of shop (インデックスを追加)
 ✅ items: p95 is 212 ms (earlier runs: 455–480 ms)
       50/s for 1m, 3,000 requests, p95 212 ms, errors 0.00%
 ```
@@ -71,7 +71,7 @@ GitHub Actions のワークフローの例は、[CI](/ja/ci#プルリクエス�
 import { defineConfig } from "edgeload";
 
 export default defineConfig({
-  name: "search-api",
+  name: "shop",
   scenarios: { /* ... */ },
   send: {
     slack: { webhook: "SLACK_URL_PERF" },
@@ -89,43 +89,7 @@ npx edgeload run --send
 
 ## 独自のレポート
 
-edgeload のレポートは英語の Markdown です。日本語のレポートや HTML のレポートは、`edgeload report --json` の出力から作成できます。次の 2 つは、Node.js のスクリプトの例です。使用できる項目は、[結果の項目](/ja/result-fields)にあります。
-
-### 日本語のレポート
-
-```js title="report-ja.mjs"
-import { text } from "node:stream/consumers";
-
-const runs = (await text(process.stdin)).trim().split("\n").map((line) => JSON.parse(line));
-const results = { ok: "✅ 合格", failed: "❌ 不合格", aborted: "❌ 中断", stopped: "❌ 停止" };
-const time = (value) => new Date(value).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo", dateStyle: "short", timeStyle: "short" });
-
-const row = (run) => `| ${[
-  time(run.startedAt),
-  run.scenario,
-  run.load,
-  results[run.result],
-  run.latencyMs ? Math.round(run.latencyMs.p95) : "-",
-  `${(run.errorRate * 100).toFixed(2)}%`,
-  run.requests,
-].join(" | ")} |`;
-
-console.log(`# ${runs[0].name} の負荷試験
-
-| 日時 | シナリオ | 負荷 | 結果 | p95 (ms) | エラー率 | リクエスト数 |
-| --- | --- | --- | --- | --- | --- | --- |
-${runs.map(row).join("\n")}`);
-```
-
-```bash
-npx edgeload report --json | node report-ja.mjs > report-ja.md
-```
-
-作成したファイルをプルリクエストにコメントするには、[GitHub CLI](https://cli.github.com/) を使用します。
-
-```bash
-gh pr comment --body-file report-ja.md --edit-last --create-if-none
-```
+edgeload のレポートは Markdown です。別の形式のレポートは、`edgeload report --json` の出力から作成できます。使用できる項目は、[結果の項目](/ja/result-fields)にあります。英語以外のレポートは、[レポートの多言語対応](/ja/localization)を参照してください。
 
 ### HTML レポート
 

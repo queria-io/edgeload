@@ -18,8 +18,8 @@ The files contain the name of the scenario or the URL, the load and the measurem
 
 ## Reading the report
 
-```markdown title="results/search-api/report.md"
-# Load test of search-api
+```markdown title="results/shop/report.md"
+# Load test of shop
 
 Latest test: 2026-12-27 08:40 UTC, added an index
 
@@ -94,7 +94,7 @@ You can query the saved `runs.jsonl` with tools such as [DuckDB](https://duckdb.
 
 ```sql
 SELECT startedAt, scenario, note, latencyMs.p95, errorRate
-FROM 'results/search-api/runs.jsonl'
+FROM 'results/shop/runs.jsonl'
 ORDER BY startedAt;
 ```
 

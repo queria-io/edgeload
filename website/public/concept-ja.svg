@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 300" role="img" aria-label="手元の PC が複数の地域でプログラムを起動し、そのプログラムが API やサイトにリクエストを送信します" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', 'Hiragino Sans', 'Noto Sans JP', sans-serif">
+<rect x="1" y="1" width="758" height="298" rx="20" fill="#f0fdfa" stroke="#99f6e4" stroke-width="2"/>
+<rect x="40" y="78" width="180" height="116" rx="10" fill="#fff" stroke="#0f766e" stroke-width="2"/>
+<rect x="40" y="78" width="180" height="24" rx="10" fill="#ccfbf1"/><rect x="40" y="92" width="180" height="10" fill="#ccfbf1"/>
+<circle cx="54" cy="90" r="3.5" fill="#0f766e"/><circle cx="66" cy="90" r="3.5" fill="#5eead4"/><circle cx="78" cy="90" r="3.5" fill="#5eead4"/>
+<text x="54" y="128" font-size="13" fill="#0f766e" font-weight="700" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">$ npx edgeload</text>
+<rect x="54" y="142" width="120" height="7" rx="3.5" fill="#5eead4"/><rect x="54" y="156" width="90" height="7" rx="3.5" fill="#ccfbf1"/><rect x="54" y="170" width="105" height="7" rx="3.5" fill="#ccfbf1"/>
+<text x="130" y="226" font-size="16" fill="#134e4a" font-weight="700" text-anchor="middle">手元の PC</text>
+<line x1="228" y1="136" x2="276" y2="136" stroke="#0f766e" stroke-width="2"/><path d="M273 131 L282 136 L273 141" fill="none" stroke="#0f766e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="286" y="34" width="198" height="204" rx="14" fill="none" stroke="#0f766e" stroke-width="2" stroke-dasharray="7 6"/>
+<rect x="300" y="52" width="170" height="44" rx="10" fill="#fff" stroke="#5eead4" stroke-width="1.5"/><text x="314" y="79" font-size="13" fill="#134e4a" font-weight="600">北米</text><rect x="398" y="66" width="16" height="16" rx="4" fill="#5eead4"/><rect x="420" y="66" width="16" height="16" rx="4" fill="#0f766e"/><rect x="442" y="66" width="16" height="16" rx="4" fill="#5eead4"/><rect x="300" y="114" width="170" height="44" rx="10" fill="#fff" stroke="#5eead4" stroke-width="1.5"/><text x="314" y="141" font-size="13" fill="#134e4a" font-weight="600">ヨーロッパ</text><rect x="398" y="128" width="16" height="16" rx="4" fill="#5eead4"/><rect x="420" y="128" width="16" height="16" rx="4" fill="#0f766e"/><rect x="442" y="128" width="16" height="16" rx="4" fill="#5eead4"/><rect x="300" y="176" width="170" height="44" rx="10" fill="#fff" stroke="#5eead4" stroke-width="1.5"/><text x="314" y="203" font-size="13" fill="#134e4a" font-weight="600">アジア</text><rect x="398" y="190" width="16" height="16" rx="4" fill="#5eead4"/><rect x="420" y="190" width="16" height="16" rx="4" fill="#0f766e"/><rect x="442" y="190" width="16" height="16" rx="4" fill="#5eead4"/>
+<text x="385" y="262" font-size="16" fill="#134e4a" font-weight="700" text-anchor="middle">複数の地域から送信</text>
+<text x="385" y="282" font-size="12.5" fill="#4b6b68" text-anchor="middle">Cloudflare Workers · AWS Lambda</text>
+<line x1="490" y1="74" x2="554" y2="118" stroke="#0f766e" stroke-width="2"/><path d="M551 113 L560 118 L551 123" fill="none" stroke="#0f766e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><line x1="490" y1="136" x2="554" y2="136" stroke="#0f766e" stroke-width="2"/><path d="M551 131 L560 136 L551 141" fill="none" stroke="#0f766e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><line x1="490" y1="198" x2="554" y2="154" stroke="#0f766e" stroke-width="2"/><path d="M551 149 L560 154 L551 159" fill="none" stroke="#0f766e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="566" y="84" width="150" height="104" rx="10" fill="#fff" stroke="#0f766e" stroke-width="2"/>
+<rect x="582" y="100" width="118" height="20" rx="5" fill="#ccfbf1"/><circle cx="594" cy="110" r="3.5" fill="#0f766e"/>
+<rect x="582" y="126" width="118" height="20" rx="5" fill="#ccfbf1"/><circle cx="594" cy="136" r="3.5" fill="#0f766e"/>
+<rect x="582" y="152" width="118" height="20" rx="5" fill="#ccfbf1"/><circle cx="594" cy="162" r="3.5" fill="#0f766e"/>
+<text x="641" y="226" font-size="16" fill="#134e4a" font-weight="700" text-anchor="middle">API やサイト</text>
+</svg>

@@ -11,7 +11,7 @@ const latency = (p95: number) => ({ min: 1, mean: 3, p50: 2, p75: 3, p90: 4, p95
 const run = (startedAt: string, p95: number, more: Partial<RunRecord> = {}): RunRecord => {
   const totals = { requests: 1200, iterations: 600, droppedIterations: 0, restarts: 0, achievedRps: 20, latencyMs: latency(p95), errors: {}, responses: { under800ms: 1200, from800To1200ms: 0, from1200ms: 0 } };
   return {
-    name: "search-api", scenario: "items", note: "", labels: {}, batch: startedAt, id: startedAt, startedAt, endedAt: startedAt.replace("00.000Z", "30.000Z"),
+    name: "shop", scenario: "items", note: "", labels: {}, batch: startedAt, id: startedAt, startedAt, endedAt: startedAt.replace("00.000Z", "30.000Z"),
     result: "ok", load: "20/s for 1m", options: { rate: 20, duration: "1m" }, elapsedMs: 60_000, errorRate: 0, ...totals,
     distribution: [], regions: [{ region: "local", runners: 1, ...totals }], series: [],
     endpoints: [{ name: "GET /items/{id}", ...totals }, { name: "POST /orders", ...totals, latencyMs: latency(p95 + 50) }], ...more,
@@ -36,7 +36,7 @@ it("sends a summary to Slack", async () => {
   expect(await send([after, failed], [before, after, failed])).toEqual([]);
   expect(calls[0]).toMatchObject({ url: "https://hooks.test/secret", method: "POST" });
   expect(calls[0]?.body).toEqual({ text: [
-    "*Load test of search-api* (a &lt;b&gt; &amp; c)",
+    "*Load test of shop* (a &lt;b&gt; &amp; c)",
     ":white_check_mark: *items*: p95 is 212 ms (earlier run: 480 ms)",
     "      20/s for 1m, 1,200 requests, p95 212 ms, errors 0.00%",
     "      POST /orders: p95 262 ms",
@@ -64,12 +64,12 @@ function gitHub(comments: { fullDatabaseId: string; body: string; viewerDidAutho
 }
 
 it("comments on the pull request once and updates only its own comment", async () => {
-  const others = Array.from({ length: 101 }, (_, id) => ({ fullDatabaseId: String(id), body: "<!-- edgeload search-api --> not yours", viewerDidAuthor: false }));
+  const others = Array.from({ length: 101 }, (_, id) => ({ fullDatabaseId: String(id), body: "<!-- edgeload shop --> not yours", viewerDidAuthor: false }));
   const { calls, writes } = gitHub(others);
   const send = await sendTo(["github"], undefined, actions);
   expect(await send([before], [before])).toEqual([]);
   expect(calls.at(-1)?.body.body).toBe([
-    "<!-- edgeload search-api -->", "### Load test of search-api", "",
+    "<!-- edgeload shop -->", "### Load test of shop", "",
     "| Scenario | Result | p95 (ms) | Errors | Requests |", "| --- | --- | --- | --- | --- |", "| items | ✅ ok | 480 | 0.00% | 1,200 |", "",
     "<details>", "<summary>Details</summary>", "", "## Runs",
   ].join("\n") + calls.at(-1)?.body.body.split("## Runs")[1]);
@@ -147,7 +147,7 @@ it("sends metrics to Datadog, unless they are too old for it", async () => {
   const send = await sendTo(["datadog"], undefined, { DD_API_KEY: "secret", DD_SITE: "datadoghq.eu" });
   expect(await send([{ ...after, errors: { timeout: 3 } }], [])).toEqual([]);
   expect(calls[0]).toMatchObject({ url: "https://api.datadoghq.eu/api/v2/series", headers: { "DD-API-KEY": "secret" } });
-  const tags = ["test:search-api", "scenario:items", "result:ok", "version:2"];
+  const tags = ["test:shop", "scenario:items", "result:ok", "version:2"];
   const points = (value: number) => [{ timestamp: 1767312030, value }];
   expect(calls[0]?.body.series).toEqual(expect.arrayContaining([
     { metric: "edgeload.response_time.p95", type: 3, points: points(212), tags },

@@ -5,7 +5,10 @@ description: A command line tool for distributed load testing, started with one 
 
 edgeload is an open-source command line tool for load testing APIs and websites. One command starts a test from your computer. With `--on`, the same test sends the requests from several regions at once (distributed load testing), using Cloudflare Workers or AWS Lambda in your own account.
 
+![Your computer starts runners in several regions, and they send requests to your API or website](/concept-en.svg)
+
 ```bash
+# -q: requests per second, -z: how long to send
 npx edgeload https://edgeload.udus.dev/ -q 50 -z 6s
 ```
 
@@ -70,3 +73,7 @@ By default, the computer that runs the command sends the requests. With `--on`, 
 | Use it for | Development and CI | Response times by region, larger loads |
 
 [Getting Started](/getting-started) covers the installation and your first test.
+
+## Source code
+
+<GithubInfo />

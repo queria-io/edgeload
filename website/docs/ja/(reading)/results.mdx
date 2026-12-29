@@ -18,8 +18,8 @@ URL を直接指定したテストの結果は、`~/.edgeload/url/results/<ホ�
 
 ## レポートの読み方
 
-```markdown title="results/search-api/report.md"
-# Load test of search-api
+```markdown title="results/shop/report.md"
+# Load test of shop
 
 Latest test: 2026-12-27 08:40 UTC, インデックスを追加
 
@@ -94,7 +94,7 @@ npx edgeload run --json | jq '.latencyMs.p95'
 
 ```sql
 SELECT startedAt, scenario, note, latencyMs.p95, errorRate
-FROM 'results/search-api/runs.jsonl'
+FROM 'results/shop/runs.jsonl'
 ORDER BY startedAt;
 ```
 
