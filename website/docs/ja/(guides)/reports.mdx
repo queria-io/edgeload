@@ -5,11 +5,11 @@ description: 結果の JSON から、任意の言語・列・HTML のレポー�
 
 `edgeload report --json` は、1 行に 1 つの結果を出力します。標準入力から読み込むスクリプトで、必要なレポートを作成します。
 
-```bash
+```bash wrap
 npx edgeload report --all --json | node report-ja.mjs > report-ja.md
 ```
 
-```js title="report-ja.mjs"
+```js title="report-ja.mjs" wrap
 import { text } from "node:stream/consumers";
 
 const runs = (await text(process.stdin)).trim().split("\n").map((line) => JSON.parse(line));
@@ -55,7 +55,7 @@ console.log([
 
 [pandoc](https://pandoc.org/) で、edgeload またはスクリプトの Markdown を HTML のページに変換します。
 
-```bash
+```bash wrap
 npx edgeload report --md | pandoc -s --metadata title="Load test" -o report.html
 ```
 

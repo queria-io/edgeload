@@ -5,7 +5,7 @@ description: 複数のシナリオを順番に実行し、シナリオごとに�
 
 `edgeload run` は、設定ファイルのシナリオを上から順に 1 つずつ実行します。シナリオごとに結果が 1 つあり、`runs.jsonl` の 1 行、レポートの 1 行、合否 1 つになります。最後に比較の表が表示されます。
 
-```ts title="edgeload.config.ts"
+```ts title="edgeload.config.ts" wrap
 import { defineConfig } from "edgeload";
 
 const url = "https://api.example.com/items";
@@ -14,9 +14,21 @@ export default defineConfig({
   name: "shop",
   pause: "30s",
   scenarios: {
-    "rate-50": { url, rate: 50, duration: "1m" },
-    "rate-100": { url, rate: 100, duration: "1m" },
-    "rate-200": { url, rate: 200, duration: "1m" },
+    "rate-50": {
+      url,
+      rate: 50,
+      duration: "1m",
+    },
+    "rate-100": {
+      url,
+      rate: 100,
+      duration: "1m",
+    },
+    "rate-200": {
+      url,
+      rate: 200,
+      duration: "1m",
+    },
   },
 });
 ```
@@ -38,7 +50,7 @@ export default defineConfig({
 
 設定ファイルは TypeScript なので、値だけが異なるシナリオは引数付きの関数で生成します。シナリオの `labels` はその結果に記録され、`report --label` で複数のシナリオの結果をまとめて取得できます。
 
-```ts title="edgeload.config.ts"
+```ts title="edgeload.config.ts" wrap
 import { defineConfig, type Http } from "edgeload";
 
 const order = (items: number, rate: number) => ({
@@ -54,11 +66,15 @@ const order = (items: number, rate: number) => ({
 export default defineConfig({
   name: "shop",
   hosts: ["api.example.com"],
-  scenarios: { "order-1": order(1, 10), "order-5": order(5, 10), "order-5-fast": order(5, 50) },
+  scenarios: {
+    "order-1": order(1, 10),
+    "order-5": order(5, 10),
+    "order-5-fast": order(5, 50),
+  },
 });
 ```
 
-```bash
+```bash wrap
 npx edgeload report --label case=order --all --csv
 ```
 

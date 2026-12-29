@@ -5,7 +5,7 @@ description: Run load tests with an AI agent such as Claude Code
 
 With the edgeload skill, an AI agent such as Claude Code can write the config, run the tests and analyze the results. The skill describes how to use edgeload and what to check in the results.
 
-```bash
+```bash wrap
 npx skills add udus122/edgeload
 ```
 
@@ -20,7 +20,7 @@ Tests run by an agent also put real load on the target. Tell the agent which hos
 
 These commands give the results to an agent:
 
-```bash
+```bash wrap
 npx edgeload report --md       # the latest report, in Markdown
 npx edgeload run --json        # run the tests and print the results as JSON
 ```

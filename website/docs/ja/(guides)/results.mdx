@@ -21,7 +21,7 @@ description: 結果のデータの構造、レポートの読み方、CSV と JS
 
 ## レポート
 
-```bash
+```bash wrap
 npx edgeload report --md
 ```
 
@@ -44,7 +44,7 @@ Latest test: 2026-12-27 08:40 UTC, インデックスを追加
 
 ## メモとラベル
 
-```bash
+```bash wrap
 npx edgeload run --note "インデックスを追加" --label version=1.4.2
 ```
 
@@ -65,7 +65,7 @@ POST /orders          2400    62   58   71   88  104  151  203       3
 - パスに含まれる `secrets` と `setup` の値は、`/bot{API_KEY}/send` のように名前で表示されます。8 文字未満の値は置き換えられないため、`name` を指定してください
 - 個別に集計するのは 50 個までで、それ以降は `other endpoints` にまとめます
 
-```ts
+```ts wrap
 await http.get(`https://api.example.com/users/${user}`, { name: "GET /users/{user}" });
 ```
 
@@ -97,7 +97,7 @@ await http.get(`https://api.example.com/users/${user}`, { name: "GET /users/{use
 | `--csv` | 1 行に 1 つの結果 |
 | `--json` | 1 行に 1 つの結果の JSON。項目は[結果の項目](/ja/result-fields)を参照 |
 
-```bash
+```bash wrap
 npx edgeload report                          # 直近の実行
 npx edgeload report items --last 5           # 最後の 5 回の実行のシナリオ items
 npx edgeload report 20261229T013000 --md     # 特定の実行を Markdown で
@@ -109,7 +109,7 @@ npx edgeload report --all --json | jq 'select(.result != "ok")'
 
 `--md`・`--csv`・`--json` は `edgeload run` にも指定できます。結果は標準出力、進捗とメッセージは標準エラー出力に出力されます。
 
-```bash
+```bash wrap
 npx edgeload run --json | jq '.latencyMs.p95'
 ```
 
@@ -117,7 +117,7 @@ npx edgeload run --json | jq '.latencyMs.p95'
 
 `runs.jsonl` は、[DuckDB](https://duckdb.org/) などでそのまま集計できます。
 
-```sql
+```sql wrap
 SELECT startedAt, scenario, note, latencyMs.p95, errorRate
 FROM 'results/shop/runs.jsonl'
 ORDER BY startedAt;

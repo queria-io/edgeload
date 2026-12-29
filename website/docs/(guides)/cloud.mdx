@@ -5,7 +5,7 @@ description: Send requests from several regions with Cloudflare Workers or AWS L
 
 With `--on`, your own Cloudflare or AWS account sends the requests from several regions. Use it to measure the response times in each region, or to send more load than one computer can.
 
-```bash
+```bash wrap
 npx edgeload run --on cloudflare
 npx edgeload run --on lambda
 ```
@@ -32,7 +32,7 @@ With `--on`, the target needs a domain name on the public internet. You cannot t
 
 If you have no target of your own, use this site, which is made for trying edgeload. Others use it too, so keep the load low.
 
-```bash
+```bash wrap
 npx edgeload https://edgeload-target.udus.workers.dev/ --on lambda
 ```
 
@@ -44,7 +44,7 @@ The first time, edgeload lists what it will create in your account and asks for 
 
 The resources stay in your account until you delete them. When you no longer need them, run `edgeload delete`:
 
-```bash
+```bash wrap
 npx edgeload delete --on cloudflare
 npx edgeload delete --on lambda
 ```
@@ -59,7 +59,7 @@ One folder creates one Worker or one set of functions. To change `name` in the c
 
 By default, the requests come from western North America (`wnam`), western Europe (`weur`) and Asia-Pacific (`apac`). To change this, repeat `--region`, or set `regions` in a scenario:
 
-```bash
+```bash wrap
 npx edgeload run --on cloudflare --region apac --region weur
 ```
 
@@ -84,7 +84,7 @@ The functions in `run`, `headers` and `check` run on Cloudflare Workers or AWS L
 
 In CI, nobody can answer the confirmation, so add `--yes`:
 
-```yaml
+```yaml wrap
 concurrency: load-test
 
 # In the steps

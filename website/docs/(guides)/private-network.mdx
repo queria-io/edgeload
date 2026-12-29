@@ -13,23 +13,30 @@ description: Send the load from your computer or from AWS Lambda in a VPC to hos
 
 Set the subnets and the security groups of the VPC in the config. The functions send from inside the VPC.
 
-```ts title="edgeload.config.ts"
+```ts title="edgeload.config.ts" wrap
 import { defineConfig } from "edgeload";
 
 export default defineConfig({
   name: "orders",
   lambda: {
     vpc: {
-      "ap-northeast-1": { subnets: ["subnet-0a1b2c3d", "subnet-4e5f6a7b"], securityGroups: ["sg-0a1b2c3d"] },
+      "ap-northeast-1": {
+        subnets: ["subnet-0a1b2c3d", "subnet-4e5f6a7b"],
+        securityGroups: ["sg-0a1b2c3d"],
+      },
     },
   },
   scenarios: {
-    items: { url: "http://orders.internal/items", rate: 50, duration: "1m" },
+    items: {
+      url: "http://orders.internal/items",
+      rate: 50,
+      duration: "1m",
+    },
   },
 });
 ```
 
-```bash
+```bash wrap
 npx edgeload run --on lambda
 ```
 

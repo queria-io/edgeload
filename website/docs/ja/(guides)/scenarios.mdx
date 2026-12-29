@@ -9,18 +9,22 @@ description: 設定ファイル edgeload.config.ts のシナリオの書き方
 
 `url` を指定すると、その URL に GET リクエストを送信します。
 
-```ts title="edgeload.config.ts"
+```ts title="edgeload.config.ts" wrap
 import { defineConfig } from "edgeload";
 
 export default defineConfig({
   name: "shop",
   scenarios: {
-    items: { url: "https://api.example.com/items", rate: 100, duration: "1m" },
+    items: {
+      url: "https://api.example.com/items",
+      rate: 100,
+      duration: "1m",
+    },
   },
 });
 ```
 
-```bash
+```bash wrap
 npx edgeload run
 ```
 
@@ -36,7 +40,7 @@ npx edgeload run
 
 POST や、一連のリクエストを送信するには、`url` の代わりに `run` に関数を記述します。関数 1 回が 1 イテレーションです。
 
-```ts title="edgeload.config.ts"
+```ts title="edgeload.config.ts" wrap
 import { defineConfig } from "edgeload";
 
 export default defineConfig({
@@ -49,7 +53,9 @@ export default defineConfig({
       run: async (http) => {
         await http.get("https://api.example.com/cart");
         await http.post("https://api.example.com/orders", JSON.stringify({ item: 1 }), {
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+          },
         });
       },
     },
@@ -65,7 +71,7 @@ export default defineConfig({
 
 `http` のメソッドは、`fetch` と同じ `Response` を返します。接続の失敗やタイムアウトでは例外は発生せず、`ok` が `false` の `Response` が返ります。
 
-```ts
+```ts wrap
 run: async (http) => {
   const list = await http.get("https://api.example.com/items");
   if (!list.ok) return;
@@ -76,9 +82,9 @@ run: async (http) => {
 
 ## テストデータ
 
-同じリクエストだけを送信すると、キャッシュに当たり続けて、実際より速い結果になります。値は `run` の中で選択します。
+リクエストごとに異なる値を送信するには、テストデータを配列で用意し、`run` の中で選択します。検索語、ユーザー ID、商品 ID などに使用できます。
 
-```ts
+```ts wrap
 const words = ["tokyo", "osaka", "nagoya"];
 
 // シナリオの中
@@ -92,7 +98,7 @@ run: async (http) => {
 
 think time は、利用者が次の操作をするまでの時間です。`wait` にミリ秒を指定して、リクエストの間に入れます。`rate` のテストでは同時に実行中のイテレーションが増え、`concurrency` のテストでは送信の頻度が下がります。待機中に `duration` が終わると、残りのリクエストは送信されません。
 
-```ts
+```ts wrap
 import { defineConfig, wait } from "edgeload";
 
 // シナリオの中
@@ -116,7 +122,7 @@ run: async (http) => {
 
 設定ファイルは TypeScript のモジュールで、edgeload が import 先を含めてバンドルします。`run`・`check`・`setup` の関数は、別のファイルに記述して import できます。
 
-```ts title="edgeload.config.ts"
+```ts title="edgeload.config.ts" wrap
 import { defineConfig } from "edgeload";
 import { order } from "./scenarios/order";
 import { login } from "./scenarios/login";
@@ -124,7 +130,9 @@ import { login } from "./scenarios/login";
 export default defineConfig({
   name: "shop",
   hosts: ["api.example.com"],
-  scenarios: { order: { rate: 20, duration: "2m", run: order } },
+  scenarios: {
+    order: { rate: 20, duration: "2m", run: order },
+  },
   setup: login,
 });
 ```

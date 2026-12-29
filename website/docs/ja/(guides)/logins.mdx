@@ -14,7 +14,7 @@ description: API キー、アクセストークン、ログインが必要な AP
 
 URL を直接指定する場合は、`-H` でヘッダーを追加します。ヘッダーの値は保存されません。
 
-```bash
+```bash wrap
 npx edgeload https://api.example.com/items -H "Authorization: Bearer $API_TOKEN"
 ```
 
@@ -22,7 +22,7 @@ npx edgeload https://api.example.com/items -H "Authorization: Bearer $API_TOKEN"
 
 設定ファイルにはキーの値を書かず、環境変数の名前を `secrets` に指定します。環境変数の値は、`headers` の引数と `run` の第 2 引数に渡されます。
 
-```ts title="edgeload.config.ts"
+```ts title="edgeload.config.ts" wrap
 import { defineConfig } from "edgeload";
 
 export default defineConfig({
@@ -38,7 +38,7 @@ export default defineConfig({
 });
 ```
 
-```bash
+```bash wrap
 API_KEY=... npx edgeload run
 ```
 
@@ -50,7 +50,7 @@ API_KEY=... npx edgeload run
 
 テストの前にログインしてトークンを取得するには、`setup` に処理を記述します。`setup` は、各シナリオの開始前に手元の PC で 1 回実行されます。`setup` のリクエストは計測されず、`hosts` にないホストにも送信できます。
 
-```ts title="edgeload.config.ts"
+```ts title="edgeload.config.ts" wrap
 import { defineConfig } from "edgeload";
 
 export default defineConfig({
@@ -73,7 +73,9 @@ export default defineConfig({
       duration: "1m",
       run: async (http, { token }) => {
         await http.get("https://api.example.com/orders", {
-          headers: { Authorization: `Bearer ${token}` },
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
         });
       },
     },
@@ -87,7 +89,7 @@ export default defineConfig({
 
 `setup` で複数のトークンを取得し、`{ tokens: [...] }` のように配列で返します。`run` の中で、イテレーションごとに 1 つを選択します。
 
-```ts
+```ts wrap
 run: async (http, { tokens }) => {
   const token = tokens[Math.floor(Math.random() * tokens.length)];
   await http.get("https://api.example.com/orders", { headers: { Authorization: `Bearer ${token}` } });

@@ -10,7 +10,7 @@ description: Install edgeload, run your first test and create a scenario
 
 With Node.js 22.19 or later, there is nothing to install. `npx` downloads edgeload when you run it.
 
-```bash
+```bash wrap
 npx edgeload --version
 ```
 
@@ -19,7 +19,7 @@ npx edgeload --version
 
 On macOS or Linux, without Node.js:
 
-```bash
+```bash wrap
 brew install udus122/tap/edgeload
 ```
 
@@ -28,7 +28,7 @@ brew install udus122/tap/edgeload
 
 On macOS or Linux, without Node.js and Homebrew, download the executable:
 
-```bash
+```bash wrap
 curl -L https://github.com/udus122/edgeload/releases/latest/download/edgeload-linux-x64.tar.gz | tar xz edgeload
 ```
 
@@ -43,7 +43,7 @@ The commands in this documentation use `npx edgeload`. Type `edgeload` instead i
 
 ## Run your first test
 
-```bash
+```bash wrap
 npx edgeload https://edgeload.udus.dev/
 ```
 
@@ -92,7 +92,7 @@ Results: ~/.edgeload/url/results/edgeload.udus.dev/runs.jsonl
 
 `-q` sets the requests per second, and `-z` sets the length. This sends 20 requests per second for 5 seconds:
 
-```bash
+```bash wrap
 npx edgeload https://edgeload.udus.dev/ -q 20 -z 5s
 ```
 
@@ -102,7 +102,7 @@ Everyone shares this site, so do not send it more than this.
 
 Each test saves its result on your computer, and `edgeload report` prints the latest run again. For an earlier one, give its ID from the list. The ID is the time the run started (date and time, in UTC).
 
-```bash
+```bash wrap
 npx edgeload report https://edgeload.udus.dev/                    # the latest run
 npx edgeload report https://edgeload.udus.dev/ --list             # the list, with the IDs
 npx edgeload report https://edgeload.udus.dev/ 20261229T013000    # one run, by its ID
@@ -122,26 +122,30 @@ A scenario is a URL with its load, written in `edgeload.config.ts`. `edgeload ru
 
 Run this in a new directory:
 
-```bash
+```bash wrap
 npx edgeload init https://edgeload.udus.dev/
 ```
 
 It creates `edgeload.config.ts`:
 
-```ts title="edgeload.config.ts"
+```ts title="edgeload.config.ts" wrap
 import { defineConfig } from "edgeload";
 
 export default defineConfig({
   name: "edgeload.udus.dev",
   scenarios: {
-    example: { url: "https://edgeload.udus.dev/", rate: 1, duration: "30s" },
+    example: {
+      url: "https://edgeload.udus.dev/",
+      rate: 1,
+      duration: "30s",
+    },
   },
 });
 ```
 
 The scenario `example` sends 1 request per second for 30 seconds. Run it:
 
-```bash
+```bash wrap
 npx edgeload run
 ```
 
@@ -165,7 +169,7 @@ Continue with [Scenarios](/scenarios) to learn what you can write in the config.
 
 With Homebrew, use these commands:
 
-```bash
+```bash wrap
 brew upgrade edgeload
 brew uninstall edgeload
 ```

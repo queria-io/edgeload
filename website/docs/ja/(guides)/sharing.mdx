@@ -15,7 +15,7 @@ ID を指定しない場合、出力は直近の実行です。[結果とレポ�
 
 ## プルリクエストのコメント
 
-```bash
+```bash wrap
 npx edgeload report --md | gh pr comment --edit-last --create-if-none -F -
 ```
 
@@ -23,7 +23,7 @@ npx edgeload report --md | gh pr comment --edit-last --create-if-none -F -
 
 ## Slack
 
-```bash
+```bash wrap
 npx edgeload report --json | jq -s '{text: map(
   "\(if .result == "ok" then ":white_check_mark:" else ":x:" end) *\(.scenario)* \(.load): "
   + "p95 \(.latencyMs.p95 | round) ms, errors \(.errorRate * 100)%") | join("\n")}' \
@@ -38,7 +38,7 @@ npx edgeload report --json | jq -s '{text: map(
 
 ## Datadog
 
-```bash
+```bash wrap
 npx edgeload report --json | jq -s '{series: map(
   (.endedAt | sub("\\.\\d+Z$"; "Z") | fromdate) as $at
   | ["test:\(.name)", "scenario:\(.scenario)", "result:\(.result)"] as $tags
@@ -53,7 +53,7 @@ npx edgeload report --json | jq -s '{series: map(
 
 ## Google スプレッドシート
 
-```bash
+```bash wrap
 npx edgeload report --json \
   | jq -s 'map([.startedAt, .scenario, .load, .result, .latencyMs.p95, .errorRate, .requests])' \
   | curl -fsSL -d @- "$SHEETS_URL"
@@ -61,7 +61,7 @@ npx edgeload report --json \
 
 `SHEETS_URL` は、スプレッドシートに紐づけた Google Apps Script のウェブアプリの URL です。1 つの結果を 1 行として追記します。
 
-```js title="Code.gs"
+```js title="Code.gs" wrap
 function doPost(e) {
   const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheets()[0];
   JSON.parse(e.postData.contents).forEach((row) => sheet.appendRow(row));

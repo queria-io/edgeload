@@ -7,7 +7,7 @@ edgeload is an open-source command line tool for load testing APIs and websites.
 
 ![Your computer starts runners in several regions, and they send requests to your API or website](/concept-en.svg)
 
-```bash
+```bash wrap
 # -q: requests per second, -z: how long to send
 npx edgeload https://edgeload.udus.dev/ -q 50 -z 6s
 ```
@@ -40,7 +40,7 @@ Response time
 
 Add `--on cloudflare` or `--on lambda` to the same command. This needs a Cloudflare or AWS account. edgeload creates the Worker or the functions in it and shows the results of each region. You can measure the response times from several regions of the world without setting up servers there:
 
-```bash
+```bash wrap
 npx edgeload https://edgeload-target.udus.workers.dev/ --on cloudflare
 ```
 

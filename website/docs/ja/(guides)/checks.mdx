@@ -11,7 +11,7 @@ description: pass・check・abortOnErrorRate による合否の判定
 
 ## しきい値
 
-```ts
+```ts wrap
 items: {
   url: "https://api.example.com/items",
   rate: 50,
@@ -28,7 +28,7 @@ p95 が 500 ms を超えるか、エラー率が 1% を超えると不合格で�
 
 4xx と 5xx はエラーとして集計されます。200 でも内容が正しくない場合をエラーにするには、`check` を指定します。
 
-```ts
+```ts wrap
 items: {
   url: "https://api.example.com/items",
   check: async (res) => (await res.json()).items.length > 0,
@@ -39,7 +39,7 @@ items: {
 
 `check` が `false` を返すか例外を投げると、`check_failed` エラーになります。`run` のシナリオでは、リクエストごとに指定します。
 
-```ts
+```ts wrap
 await http.get("https://api.example.com/cart", { check: async (res) => (await res.text()).includes("total") });
 ```
 
@@ -48,7 +48,7 @@ await http.get("https://api.example.com/cart", { check: async (res) => (await re
 
 ## 中断
 
-```ts
+```ts wrap
 items: {
   url: "https://api.example.com/items",
   rate: 50,

@@ -10,7 +10,7 @@ description: インストールから、最初のテスト、シナリオの作�
 
 Node.js 22.19 以降がある場合、インストールは不要です。実行時に `npx` が edgeload をダウンロードします。
 
-```bash
+```bash wrap
 npx edgeload --version
 ```
 
@@ -19,7 +19,7 @@ npx edgeload --version
 
 Node.js がない場合は、macOS と Linux では Homebrew でインストールできます。
 
-```bash
+```bash wrap
 brew install udus122/tap/edgeload
 ```
 
@@ -28,7 +28,7 @@ brew install udus122/tap/edgeload
 
 Node.js も Homebrew もない場合は、macOS と Linux では実行ファイルをダウンロードします。
 
-```bash
+```bash wrap
 curl -L https://github.com/udus122/edgeload/releases/latest/download/edgeload-linux-x64.tar.gz | tar xz edgeload
 ```
 
@@ -43,7 +43,7 @@ Windows 用の実行ファイルはないため、Node.js をインストール�
 
 ## 最初のテスト
 
-```bash
+```bash wrap
 npx edgeload https://edgeload.udus.dev/
 ```
 
@@ -92,7 +92,7 @@ Results: ~/.edgeload/url/results/edgeload.udus.dev/runs.jsonl
 
 `-q` で 1 秒あたりの件数、`-z` で時間を指定します。次の例では、1 秒あたり 20 件を 5 秒間送信します。
 
-```bash
+```bash wrap
 npx edgeload https://edgeload.udus.dev/ -q 20 -z 5s
 ```
 
@@ -102,7 +102,7 @@ npx edgeload https://edgeload.udus.dev/ -q 20 -z 5s
 
 結果は、テストのたびに手元の PC に保存されます。`edgeload report` は、直近の実行の結果をもう一度出力します。それより前の実行は、一覧から ID で指定します。ID は実行の開始日時（年月日と時分秒、UTC）です。
 
-```bash
+```bash wrap
 npx edgeload report https://edgeload.udus.dev/                    # 直近の 1 回
 npx edgeload report https://edgeload.udus.dev/ --list             # 一覧と ID
 npx edgeload report https://edgeload.udus.dev/ 20261229T013000    # ID を指定した 1 回
@@ -122,26 +122,30 @@ npx edgeload report https://edgeload.udus.dev/ 20261229T013000    # ID を指定
 
 新しいディレクトリで、次のコマンドを実行します。
 
-```bash
+```bash wrap
 npx edgeload init https://edgeload.udus.dev/
 ```
 
 `edgeload.config.ts` が作成されます。
 
-```ts title="edgeload.config.ts"
+```ts title="edgeload.config.ts" wrap
 import { defineConfig } from "edgeload";
 
 export default defineConfig({
   name: "edgeload.udus.dev",
   scenarios: {
-    example: { url: "https://edgeload.udus.dev/", rate: 1, duration: "30s" },
+    example: {
+      url: "https://edgeload.udus.dev/",
+      rate: 1,
+      duration: "30s",
+    },
   },
 });
 ```
 
 シナリオ `example` は、1 秒あたり 1 件のリクエストを 30 秒間送信します。テストを実行します。
 
-```bash
+```bash wrap
 npx edgeload run
 ```
 
@@ -165,7 +169,7 @@ npx edgeload run
 
 Homebrew でインストールした場合は、次のコマンドで更新、削除します。
 
-```bash
+```bash wrap
 brew upgrade edgeload
 brew uninstall edgeload
 ```

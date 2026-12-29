@@ -5,7 +5,7 @@ description: Cloudflare Workers または AWS Lambda を使った、複数のリ
 
 `--on` を指定すると、自分の Cloudflare または AWS のアカウントから、複数のリージョンに分散してリクエストを送信します。地域ごとのレスポンスタイムを計測する場合や、1 台の PC では送信しきれない負荷をかける場合に使用します。
 
-```bash
+```bash wrap
 npx edgeload run --on cloudflare
 npx edgeload run --on lambda
 ```
@@ -32,7 +32,7 @@ Runner は、リクエストを送信するプログラムです。負荷に応�
 
 自分の対象がない場合は、edgeload を試すためのサイトを使用できます。ほかの人も使用するため、負荷は小さくしてください。
 
-```bash
+```bash wrap
 npx edgeload https://edgeload-target.udus.workers.dev/ --on lambda
 ```
 
@@ -44,7 +44,7 @@ npx edgeload https://edgeload-target.udus.workers.dev/ --on lambda
 
 作成したものは、削除するまでアカウントに残ります。不要になったら `edgeload delete` で削除してください。
 
-```bash
+```bash wrap
 npx edgeload delete --on cloudflare
 npx edgeload delete --on lambda
 ```
@@ -59,7 +59,7 @@ URL を直接指定したテストで作成したものを削除するには、`
 
 リージョンを指定しない場合は、北米西部（`wnam`）、西ヨーロッパ（`weur`）、アジア太平洋（`apac`）から送信します。変更するには、`--region` を必要な数だけ指定するか、シナリオの `regions` に指定します。
 
-```bash
+```bash wrap
 npx edgeload run --on cloudflare --region apac --region weur
 ```
 
@@ -84,7 +84,7 @@ total        100   10.0    54   48   69   82   92  101  118       0
 
 CI では確認メッセージに回答できないため、`--yes` を指定します。
 
-```yaml
+```yaml wrap
 concurrency: load-test
 
 # steps の中

@@ -3,6 +3,8 @@ title: Load profiles
 description: When to use rate, rampTo, stages and concurrency, and the results of each stage
 ---
 
+A load profile is how much load a test sends over its time: a constant rate, a ramp-up, or stages. A scenario sets it with `rate`, `rampTo`, `stages` or `concurrency`.
+
 | Setting | Load | Use |
 | --- | --- | --- |
 | `rate` + `duration` | A constant rate (open model) | Response times at the expected load |
@@ -12,8 +14,12 @@ description: When to use rate, rampTo, stages and concurrency, and the results o
 
 ## Constant rate
 
-```ts
-items: { url: "https://api.example.com/items", rate: 100, duration: "1m" },
+```ts wrap
+items: {
+  url: "https://api.example.com/items",
+  rate: 100,
+  duration: "1m",
+},
 ```
 
 `rate` is the number of iterations that start each second. They start without waiting for responses, so the rate stays the same when the target gets slower. With 2 requests in an iteration, `rate: 20` is 40 RPS.
@@ -22,11 +28,16 @@ For `rate`, take the highest number of requests per second from your access log.
 
 ## Ramp-up
 
-```ts
-items: { url: "https://api.example.com/items", rate: 10, rampTo: 500, duration: "5m" },
+```ts wrap
+items: {
+  url: "https://api.example.com/items",
+  rate: 10,
+  rampTo: 500,
+  duration: "5m",
+},
 ```
 
-```bash
+```bash wrap
 npx edgeload https://api.example.com/items -q 10 --ramp-to 500 -z 5m
 ```
 
@@ -34,7 +45,7 @@ This goes from 10 to 500 over 5 minutes. The course of the response times in the
 
 ## Stages
 
-```ts
+```ts wrap
 items: {
   url: "https://api.example.com/items",
   stages: [
@@ -58,11 +69,15 @@ For a result and a verdict of each load, write several scenarios. See [Scenario 
 
 ## Highest throughput
 
-```ts
-items: { url: "https://api.example.com/items", concurrency: 50, duration: "30s" },
+```ts wrap
+items: {
+  url: "https://api.example.com/items",
+  concurrency: 50,
+  duration: "30s",
+},
 ```
 
-```bash
+```bash wrap
 npx edgeload https://api.example.com/items -c 50 -z 30s
 ```
 
@@ -77,7 +92,7 @@ When the target gets slower, fewer requests are sent, so the response times are 
 
 ## Changing the load on the command line
 
-```bash
+```bash wrap
 npx edgeload run items --rate 1 --duration 5s
 ```
 

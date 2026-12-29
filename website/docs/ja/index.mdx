@@ -7,7 +7,7 @@ edgeload は、API やウェブサイトの負荷試験を行うオープンソ�
 
 ![手元の PC が複数の地域でプログラムを起動し、そのプログラムが API やサイトにリクエストを送信します](/concept-ja.svg)
 
-```bash
+```bash wrap
 # -q: 1 秒あたりのリクエスト数、-z: 送信する時間
 npx edgeload https://edgeload.udus.dev/ -q 50 -z 6s
 ```
@@ -40,7 +40,7 @@ Response time
 
 同じコマンドに `--on cloudflare` または `--on lambda` を追加します。Cloudflare または AWS のアカウントが必要です。edgeload がアカウントに Worker または関数を作成し、リージョンごとの結果を表示します。各リージョンにサーバーを用意しなくても、世界の複数のリージョンからのレスポンスタイムを計測できます。
 
-```bash
+```bash wrap
 npx edgeload https://edgeload-target.udus.workers.dev/ --on cloudflare
 ```
 
