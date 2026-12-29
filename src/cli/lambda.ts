@@ -186,11 +186,12 @@ export async function deployLambda(aws: Aws, project: Project, regions: AwsRegio
   await saveState(dir, { ...known, ...Object.fromEntries(missing.map((region) => [region, current])) });
 }
 
-/** Deletes the functions and the role. */
 /** How many network interfaces Lambda still keeps in a VPC for the functions of a name. */
 const interfaces = async (aws: Aws, name: string, regions: string[]) =>
   (await Promise.all(regions.map((region) => aws.ec2(region, {
-    Action: "DescribeNetworkInterfaces", "Filter.1.Name": "description", "Filter.1.Value.1": `AWS Lambda VPC ENI-${name}-*`,
+    Action: "DescribeNetworkInterfaces", "Filter.1.Name": "description", "Filter.1.Value.1": `AWS Lambda VPC ENI-${name}`,
+    // One that Lambda could not delete is no longer of this type, and stays until somebody deletes it.
+    "Filter.2.Name": "interface-type", "Filter.2.Value.1": "lambda",
   })))).reduce((count, xml) => count + (xml.match(/<networkInterfaceId>/g)?.length ?? 0), 0);
 
 /**
@@ -209,6 +210,7 @@ async function interfacesGone(aws: Aws, name: string, regions: string[], { every
   await left(false);
 }
 
+/** Deletes the functions and the role. */
 export async function undeployLambda(aws: Aws, { dir, settings: { name, lambda } }: Project, regions: AwsRegion[], waiting?: { everyMs?: number; forMs?: number }) {
   const state = await readState(dir);
   const all = [...new Set([...Object.keys(state), ...regions])];

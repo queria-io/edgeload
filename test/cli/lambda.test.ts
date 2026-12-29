@@ -72,7 +72,9 @@ async function fakeAws(request: Request): Promise<Response> {
     return fakeLambda(request, region);
   }
   if (/^ec2\./.test(hostname)) {
-    calls.push(new URLSearchParams(await request.text()).get("Action") ?? "");
+    const params = new URLSearchParams(await request.text());
+    calls.push(params.get("Action") ?? "");
+    if (params.get("Filter.1.Value.1") !== "AWS Lambda VPC ENI-edgeload-shop") return new Response("<networkInterfaceSet/>");
     return new Response(interfaces-- > 0 ? "<networkInterfaceId>eni-0a1</networkInterfaceId>" : "<networkInterfaceSet/>");
   }
   if (hostname === "sts.amazonaws.com") return new Response("<Account>123456789012</Account>");
