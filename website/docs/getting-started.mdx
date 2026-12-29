@@ -5,21 +5,39 @@ description: Install edgeload, run your first test and create a config file
 
 ## Install
 
-With Node.js 22.19 or later, there is nothing to install. Run edgeload with `npx edgeload`.
+<Tabs>
+<Tab title="npx">
 
-Without Node.js, install it with Homebrew on macOS or Linux:
+With Node.js 22.19 or later, there is nothing to install. `npx` downloads edgeload when you run it.
+
+```bash
+npx edgeload --version
+```
+
+</Tab>
+<Tab title="Homebrew">
+
+On macOS or Linux, without Node.js:
 
 ```bash
 brew install udus122/tap/edgeload
 ```
 
-Without Homebrew, download the executable:
+</Tab>
+<Tab title="Download">
+
+On macOS or Linux, without Node.js and Homebrew, download the executable:
 
 ```bash
 curl -L https://github.com/udus122/edgeload/releases/latest/download/edgeload-linux-x64.tar.gz | tar xz edgeload
 ```
 
-Replace `linux-x64` with `linux-arm64`, `darwin-arm64` (Mac with Apple silicon) or `darwin-x64` (Mac with Intel) for your computer. Linux needs glibc 2.28 or later. There is no executable for Windows. Install Node.js and use `npx edgeload` there.
+Replace `linux-x64` with `linux-arm64`, `darwin-arm64` (Mac with Apple silicon) or `darwin-x64` (Mac with Intel) for your computer. Linux needs glibc 2.28 or later.
+
+</Tab>
+</Tabs>
+
+There is no executable for Windows. Install Node.js and use `npx edgeload` there.
 
 The commands in this documentation use `npx edgeload`. Type `edgeload` instead if you installed it with Homebrew, or `./edgeload` if you downloaded it.
 
@@ -34,8 +52,11 @@ This sends 10 requests per second for 10 seconds to this documentation site. Any
 When the test ends, edgeload prints a result like this:
 
 ```text
+Load: 10/s for 10s (change with -q and -z)
+https://edgeload.udus.dev/
+
 region  requests  req/s  mean  p50  p75  p90  p95  p99  max  errors
-local        100   10.0    25   24   27   31   38   52   61       0
+local        100   10.0    50   35   45   76   93  287  372       0
 (response times in ms)
 ```
 
@@ -44,10 +65,28 @@ local        100   10.0    25   24   27   31   38   52   61       0
 | `requests` | Number of completed requests |
 | `req/s` | Requests per second |
 | `mean`, `max` | Mean and longest response time in milliseconds |
-| `p50` to `p99` | Percentiles of the response time. A `p95` of 38 means that 95% of the requests were answered within 38 ms |
+| `p50` to `p99` | Percentiles of the response time. A `p95` of 93 means that 95% of the requests were answered within 93 ms |
 | `errors` | Number of failed requests |
 
-Below the table, a chart shows the distribution of the response times.
+Below the table, a chart shows the distribution of the response times. The left column is the response time, and the next is the number of requests. The last line is the path of the report, which holds the results of every run.
+
+```text
+Response time
+   37 ms  58  ■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■
+   48 ms  23  ■■■■■■■■■■■■■■■■
+   63 ms   3  ■■
+   82 ms   7  ■■■■■
+  107 ms   4  ■■■
+  139 ms   1  ■
+  182 ms   1  ■
+  237 ms   1  ■
+  309 ms   1  ■
+  372 ms   1  ■
+
+Run done after 10.0s
+
+Report: ~/.edgeload/url/results/edgeload.udus.dev/report.md (data: runs.jsonl)
+```
 
 ## Change the load
 

@@ -76,6 +76,17 @@ export const comparison = (runs: Ended[]) => align([
   ] : ["-", "-", "-", "-", "-"]]),
 ], 2);
 
+/** Only with several stages. The requests of an iteration count for the stage in which it started. */
+function stageTable({ stages }: RunStatus) {
+  if (!stages.length) return [];
+  return ["", ...align([
+    ["stage", "requests", ...COLUMNS, "errors"],
+    ...stages.map(({ load, requests, latencyMs, errors }) => [
+      load, integer(requests), ...COLUMNS.map((key) => latencyMs ? milliseconds(latencyMs[key]) : "-"), integer(errorCount({ errors })),
+    ]),
+  ])];
+}
+
 /** The part that the live screen and the final summary share. */
 export function results(status: RunStatus) {
   const { total } = status;
@@ -83,6 +94,7 @@ export function results(status: RunStatus) {
   return [
     ...table(status),
     ...endpointTable(status),
+    ...stageTable(status),
     ...(total.latencyMs ? ["(response times in ms)"] : []),
     ...(errors ? ["", `Errors: ${errors}`] : []),
     // Last, so that a short terminal cuts off only this.

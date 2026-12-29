@@ -209,6 +209,22 @@ it("raises the load evenly", async () => {
   expect(first).toMatchObject({ load: "10/s to 90/s over 1s", iterations: 50, droppedIterations: 0 });
 });
 
+it("gives the result of each stage, and none for a single stage", async () => {
+  respond = (request, response) => response.writeHead(request.url === "/" ? 200 : 500).end();
+  let iteration = 0;
+  const stages = [{ rate: 20, duration: "500ms" }, { rate: 40, duration: "500ms" }];
+  // The first stage starts 10 iterations, which all succeed. Those of the second all fail.
+  const { first } = await run({ a: { stages, run: async (http) => { await http.get(`${origin}/${iteration++ < 10 ? "" : "busy"}`); } } });
+  expect(first.stages).toMatchObject([
+    { load: "20/s for 500ms", requests: 10, errors: {} },
+    { load: "40/s for 500ms", requests: 20, errors: { status_5xx: 20 } },
+  ]);
+  expect(first.stages?.[0]?.latencyMs?.p95).toBeGreaterThan(0);
+  expect(first).toMatchObject({ requests: 30, errors: { status_5xx: 20 } });
+  const { first: single } = await run({ a: { url: origin, rate: 10, duration: "500ms" } });
+  expect(single.stages).toEqual([]);
+});
+
 it("counts an error of run as a failed iteration, not as a request", async () => {
   const { code, first, errors } = await run({
     a: { rate: 20, duration: "1s", run: async (http) => { await http.get(`${origin}/`); throw new Error("bug"); } },

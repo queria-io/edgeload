@@ -5,9 +5,19 @@ description: When requests are sent, what the response time includes, and what e
 
 ## Sending requests
 
-edgeload starts iterations at the rate you set, without waiting for earlier ones to finish. When the target gets slower, the rate stays the same.
+`rate` is an open model (constant arrival rate): iterations start at the rate you set, without waiting for responses. When the target gets slower, the rate stays the same. `concurrency` is a closed model: the next iteration starts when the one before has ended.
 
-The number of open requests is limited: 1,000 on your computer, 6 for each runner on Cloudflare and 500 for each runner on AWS Lambda. Iterations that cannot start on time because of this limit are [skipped](/results#skipped-iterations).
+The number of open connections is limited:
+
+| Sender | Open connections | Reason |
+| --- | --- | --- |
+| Cloudflare | 6 for each runner | A [limit of Workers](https://developers.cloudflare.com/workers/platform/limits/), which cannot be changed |
+| AWS Lambda | 500 for each runner | A [limit of Lambda](https://docs.aws.amazon.com/lambda/latest/dg/gettingstarted-limits.html): a function can open 1,024 files, and each connection is one. The default limit is about half of that |
+| Your computer | 1,000 | The default limit of edgeload, not a limit of the operating system |
+
+The number of runners is `rate` divided by the rate of one runner: 50 RPS on Cloudflare (change with `ratePerRunner`) and 200 RPS on Lambda. For 1,000 RPS, that is 20 runners on Cloudflare and 5 on Lambda. The 50 RPS on Cloudflare hold for 6 connections and a target that answers within about 120 ms. For a slower target, lower `ratePerRunner`, and more runners share the rate.
+
+Iterations that cannot start on time because of this limit are [skipped](/results#skipped-iterations).
 
 After `duration`, no new iterations start. edgeload waits for the responses to open requests until `timeout`.
 
@@ -34,4 +44,4 @@ In both cases, keep your computer online until the test ends. Without it, the lo
 - Run several scenarios at the same time
 - Measure the CPU or the memory of the target
 
-See the [design notes](https://github.com/udus122/edgeload/blob/main/docs/design.md) for details.
+See the [design notes](https://github.com/udus122/edgeload/blob/main/DESIGN.md) for details.

@@ -1,0 +1,41 @@
+---
+title: Comparing several loads
+description: Run several scenarios one after another, each with its own result and verdict
+---
+
+`edgeload run` runs the scenarios of the config in order, one at a time. Each scenario is a run of its own: one line in `runs.jsonl`, one row in the report, and one verdict. A comparison follows the last one.
+
+```ts title="edgeload.config.ts"
+import { defineConfig } from "edgeload";
+
+const url = "https://api.example.com/items";
+
+export default defineConfig({
+  name: "shop",
+  pause: "30s",
+  scenarios: {
+    "rate-50": { url, rate: 50, duration: "1m" },
+    "rate-100": { url, rate: 100, duration: "1m" },
+    "rate-200": { url, rate: 200, duration: "1m" },
+  },
+});
+```
+
+`pause` is the time between two scenarios, so that the target recovers. `--pause 30s` sets it for one command.
+
+## Scenarios or stages
+
+| | Several scenarios | `stages` in one scenario |
+| --- | --- | --- |
+| Load | Stops between the scenarios | Continues without a break |
+| Result | One for each scenario, and a comparison | One, with a line for each stage |
+| Verdict (`pass`) | One for each scenario | One for the whole run |
+| Use | Compare loads, endpoints or versions | Raise the load until the target slows down |
+
+[Finding the limit with a rising load](/load) describes `stages`.
+
+## Options
+
+- `edgeload run rate-100` runs only the scenarios you name
+- `--fail-fast` stops after the first scenario that fails
+- `--note "after the fix"` and `--label version=1.2` mark the runs, so that the report can tell them apart

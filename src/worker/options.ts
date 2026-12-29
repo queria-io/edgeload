@@ -17,10 +17,13 @@ export function milliseconds(value: string) {
 
 const stagesOf = (options: Options): Stage[] => options.stages ?? (options.concurrency === undefined ? [{ rate: options.rate, rampTo: options.rampTo, duration: options.duration }] : []);
 
+/** The load of each stage, such as "10/s to 200/s over 30s". None with `concurrency`. */
+export const stageTexts = (options: Options) => stagesOf(options).map(({ rate, rampTo, duration }) =>
+  rampTo === undefined ? `${rate}/s for ${duration}` : `${rate}/s to ${rampTo}/s over ${duration}`);
+
 /** Such as "10/s to 200/s over 30s, then 200/s for 2m", or "50 at a time for 30s". */
-export const loadText = (options: Options) => options.concurrency !== undefined ? `${options.concurrency} at a time for ${options.duration}`
-  : stagesOf(options).map(({ rate, rampTo, duration }) =>
-    rampTo === undefined ? `${rate}/s for ${duration}` : `${rate}/s to ${rampTo}/s over ${duration}`).join(", then ");
+export const loadText = (options: Options) =>
+  options.concurrency !== undefined ? `${options.concurrency} at a time for ${options.duration}` : stageTexts(options).join(", then ");
 
 function override(options: Options, { rate, rampTo, duration, concurrency, ...others }: Overrides): Options {
   if (rate === undefined && rampTo === undefined && duration === undefined && concurrency === undefined) return { ...options, ...others };

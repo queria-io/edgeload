@@ -1,6 +1,5 @@
 // The contract between the edgeload CLI and the deployed Worker.
 // Both sides import this file; change it only together with both sides.
-import type { Stage as Paced } from "./worker/iteration";
 import type { Wire } from "./worker/stats";
 
 /** A region of AWS, such as "ap-northeast-1". */
@@ -207,6 +206,12 @@ export interface EndpointStatus extends Pick<Totals, "requests" | "errors" | "la
   name: string;
 }
 
+/** The requests of the iterations that started in one stage, from all regions. */
+export interface StageStatus extends Pick<Totals, "requests" | "errors" | "latencyMs"> {
+  /** Such as "10/s to 100/s over 30s". */
+  load: string;
+}
+
 export interface RegionStatus extends Totals {
   /** "local" for the computer that runs the CLI. */
   region: Region | "local";
@@ -227,6 +232,8 @@ export interface RunStatus {
   regions: RegionStatus[];
   /** In the order of their first requests. */
   endpoints: EndpointStatus[];
+  /** One for each stage, in their order. Empty for a run of one stage. */
+  stages: StageStatus[];
 }
 
 /** Response times and throughput between two moments of a run. */
@@ -236,6 +243,36 @@ export interface Point {
   rps: number;
   p50: number | null;
   p95: number | null;
+}
+
+/** A stage of the load with its length in milliseconds. */
+export interface Paced { rate: number; rampTo?: number; durationMs: number }
+
+/** What the user says about a run. */
+export interface About {
+  /** The name of the test. Its runs are kept together. */
+  name: string;
+  /** The name of the scenario, or the URL. */
+  scenario: string;
+  note: string;
+  labels: Record<string, string>;
+  /** When the command started, the same for all its scenarios. */
+  batch: string;
+}
+
+/** A finished run: one line of runs.jsonl. Other tools read it, so fields are only added, never renamed. */
+export interface Run extends About, Totals, Pick<RunStatus, "id" | "options" | "elapsedMs" | "distribution" | "regions" | "endpoints">, Partial<Pick<RunStatus, "stages">> {
+  startedAt: string;
+  endedAt: string;
+  result: string;
+  /** Why it did not end well. */
+  reason?: string;
+  /** Such as "10/s to 200/s over 30s, then 200/s for 2m". */
+  load: string;
+  /** Failed requests / requests (0..1). */
+  errorRate: number;
+  /** The course of the run. */
+  series: Point[];
 }
 
 /** A run that has ended, with its course. */

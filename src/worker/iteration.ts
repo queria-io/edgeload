@@ -1,10 +1,10 @@
 import type { Scenario, Values } from "../config";
-import type { Http } from "../protocol";
+import type { Http, Paced } from "../protocol";
 import { client, type Client } from "./http";
 import { Closed } from "./slots";
 import { error, type Stats } from "./stats";
 
-export interface Stage { rate: number; rampTo?: number; durationMs: number }
+export type Stage = Paced;
 
 /** The part of one of `count` runners. */
 export const share = (stages: Stage[], count: number) =>
@@ -24,6 +24,14 @@ export function iterationsWithin(elapsedMs: number, stages: Stage[], phase = 0) 
   }
   // Without the margin, a rounding error can add an iteration.
   return Math.ceil(started - phase - 1e-9);
+}
+
+/** The stage at `elapsedMs`, when there are several. */
+export function stageAt(elapsedMs: number, stages: Stage[]) {
+  if (stages.length < 2) return undefined;
+  let end = 0;
+  const index = stages.findIndex(({ durationMs }) => elapsedMs < (end += durationMs));
+  return index < 0 ? stages.length - 1 : index;
 }
 
 async function steps(scenario: Scenario, http: Http, values: Values) {

@@ -1,0 +1,113 @@
+---
+title: シナリオを書く
+description: 設定ファイル edgeload.config.ts のシナリオの書き方
+---
+
+シナリオは、1 回のイテレーションで送信するリクエストと、負荷の組み合わせです。設定ファイル `edgeload.config.ts` の `scenarios` に記述します。
+
+## URL だけのシナリオ
+
+`url` を指定すると、その URL に GET リクエストを送信します。
+
+```ts title="edgeload.config.ts"
+import { defineConfig } from "edgeload";
+
+export default defineConfig({
+  name: "shop",
+  scenarios: {
+    items: { url: "https://api.example.com/items", rate: 100, duration: "1m" },
+  },
+});
+```
+
+```bash
+npx edgeload run
+```
+
+- `name`: テストの名前。結果は `results/shop/` に保存
+- `items`: シナリオの名前
+- `rate`、`duration`: 1 秒あたりのイテレーション数と時間。[負荷を上げて限界を調べる](/ja/load)を参照
+- `headers`: リクエストヘッダー。[認証が必要な対象をテストする](/ja/logins)を参照
+- `check`、`pass`: レスポンスの検査と合格条件。[合格条件を決める](/ja/checks)を参照
+
+エディターの補完と型チェックを使うには、`npm install -D edgeload` でインストールします。
+
+## 関数で書くシナリオ
+
+POST や、一連のリクエストを送信するには、`url` の代わりに `run` に関数を記述します。関数 1 回が 1 イテレーションです。
+
+```ts title="edgeload.config.ts"
+import { defineConfig } from "edgeload";
+
+export default defineConfig({
+  name: "shop",
+  hosts: ["api.example.com"],
+  scenarios: {
+    order: {
+      rate: 20,
+      duration: "2m",
+      run: async (http) => {
+        await http.get("https://api.example.com/cart");
+        await http.post("https://api.example.com/orders", JSON.stringify({ item: 1 }), {
+          headers: { "Content-Type": "application/json" },
+        });
+      },
+    },
+  },
+});
+```
+
+- 計測されるのは、`http` で送信したリクエストです
+- `hosts` には、`run` から送信するホストをすべて記述します。`hosts` にないホストへのリクエストは、送信されずにエラーになります
+- メソッドは `http.get` と `http.post` です。その他は `http.request("PUT", url, init)` のように指定します
+
+## レスポンスの利用
+
+`http` のメソッドは、`fetch` と同じ `Response` を返します。接続の失敗やタイムアウトでは例外は発生せず、`ok` が `false` の `Response` が返ります。
+
+```ts
+run: async (http) => {
+  const list = await http.get("https://api.example.com/items");
+  if (!list.ok) return;
+  const { items } = await list.json();
+  await http.get(`https://api.example.com/items/${items[0].id}`);
+},
+```
+
+## テストデータ
+
+同じリクエストだけを送信すると、キャッシュに当たり続けて、実際より速い結果になります。値は `run` の中で選択します。
+
+```ts
+const words = ["tokyo", "osaka", "nagoya"];
+
+// シナリオの中
+run: async (http) => {
+  const word = words[Math.floor(Math.random() * words.length)];
+  await http.get(`https://api.example.com/search?q=${word}`);
+},
+```
+
+## think time
+
+リクエストの間に待機時間を入れるには、`wait` にミリ秒を指定します。待機中に `duration` が終わると、残りのリクエストは送信されません。
+
+```ts
+import { defineConfig, wait } from "edgeload";
+
+// シナリオの中
+run: async (http) => {
+  await http.get("https://api.example.com/items");
+  await wait(5_000);
+  await http.get("https://api.example.com/items/1");
+},
+```
+
+## リダイレクトと Cookie
+
+- リダイレクトには従いません。3xx は成功として集計されます。リダイレクト先をテストする場合は、その URL を指定します
+- Cookie は保持されません。必要な場合は、`Cookie` ヘッダーに指定します
+
+## 複数のシナリオ
+
+`scenarios` に複数のシナリオを記述すると、`edgeload run` が上から順に 1 つずつ実行します。`edgeload run items` のように名前を指定すると、そのシナリオだけを実行します。[複数の条件を比べる](/ja/compare)を参照してください。

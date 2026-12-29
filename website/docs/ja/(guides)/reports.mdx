@@ -1,0 +1,74 @@
+---
+title: 独自のレポートを作る
+description: 設定ファイルの関数で、言語・列・HTML を変えたレポートを作成する方法
+---
+
+設定ファイルの `reports` に、ファイル名と関数を記述します。関数は、テストのすべての実行を古い順に受け取り、レポートを Markdown で返します。edgeload は、テストのたびに `report.md` と同じ場所にファイルを保存します。
+
+`.md` のファイルには Markdown がそのまま、`.html` のファイルには HTML に変換したページが保存されます。
+
+```ts title="edgeload.config.ts"
+import { defineConfig, table, type Run } from "edgeload";
+
+const results: Record<string, string> = { ok: "合格", failed: "不合格", aborted: "中断", stopped: "停止" };
+
+const ja = (runs: Run[]) => `# ${runs[0]?.name} の負荷試験
+
+${table(runs, {
+  日時: (run) => new Date(run.startedAt).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo" }),
+  シナリオ: (run) => run.scenario,
+  負荷: (run) => run.load,
+  結果: (run) => results[run.result] ?? run.result,
+  "p95 (ms)": (run) => (run.latencyMs ? Math.round(run.latencyMs.p95) : "-"),
+  エラー率: (run) => `${(run.errorRate * 100).toFixed(2)}%`,
+})}`;
+
+export default defineConfig({
+  name: "shop",
+  scenarios: { items: { url: "https://api.example.com/items", rate: 10, duration: "30s" } },
+  reports: { "report-ja.md": ja, "report-ja.html": ja },
+});
+```
+
+```markdown title="results/shop/report-ja.md"
+# shop の負荷試験
+
+| 日時 | シナリオ | 負荷 | 結果 | p95 (ms) | エラー率 |
+| --- | --- | --- | --- | --- | --- |
+| 2026/1/1 9:00:00 | items | 10/s for 30s | 合格 | 212 | 0.00% |
+```
+
+## 実行のデータ
+
+1 回の実行は `runs.jsonl` の 1 行で、型は `Run` です。項目は[結果の項目](/ja/result-fields)にあります。最後のコマンドの実行は、`batch` が同じです。
+
+```ts
+const latest = (runs: Run[]) => runs.filter((run) => run.batch === runs.at(-1)?.batch);
+```
+
+`table(rows, columns)` は Markdown の表を返します。列ごとに、見出しと、行からセルの値を返す関数を指定します。
+
+## 言語とロケール
+
+レポートの文言は関数が返すため、どの言語でも記述できます。日時と数値は、例のように `Intl` や `toLocaleString` にロケールを指定して整形します。
+
+## HTML のテンプレート
+
+HTML のレポートの見た目を変えるには、テンプレートのパスを指定します。`{{content}}` はレポート、`{{runs}}` は実行の JSON、`{{title}}` はテストの名前に置き換わります。テンプレート内のスクリプトで、実行のデータからグラフを描画できます。
+
+```html title="template.html"
+<!doctype html>
+<meta charset="utf-8">
+<title>{{title}}</title>
+<main>{{content}}</main>
+<script>
+  const runs = {{runs}};
+  console.log(runs.map((run) => run.latencyMs?.p95));
+</script>
+```
+
+```ts
+reports: { "report.html": { content: ja, template: "template.html" } },
+```
+
+関数が HTML（`<` で始まる文字列）を返した場合は、変換されません。

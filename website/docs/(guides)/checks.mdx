@@ -1,0 +1,60 @@
+---
+title: Setting pass criteria
+description: The verdict of a test with pass, check and abortOnErrorRate
+---
+
+| Setting | What it judges | When it is not met |
+| --- | --- | --- |
+| `pass` | Response times and error rate of the whole run | The scenario fails. The [exit code](/cli#exit-codes) is `1` |
+| `check` | The content of one response | The request counts as a `check_failed` error |
+| `abortOnErrorRate` | The error rate while the test runs | The test stops |
+
+## Thresholds
+
+```ts
+items: {
+  url: "https://api.example.com/items",
+  rate: 50,
+  duration: "1m",
+  pass: { p95: "500ms", errorRate: 0.01 },
+},
+```
+
+The scenario fails when the p95 is above 500 ms or more than 1% of the requests fail. The response times are `p50`, `p75`, `p90`, `p95`, `p99` and `max`.
+
+Without `pass`, a scenario fails only when every request fails or when the run ends early.
+
+## Checking responses
+
+A 4xx or 5xx status counts as an error. For a 200 response with the wrong content, set `check`.
+
+```ts
+items: {
+  url: "https://api.example.com/items",
+  check: async (res) => (await res.json()).items.length > 0,
+  rate: 50,
+  duration: "1m",
+},
+```
+
+When `check` returns `false` or throws, the request counts as a `check_failed` error. In a scenario with `run`, set it for each request.
+
+```ts
+await http.get("https://api.example.com/cart", { check: async (res) => (await res.text()).includes("total") });
+```
+
+- The time of the check is not part of the response time
+- `run` can still read the body that `check` has read
+
+## Stopping early
+
+```ts
+items: {
+  url: "https://api.example.com/items",
+  rate: 50,
+  duration: "10m",
+  abortOnErrorRate: 0.2,
+},
+```
+
+The test stops when more than 20% of the requests fail. The error rate counts once 100 requests are complete.

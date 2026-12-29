@@ -9,10 +9,10 @@ import { MAX_IN_FLIGHT, type Invocation, type Ready, type Slice } from "../lambd
 import { attempts, errorRate } from "../outcome";
 import { CONFIG_MODULE, type AwsRegion, type Hint, type Region, type RunStatus } from "../protocol";
 import { distribution } from "../worker/histogram";
-import { isHint, validate } from "../worker/options";
+import { isHint, stageTexts, validate } from "../worker/options";
 import { point, seriesInterval, type Measured } from "../worker/series";
 import { portion, share } from "../worker/iteration";
-import { add, endpoints, fromWire, stats, totals, type Stats, type Wire } from "../worker/stats";
+import { add, endpoints, fromWire, stages as stagesOf, stats, totals, type Stats, type Wire } from "../worker/stats";
 import { AwsError, zip, type Aws } from "./aws";
 import { confirm } from "./deploy";
 import { normalizeHost, publicHosts } from "./guard";
@@ -376,7 +376,7 @@ export const lambda = (aws: Aws, { dir, config, settings }: Project): Sender => 
       elapsedMs: state === "running" ? Math.min(durationMs, Math.max(0, Date.now() - startedAt)) : measured,
       total: totals(all, measured), distribution: distribution(all.latency),
       regions: regions.map((region, i) => ({ region, runners, ...totals(byRegion[i] ?? stats(), measured) })),
-      endpoints: endpoints(all),
+      endpoints: endpoints(all), stages: stagesOf(all, stageTexts(options)),
     };
   }
 

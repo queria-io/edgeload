@@ -5,7 +5,17 @@ description: インストールから、最初のテスト、設定ファイル�
 
 ## インストール
 
-Node.js 22.19 以降がある場合、インストールは不要です。`npx edgeload` で実行できます。
+<Tabs>
+<Tab title="npx">
+
+Node.js 22.19 以降がある場合、インストールは不要です。実行時に `npx` が edgeload をダウンロードします。
+
+```bash
+npx edgeload --version
+```
+
+</Tab>
+<Tab title="Homebrew">
 
 Node.js がない場合は、macOS と Linux では Homebrew でインストールできます。
 
@@ -13,13 +23,21 @@ Node.js がない場合は、macOS と Linux では Homebrew でインストー�
 brew install udus122/tap/edgeload
 ```
 
-Homebrew を使わない場合は、実行ファイルをダウンロードします。
+</Tab>
+<Tab title="ダウンロード">
+
+Node.js も Homebrew もない場合は、macOS と Linux では実行ファイルをダウンロードします。
 
 ```bash
 curl -L https://github.com/udus122/edgeload/releases/latest/download/edgeload-linux-x64.tar.gz | tar xz edgeload
 ```
 
-`linux-x64` の部分は、環境に合わせて `linux-arm64`、`darwin-arm64`（Apple シリコンの Mac）、`darwin-x64`（Intel の Mac）に変更してください。Linux では glibc 2.28 以降が必要です。Windows 用の実行ファイルはないため、Node.js をインストールして `npx edgeload` を使用してください。
+`linux-x64` の部分は、環境に合わせて `linux-arm64`、`darwin-arm64`（Apple シリコンの Mac）、`darwin-x64`（Intel の Mac）に変更してください。Linux では glibc 2.28 以降が必要です。
+
+</Tab>
+</Tabs>
+
+Windows 用の実行ファイルはないため、Node.js をインストールして `npx edgeload` を使用してください。
 
 以降のコマンドは `npx edgeload` で記載します。Homebrew でインストールした場合は `edgeload`、ダウンロードした場合は `./edgeload` に読み替えてください。
 
@@ -34,8 +52,11 @@ npx edgeload https://edgeload.udus.dev/
 テストが終わると、次のような結果が表示されます。
 
 ```text
+Load: 10/s for 10s (change with -q and -z)
+https://edgeload.udus.dev/
+
 region  requests  req/s  mean  p50  p75  p90  p95  p99  max  errors
-local        100   10.0    25   24   27   31   38   52   61       0
+local        100   10.0    50   35   45   76   93  287  372       0
 (response times in ms)
 ```
 
@@ -44,10 +65,28 @@ local        100   10.0    25   24   27   31   38   52   61       0
 | `requests` | 完了したリクエストの件数 |
 | `req/s` | 1 秒あたりの件数 |
 | `mean`、`max` | レスポンスタイムの平均と最大（ミリ秒） |
-| `p50`〜`p99` | レスポンスタイムのパーセンタイル。`p95` が 38 の場合、95% のリクエストは 38 ミリ秒以内に応答があった |
+| `p50`〜`p99` | レスポンスタイムのパーセンタイル。`p95` が 93 の場合、95% のリクエストは 93 ミリ秒以内に応答があった |
 | `errors` | 失敗したリクエストの件数 |
 
-表の下には、レスポンスタイムの分布がグラフで表示されます。
+表の下には、レスポンスタイムの分布がグラフで表示されます。左の列がレスポンスタイム、次の列がリクエストの件数です。最後の行は、レポートのパスです。レポートには、これまでのすべての実行の結果が入っています。
+
+```text
+Response time
+   37 ms  58  ■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■
+   48 ms  23  ■■■■■■■■■■■■■■■■
+   63 ms   3  ■■
+   82 ms   7  ■■■■■
+  107 ms   4  ■■■
+  139 ms   1  ■
+  182 ms   1  ■
+  237 ms   1  ■
+  309 ms   1  ■
+  372 ms   1  ■
+
+Run done after 10.0s
+
+Report: ~/.edgeload/url/results/edgeload.udus.dev/report.md (data: runs.jsonl)
+```
 
 ## 負荷の変更
 
@@ -57,7 +96,7 @@ local        100   10.0    25   24   27   31   38   52   61       0
 npx edgeload https://edgeload.udus.dev/ -q 20 -z 5s
 ```
 
-このサイトは共用のため、これより大きな負荷はかけないでください。
+このサイトは共用のため、1 秒あたり 50 件より大きな負荷はかけないでください。
 
 ## 過去の結果の表示
 

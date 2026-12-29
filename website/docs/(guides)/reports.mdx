@@ -1,0 +1,74 @@
+---
+title: Making your own reports
+description: Reports in your language, your columns or your HTML, written as a function in the config
+---
+
+`reports` in the config maps a file name to a function. The function gets every run of the test, oldest first, and returns the report as Markdown. After each test, edgeload writes the files beside `report.md`.
+
+A file named `.md` gets the Markdown as it is. A file named `.html` gets it as an HTML page.
+
+```ts title="edgeload.config.ts"
+import { defineConfig, table, type Run } from "edgeload";
+
+const results: Record<string, string> = { ok: "合格", failed: "不合格", aborted: "中断", stopped: "停止" };
+
+const ja = (runs: Run[]) => `# ${runs[0]?.name} の負荷試験
+
+${table(runs, {
+  日時: (run) => new Date(run.startedAt).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo" }),
+  シナリオ: (run) => run.scenario,
+  負荷: (run) => run.load,
+  結果: (run) => results[run.result] ?? run.result,
+  "p95 (ms)": (run) => (run.latencyMs ? Math.round(run.latencyMs.p95) : "-"),
+  エラー率: (run) => `${(run.errorRate * 100).toFixed(2)}%`,
+})}`;
+
+export default defineConfig({
+  name: "shop",
+  scenarios: { items: { url: "https://api.example.com/items", rate: 10, duration: "30s" } },
+  reports: { "report-ja.md": ja, "report-ja.html": ja },
+});
+```
+
+```markdown title="results/shop/report-ja.md"
+# shop の負荷試験
+
+| 日時 | シナリオ | 負荷 | 結果 | p95 (ms) | エラー率 |
+| --- | --- | --- | --- | --- | --- |
+| 2026/1/1 9:00:00 | items | 10/s for 30s | 合格 | 212 | 0.00% |
+```
+
+## The runs
+
+A run is one line of `runs.jsonl`: the type `Run`. [Result fields](/result-fields) lists its fields. The runs of the last command share `batch`:
+
+```ts
+const latest = (runs: Run[]) => runs.filter((run) => run.batch === runs.at(-1)?.batch);
+```
+
+`table(rows, columns)` returns a Markdown table. Each column has its heading and a function that returns the cell of a row.
+
+## Language and locale
+
+The text of the report is yours, so it can be in any language. For dates and numbers, use `Intl` or `toLocaleString` with the locale, as the example does for Japanese.
+
+## HTML template
+
+To change the look of an HTML report, give the path of a template. edgeload replaces `{{content}}` with the report, `{{runs}}` with the runs as JSON, and `{{title}}` with the name of the test. A script in the template can draw charts from the runs.
+
+```html title="template.html"
+<!doctype html>
+<meta charset="utf-8">
+<title>{{title}}</title>
+<main>{{content}}</main>
+<script>
+  const runs = {{runs}};
+  console.log(runs.map((run) => run.latencyMs?.p95));
+</script>
+```
+
+```ts
+reports: { "report.html": { content: ja, template: "template.html" } },
+```
+
+A function that returns HTML itself (text that starts with `<`) is not converted.

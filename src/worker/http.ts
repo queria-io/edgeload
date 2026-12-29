@@ -3,7 +3,7 @@ import type { Http, HttpInit } from "../protocol";
 import { version } from "../../package.json";
 import { record } from "./histogram";
 import type { Slots } from "./slots";
-import { endpointOf, error, type Stats } from "./stats";
+import { endpointOf, error, stageOf, type Stats } from "./stats";
 
 export interface Client {
   slots: Slots;
@@ -14,6 +14,8 @@ export interface Client {
   run: AbortSignal;
   /** Secrets and what `setup` returned. The names of the endpoints are saved, so they leave these out. */
   values?: Values;
+  /** The stage in which the iteration started, when the run has several. */
+  stage?: number;
 }
 
 /** Shorter values, such as "v2", would also match other parts of a path. */
@@ -57,7 +59,8 @@ const endpointName = (method: string, { host, pathname }: URL, several: boolean,
 /** Statuses whose response cannot have a body. */
 const NO_BODY = new Set([101, 103, 204, 205, 304]);
 
-export function client(s: Stats, { slots, allowed, timeoutMs, run, values = {} }: Client) {
+export function client(s: Stats, { slots, allowed, timeoutMs, run, values = {}, stage }: Client) {
+  const ofStage = stage === undefined ? [] : [stageOf(s, stage)];
   const iteration = new AbortController();
   const active = AbortSignal.any([run, iteration.signal]);
   const request: Http["request"] = async (method, input, { name, check, ...init }: HttpInit = {}) => {
@@ -65,8 +68,10 @@ export function client(s: Stats, { slots, allowed, timeoutMs, run, values = {} }
     let url: URL | undefined;
     try { url = new URL(input); } catch { /* Invalid URLs also fail the target check. */ }
     if (!url || !["http:", "https:"].includes(url.protocol) || !allowed.has(url.hostname)) {
-      s.requests++;
-      error(s, "host_not_allowed");
+      for (const one of [s, ...ofStage]) {
+        one.requests++;
+        error(one, "host_not_allowed");
+      }
       return Response.error();
     }
 
@@ -75,7 +80,7 @@ export function client(s: Stats, { slots, allowed, timeoutMs, run, values = {} }
     if (slot) await slot;
     headers.set("User-Agent", `edgeload/${version}`);
     const endpoint = endpointOf(s, name === undefined ? endpointName(method, url, allowed.size > 1, values) : hide(name, values));
-    const both = [s, endpoint];
+    const both = [s, endpoint, ...ofStage];
     const fail = (kind: string) => { for (const one of both) error(one, kind); };
     const timeout = AbortSignal.timeout(timeoutMs);
     const signal = AbortSignal.any(init.signal ? [active, timeout, init.signal] : [active, timeout]);

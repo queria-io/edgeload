@@ -1,4 +1,4 @@
-import { criteria } from "../outcome";
+import { criteria, errorRate } from "../outcome";
 import type { LatencySummary } from "../protocol";
 import { EARLIER, earlierRuns, endpointsOf, lastBatches, type RunRecord } from "./record";
 
@@ -59,10 +59,13 @@ function details(run: RunRecord) {
   const byEndpoint = table(["Endpoint", "Requests", ...COLUMNS.map((key) => `${key} (ms)`), "Errors"], endpoints.map((one) => [
     plain(one.name), integer(one.requests), ...COLUMNS.map((key) => ms(one.latencyMs?.[key])), integer(count(one)),
   ]));
+  const stages = table(["Stage", "Load", "Requests", ...COLUMNS.map((key) => `${key} (ms)`), "Errors"], (run.stages ?? []).map((stage, index) => [
+    String(index + 1), stage.load, integer(stage.requests), ...COLUMNS.map((key) => ms(stage.latencyMs?.[key])), percent(errorRate(stage)),
+  ]));
   const course = table(["Seconds", "p50 (ms)", "p95 (ms)", "Requests per second"], run.series.map((point) => [
     String(Math.round(point.elapsedMs / 1000)), ms(point.p50), ms(point.p95), point.rps.toFixed(1),
   ]));
-  return [`### ${plain(run.scenario)}`, facts.map((fact) => `- ${fact}`).join("\n"), ...(isLocal(run) ? [] : [regions]), ...(endpoints.length ? [byEndpoint] : []), ...(run.series.length ? [course] : [])];
+  return [`### ${plain(run.scenario)}`, facts.map((fact) => `- ${fact}`).join("\n"), ...(isLocal(run) ? [] : [regions]), ...(endpoints.length ? [byEndpoint] : []), ...(run.stages?.length ? [stages] : []), ...(run.series.length ? [course] : [])];
 }
 
 const title = ({ name }: RunRecord) => `# Load test of ${plain(name)}`;

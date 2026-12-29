@@ -5,9 +5,19 @@ description: リクエストを送信するタイミング、レスポンスタ�
 
 ## リクエストの送信
 
-edgeload は、前のイテレーションが終わるのを待たずに、`rate` で指定した頻度で次のイテレーションを開始します。対象の応答が遅くなっても、送信の頻度は下がりません。
+`rate` はオープンモデル（constant arrival rate）です。応答を待たずに、指定した頻度でイテレーションを開始します。対象が遅くなっても頻度は変わりません。`concurrency` はクローズドモデルで、応答を待ってから次を開始します。
 
-同時に送信できるリクエストの数には上限があります。手元の PC では 1,000 件、Cloudflare では Runner 1 つにつき 6 件、AWS Lambda では Runner 1 つにつき 500 件です。上限に達して予定の時刻に開始できなかったイテレーションは、[スキップ](/ja/results#スキップされたイテレーション)されます。
+同時接続数の上限は、次のとおりです。
+
+| 送信元 | 同時接続数 | 理由 |
+| --- | --- | --- |
+| Cloudflare | Runner 1 つにつき 6 | [Workers の制限](https://developers.cloudflare.com/workers/platform/limits/)。変更できません |
+| AWS Lambda | Runner 1 つにつき 500 | [Lambda の制限](https://docs.aws.amazon.com/lambda/latest/dg/gettingstarted-limits.html)で、関数が開けるファイルは 1,024 個。接続 1 本が 1 個を使うため、約半分を既定の上限にしています |
+| 手元の PC | 1,000 | edgeload の既定の上限。OS の制限ではありません |
+
+Runner の数は、`rate` を Runner 1 つあたりの頻度で割って決まります。Cloudflare は 50 RPS（`ratePerRunner` で変更）、Lambda は 200 RPS です。1,000 RPS では、Cloudflare は 20、Lambda は 5 になります。Cloudflare の 50 RPS は、6 接続で応答が約 120 ms 以内の場合の値です。対象がそれより遅い場合は、`ratePerRunner` を下げて Runner を増やしてください。
+
+上限に達して開始できなかったイテレーションは、[スキップ](/ja/results#スキップされたイテレーション)されます。
 
 `duration` が経過すると、新しいイテレーションは開始されません。送信済みのリクエストは、`timeout` まで応答を待ちます。
 
@@ -34,4 +44,4 @@ Cloudflare を使用しているサイトをテストすると、通信が Cloud
 - 複数のシナリオの同時実行
 - 対象のサーバーの CPU やメモリの計測
 
-設計の詳細は、[設計メモ](https://github.com/udus122/edgeload/blob/main/docs/design.md)（英語）にあります。
+設計の詳細は、[設計メモ](https://github.com/udus122/edgeload/blob/main/DESIGN.md)（英語）にあります。

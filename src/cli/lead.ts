@@ -1,9 +1,9 @@
 import { MAX_IN_FLIGHT, type Options, type Placement, type Point, type Readings, type RunnersRequest, type RunStatus, type Started } from "../protocol";
 import { attempts, errorRate } from "../outcome";
 import { distribution } from "../worker/histogram";
-import { isHint, validate } from "../worker/options";
+import { isHint, stageTexts, validate } from "../worker/options";
 import { point, seriesInterval, type Measured } from "../worker/series";
-import { add, endpoints, fromWire, stats, totals, type Stats } from "../worker/stats";
+import { add, endpoints, fromWire, stages as stagesOf, stats, totals, type Stats } from "../worker/stats";
 
 /** How long to wait for the last responses beyond the timeout of a request. */
 const DRAIN_MS = 1_000;
@@ -59,7 +59,7 @@ export async function lead(ask: Ask, id: string, place: Placement, options: Opti
     });
     return {
       id, state: ending?.state ?? "running", reason: ending?.reason, options, startedAt, elapsedMs,
-      total: totals(all, elapsedMs), distribution: distribution(all.latency), regions, endpoints: endpoints(all),
+      total: totals(all, elapsedMs), distribution: distribution(all.latency), regions, endpoints: endpoints(all), stages: stagesOf(all, stageTexts(options)),
     };
   }
 

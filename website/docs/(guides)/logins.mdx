@@ -1,0 +1,95 @@
+---
+title: Testing behind a login
+description: Test APIs that need an API key, an access token or a login
+---
+
+| Authentication | Setting |
+| --- | --- |
+| A header for a test of a URL | `-H` |
+| A fixed value such as an API key | `secrets` and `headers` |
+| A token from a login | `setup` |
+| Several users | `setup` returns a list, and `run` chooses |
+
+## Headers
+
+For a single URL, add headers with `-H`. Their values are not saved.
+
+```bash
+npx edgeload https://api.example.com/items -H "Authorization: Bearer $API_TOKEN"
+```
+
+## API keys
+
+Do not write keys in the config file. List the names of environment variables in `secrets`, and their values are passed to `headers` and to the second argument of `run`.
+
+```ts title="edgeload.config.ts"
+import { defineConfig } from "edgeload";
+
+export default defineConfig({
+  secrets: ["API_KEY"],
+  scenarios: {
+    items: {
+      url: "https://api.example.com/items",
+      headers: ({ API_KEY }) => ({ Authorization: `Bearer ${API_KEY}` }),
+      rate: 100,
+      duration: "1m",
+    },
+  },
+});
+```
+
+```bash
+API_KEY=... npx edgeload run
+```
+
+edgeload does not read `.env` files. Set the environment variables before you run it.
+
+The values are not saved in the results. With `--on cloudflare`, they are stored as secrets of the Worker in your account. With `--on lambda`, they are passed with each invocation and not stored.
+
+## Logins
+
+To log in and get a token before the test, use `setup`. It runs once on your computer before each scenario. Its requests are not measured and can go to any host, even one that is not in `hosts`.
+
+```ts title="edgeload.config.ts"
+import { defineConfig } from "edgeload";
+
+export default defineConfig({
+  hosts: ["api.example.com"],
+  setup: async (env) => {
+    const response = await fetch("https://login.example.com/oauth/token", {
+      method: "POST",
+      body: new URLSearchParams({
+        grant_type: "client_credentials",
+        client_id: env.CLIENT_ID ?? "",
+        client_secret: env.CLIENT_SECRET ?? "",
+      }),
+    });
+    if (!response.ok) throw new Error(`Login failed: HTTP ${response.status}`);
+    return { token: (await response.json()).access_token };
+  },
+  scenarios: {
+    orders: {
+      rate: 100,
+      duration: "1m",
+      run: async (http, { token }) => {
+        await http.get("https://api.example.com/orders", {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+      },
+    },
+  },
+});
+```
+
+The return value of `setup` is passed to `run` and `headers`. It must be an object that can be converted to JSON. The token is not renewed during the test, so it must be valid for longer than the test takes.
+
+## Several users
+
+Get several tokens in `setup` and return them as a list, such as `{ tokens: [...] }`. Pick one for each iteration in `run`:
+
+```ts
+run: async (http, { tokens }) => {
+  const token = tokens[Math.floor(Math.random() * tokens.length)];
+  await http.get("https://api.example.com/orders", { headers: { Authorization: `Bearer ${token}` } });
+},
+```

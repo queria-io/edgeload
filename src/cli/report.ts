@@ -4,6 +4,7 @@ import { csv } from "./csv";
 import { markdown } from "./markdown";
 import { readOptional } from "./project";
 import type { RunRecord } from "./record";
+import { writeReports, type Reports } from "./reports";
 
 export type Format = "md" | "csv" | "json";
 
@@ -39,3 +40,6 @@ export async function writeReport(dir: string, name: string, runs: RunRecord[]) 
   await writeFile(path, `${markdown(runs, runs)}\n`);
   return path;
 }
+
+/** Writes the reports of the config beside it and returns their paths. */
+export const writeOwnReports = (dir: string, name: string, reports: Reports, runs: RunRecord[]) => writeReports(reports, folder(dir, name), dir, runs);

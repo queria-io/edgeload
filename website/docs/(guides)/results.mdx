@@ -1,0 +1,101 @@
+---
+title: Reading the results
+description: The structure of the results, how to read the report, and output as CSV or JSON
+---
+
+## Structure
+
+| Unit | What it is | Where it is kept |
+| --- | --- | --- |
+| Test | `name` of the config. It keeps the runs together | `results/<name>/` |
+| Command | One `edgeload run`. Its runs share `batch` | |
+| Run | The result of one scenario | One line of `runs.jsonl` |
+| Stage | One of `stages`. A part of a run | `stages` in the line |
+
+| File | Content |
+| --- | --- |
+| `runs.jsonl` | Every run, as one line of JSON. See [Result fields](/result-fields) |
+| `report.md` | The report in Markdown, made from `runs.jsonl` |
+
+- A test of a URL without a config is kept in `~/.edgeload/url/results/<host>/`
+- Request headers, response bodies and the values of `secrets` are not kept. You can commit `results/` to Git
+
+## Report
+
+```markdown title="results/shop/report.md"
+# Load test of shop
+
+Latest test: 2026-12-27 08:40 UTC, added an index
+
+| Scenario | Result | p95 (ms) | Earlier | Errors | Earlier |
+| --- | --- | --- | --- | --- | --- |
+| items | p95 is 212 ms (earlier runs: 455–480 ms) | 212 | 455–480 | 0.00% | 0.00% |
+```
+
+- The first table is the result of the last command
+- `Earlier` is the lowest and the highest value of the earlier runs, up to 5, of the same scenario with the same load and regions
+- Below it are all runs, and the details of the last command: the kinds of errors, the endpoints, the stages and the course of the response times
+
+Response times differ from run to run, and from your computer they include its network. To see the effect of a change, run 2 or 3 times and look whether the result is outside the earlier range.
+
+## Notes and labels
+
+```bash
+npx edgeload run --note "added an index" --label version=1.4.2
+```
+
+`--note` and `--label` are kept with the run.
+
+## Results by endpoint
+
+A scenario that sends to several endpoints has a line for each.
+
+```text
+endpoint          requests  mean  p50  p75  p90  p95  p99  max  errors
+GET /cart             2400    18   17   20   24   28   41   66       0
+POST /orders          2400    62   58   71   88  104  151  203       3
+```
+
+- Numbers, UUIDs and long hexadecimal values in a path become `{id}`, and the query is left out: `/items/1` and `/items/2?page=2` are `GET /items/{id}`
+- To group other paths, give the request a `name`
+- A value of `secrets` or `setup` in a path shows as its name, such as `/bot{API_KEY}/send`. Values shorter than 8 characters are not replaced, so give a `name`
+- Up to 50 endpoints are counted one by one. The rest is `other endpoints`
+
+```ts
+await http.get(`https://api.example.com/users/${user}`, { name: "GET /users/{user}" });
+```
+
+## Skipped iterations
+
+`iterations were skipped` means that the load was lower than set: iterations could not start on time because the open connections reached their limit. [How it works](/how-it-works) lists the limits.
+
+- From your computer: lower `rate`, or [send from several regions](/cloud)
+- With `--on`: run again with the `--rate-per-runner` that the result shows
+
+## Output
+
+```bash
+npx edgeload report            # Markdown
+npx edgeload report --last 5   # the last 5 commands
+npx edgeload report --csv      # CSV
+npx edgeload report --json     # one run on each line, as JSON
+npx edgeload report https://api.example.com/items   # a test of a URL
+```
+
+`edgeload report` prints the saved results. It sends no requests.
+
+`edgeload run` takes `--md`, `--csv` and `--json` too. The results go to standard output, the progress and the messages to standard error.
+
+```bash
+npx edgeload run --json | jq '.latencyMs.p95'
+```
+
+In a pipe, the last command decides the exit code, also when edgeload fails. Run `set -o pipefail` first where the exit code matters, as in CI.
+
+`runs.jsonl` can be queried as it is, for example with [DuckDB](https://duckdb.org/).
+
+```sql
+SELECT startedAt, scenario, note, latencyMs.p95, errorRate
+FROM 'results/shop/runs.jsonl'
+ORDER BY startedAt;
+```

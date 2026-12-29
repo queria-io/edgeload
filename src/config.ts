@@ -1,6 +1,12 @@
-import type { Check, Http, Options } from "./protocol.js";
+import type { Check, Http, Options, Run } from "./protocol.js";
 
-export type { Check, Http, HttpInit, Options, Pass, Region, Stage } from "./protocol.js";
+export type { Check, Http, HttpInit, Options, Pass, Region, Run, Stage } from "./protocol.js";
+
+/** Your own destination for the results. `runs` are those of this command, `all` every run of the test, oldest first. */
+export type SendRuns = (runs: Run[], more: { all: Run[]; missing: string[] }) => unknown;
+
+/** The text of a report from all runs of the test, oldest first. Markdown becomes HTML in a file named `.html`. */
+export type Report = (runs: Run[]) => string | Promise<string>;
 
 /** The environment variables named by `secrets` and what `setup` returned. */
 export type Values = Record<string, any>;
@@ -56,7 +62,14 @@ export interface Config {
     github?: Record<string, never>;
     /** Default for `site`: DD_SITE, or datadoghq.com. */
     datadog?: { site?: string };
+    /** Any other name: your own function, for `--send=<name>`. */
+    [name: string]: object | SendRuns | undefined;
   };
+  /**
+   * Your own reports by file name, such as `"report-ja.md"` or `"report.html"`, written beside report.md after each test.
+   * With `template`, the HTML file at that path gets the report in place of `{{content}}` and the runs as JSON in place of `{{runs}}`.
+   */
+  reports?: Record<string, Report | { content: Report; template: string }>;
   /** How long to wait between two scenarios, such as "30s", so that the target recovers. */
   pause?: string;
   /** The scenarios by name. `edgeload run` runs them in this order. */
@@ -65,6 +78,13 @@ export interface Config {
 
 /** Pauses an iteration, like a user who reads a page. */
 export const wait = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); });
+
+/** A Markdown table of `rows`. Each column has its heading and what it shows of a row. */
+export function table<Row>(rows: Row[], columns: Record<string, (row: Row) => unknown>) {
+  const line = (cells: unknown[]) => `| ${cells.map((cell) => String(cell ?? "").replace(/\s+/g, " ").replace(/\|/g, "\\|")).join(" | ")} |`;
+  const names = Object.keys(columns);
+  return [line(names), line(names.map(() => "---")), ...rows.map((row) => line(Object.values(columns).map((cell) => cell(row))))].join("\n");
+}
 
 /** Gives your editor the types of the config. */
 export const defineConfig = (config: Config) => config;
