@@ -72,7 +72,7 @@ it("adds each run to the others of the test and compares it with the one before"
   expect(report).toMatch(/\| before \|.*\n.*version=2/);
   // For a terminal: the details of one command, and one line for each run of several.
   expect(text(lastBatches(runs, 1), runs)).toMatch(/^a\|b {2}10\/s for 1s {2}.* UTC {2}with "index", v2\n\nregion +requests.*\nlocal +10 [\s\S]*\np95 is [\d.,]+ ms \(earlier run: [\d.,]+ ms\)$/);
-  expect(text(runs, runs)).toMatch(/^id +scenario +load +result +requests +req\/s +p50 +p95 +errors\n\d{8}-\d{6} +a\|b +10\/s for 1s +ok +10 .*\n.*\n\(response times in ms\)$/);
+  expect(text(runs, runs)).toMatch(/^id +scenario +load +result +requests +req\/s +p50 +p95 +errors +note\n\d{8}-\d{6} +a\|b +10\/s for 1s +ok +10 .* before\n.* with "index", v2\n\(response times in ms\)$/);
   // A run is found by the ID of its command and by its labels.
   const [, last] = runs;
   expect(batchId("2026-12-29T01:30:00.123Z")).toBe("20261229-013000");

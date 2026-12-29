@@ -7,13 +7,19 @@ const time = (at: string) => `${at.slice(0, 16).replace("T", " ")} UTC`;
 const p = (run: RunRecord, key: "p50" | "p95") => run.latencyMs ? Math.round(run.latencyMs[key]).toLocaleString("en-US") : "-";
 
 /** One line for each run. */
-const summary = (shown: RunRecord[]) => align([
-  ["id", "scenario", "load", "result", "requests", "req/s", "p50", "p95", "errors"],
-  ...shown.map((run) => [
-    batchId(run.batch), run.scenario, run.load, run.result, run.requests.toLocaleString("en-US"), run.achievedRps.toFixed(1),
-    p(run, "p50"), p(run, "p95"), `${(100 * errorRate(run)).toFixed(2)}%`,
-  ]),
-], 4);
+const summary = (shown: RunRecord[]) => {
+  const lines = align([
+    ["id", "scenario", "load", "result", "requests", "req/s", "p50", "p95", "errors"],
+    ...shown.map((run) => [
+      batchId(run.batch), run.scenario, run.load, run.result, run.requests.toLocaleString("en-US"), run.achievedRps.toFixed(1),
+      p(run, "p50"), p(run, "p95"), `${(100 * errorRate(run)).toFixed(2)}%`,
+    ]),
+  ], 4);
+  // After the numbers, as a note can be long.
+  const width = Math.max(...lines.map((line) => line.length));
+  const notes = ["note", ...shown.map(({ note }) => note)];
+  return shown.some(({ note }) => note) ? lines.map((line, i) => `${line.padEnd(width)}  ${notes[i]}`.trimEnd()) : lines;
+};
 
 /** The tables of one run, as at the end of the test. */
 const details = (run: RunRecord, runs: RunRecord[]) => [
