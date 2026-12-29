@@ -61,6 +61,9 @@ async function fakeLambda(request: Request, region: string): Promise<Response> {
 }
 
 let role = false;
+let policy = false;
+/** How many times EC2 still answers with a network interface of the functions. */
+let interfaces = 0;
 async function fakeAws(request: Request): Promise<Response> {
   const { hostname, pathname } = new URL(request.url);
   const region = /^lambda\.(.+)\.amazonaws\.com$/.exec(hostname)?.[1];
@@ -68,12 +71,20 @@ async function fakeAws(request: Request): Promise<Response> {
     calls.push(`${request.method} ${region} ${pathname.split("/").at(-1)}`);
     return fakeLambda(request, region);
   }
+  if (/^ec2\./.test(hostname)) {
+    const params = new URLSearchParams(await request.text());
+    calls.push(params.get("Action") ?? "");
+    if (params.get("Filter.1.Value.1") !== "AWS Lambda VPC ENI-edgeload-shop") return new Response("<networkInterfaceSet/>");
+    return new Response(interfaces-- > 0 ? "<networkInterfaceId>eni-0a1</networkInterfaceId>" : "<networkInterfaceSet/>");
+  }
   if (hostname === "sts.amazonaws.com") return new Response("<Account>123456789012</Account>");
   if (hostname === "iam.amazonaws.com") {
     const action = new URLSearchParams(await request.text()).get("Action") ?? "";
     if (action === "ListAccountAliases") return new Response("<AccountAliases><member>example</member></AccountAliases>");
     calls.push(action);
     if (action === "GetRole" && !role) return new Response("<Code>NoSuchEntity</Code>", { status: 404 });
+    if (action === "GetRolePolicy" && !policy) return new Response("<Code>NoSuchEntity</Code>", { status: 404 });
+    policy = action === "PutRolePolicy" || (policy && action !== "DeleteRolePolicy");
     role = action !== "DeleteRole";
     return new Response("<Arn>arn:aws:iam::123456789012:role/edgeload-shop</Arn>");
   }
@@ -86,6 +97,8 @@ beforeEach(async () => {
   calls = [];
   configured = [];
   role = false;
+  policy = false;
+  interfaces = 0;
   limit = 1_000;
   invoke = () => undefined;
   target = () => new Response("ok");
@@ -234,8 +247,14 @@ it("sends from inside a VPC to a host with a private address", async () => {
   await writeFile(file, `export default { name: "shop", scenarios: { a: { url: "https://shop.test/", rate: 4, duration: "5s" } } };`);
   await deployLambda(api, await openProject(file), ["ap-northeast-1"], true);
   expect(configured.at(-1)).toMatchObject({ VpcConfig: { SubnetIds: [], SecurityGroupIds: [] } });
-  await undeployLambda(api, opened, []);
-  expect(calls).toContain("DeleteRolePolicy");
+  // The role stays while Lambda still has network interfaces, which it deletes with the permissions of the role.
+  interfaces = 1;
+  await expect(undeployLambda(api, opened, [], { forMs: 0 })).rejects.toThrow("the role edgeload-shop stays");
+  expect(functions.size).toBe(0);
+  expect(calls).not.toContain("DeleteRole");
+  interfaces = 2;
+  await undeployLambda(api, opened, [], { everyMs: 1 });
+  expect(calls.slice(-5)).toEqual(["DescribeNetworkInterfaces", "DescribeNetworkInterfaces", "DeleteRolePolicy", "DetachRolePolicy", "DeleteRole"]);
 }, 30_000);
 
 it("uses the role of the config and leaves IAM alone", async () => {

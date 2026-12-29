@@ -72,7 +72,8 @@ npx edgeload run --on lambda
 - The target can have an internal name or an IP address.
 - The security group must allow outgoing connections to the target, and the target must accept connections from the security group.
 - A function in a VPC reaches the internet only through a NAT gateway. With one, the requests come from its IP address, so you can also test hosts that only accept certain addresses.
-- The first run in a VPC takes a minute or two, while AWS creates the network interfaces.
+- The first run in a VPC takes a few minutes, while AWS creates the network interfaces.
+- `edgeload delete --on lambda` deletes the functions, waits until AWS has deleted the network interfaces, and then deletes the role. The wait takes up to 20 minutes, because AWS deletes the network interfaces with the permissions of the role. If you stop the command, run it again later to delete the role.
 
 In a VPC, the role of the functions needs permission to create network interfaces. edgeload gives the role it creates only these permissions. The functions write no logs.
 
@@ -124,12 +125,12 @@ This is an estimate, so check the [current prices](https://aws.amazon.com/lambda
 }
 ```
 
-With `lambda.vpc`, add `iam:PutRolePolicy` and `iam:DeleteRolePolicy` to the second statement, and this statement:
+With `lambda.vpc`, add `iam:PutRolePolicy`, `iam:GetRolePolicy` and `iam:DeleteRolePolicy` to the second statement, and this statement:
 
 ```json
 {
   "Effect": "Allow",
-  "Action": ["ec2:DescribeSecurityGroups", "ec2:DescribeSubnets", "ec2:DescribeVpcs", "ec2:GetSecurityGroupsForVpc"],
+  "Action": ["ec2:DescribeSecurityGroups", "ec2:DescribeSubnets", "ec2:DescribeVpcs", "ec2:GetSecurityGroupsForVpc", "ec2:DescribeNetworkInterfaces"],
   "Resource": "*"
 }
 ```
