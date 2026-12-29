@@ -1,0 +1,57 @@
+---
+title: 合格条件を決める
+description: テストの合否を決める条件と、レスポンスの内容の検証
+---
+
+## レスポンスタイムとエラー率の上限
+
+シナリオの `pass` に、レスポンスタイムとエラー率の上限を指定します。
+
+```ts
+items: {
+  url: "https://api.example.com/items",
+  rate: 50,
+  duration: "1m",
+  pass: { p95: "500ms", errorRate: 0.01 },
+},
+```
+
+この例では、p95 が 500 ミリ秒を超えるか、エラー率が 1% を超えると不合格になります。レスポンスタイムの上限は、`p50`、`p75`、`p90`、`p95`、`p99`、`max` に指定できます。
+
+合否は、テスト全体の結果で判定されます。不合格のシナリオがあると、コマンドの[終了コード](/ja/cli#終了コード)が `1` になります。`pass` を指定しない場合は、すべてのリクエストが失敗したときなどに不合格になります。
+
+## レスポンスの検証
+
+ステータスコードが 4xx または 5xx のレスポンスは、エラーとして集計されます。ステータスコードが 200 でも内容が正しくない場合をエラーにするには、`check` を指定します。
+
+```ts
+items: {
+  url: "https://api.example.com/items",
+  check: async (res) => (await res.json()).items.length > 0,
+  rate: 50,
+  duration: "1m",
+},
+```
+
+`check` が `false` を返すか例外が発生すると、そのリクエストは `check_failed` エラーになります。`run` を使うシナリオでは、リクエストごとに指定します。
+
+```ts
+await http.get("https://api.example.com/cart", { check: async (res) => (await res.text()).includes("total") });
+```
+
+検証にかかった時間は、レスポンスタイムに含まれません。`check` でレスポンスの本文を読み取っても、`run` の中でもう一度読み取れます。
+
+## テストの中断
+
+エラーが増えたときにテストを途中で止めるには、`abortOnErrorRate` を指定します。
+
+```ts
+items: {
+  url: "https://api.example.com/items",
+  rate: 50,
+  duration: "10m",
+  abortOnErrorRate: 0.2,
+},
+```
+
+この例では、エラー率が 20% を超えるとテストを中断します。判定は、リクエストが 100 件完了してから始まります。

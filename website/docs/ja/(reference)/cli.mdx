@@ -10,7 +10,7 @@ description: コマンド、オプション、終了コードの一覧
 | `edgeload <url>` | 指定した URL をテスト |
 | `edgeload init [dir] [url]` | `edgeload.config.ts` を作成 |
 | `edgeload run [name ...]` | 指定したシナリオを実行。省略時はすべてのシナリオ |
-| `edgeload report [url]` | 過去のテストの[レポート](/ja/results)を出力 |
+| `edgeload report [url]` | 過去のテストの[結果を読む](/ja/results)を出力 |
 | `edgeload deploy --on <実行環境>` | `--on` で使用する Worker や関数を作成または更新。テストは実行しない |
 | `edgeload delete --on <実行環境>` | `--on` のために作成したものをアカウントから削除 |
 
@@ -31,7 +31,7 @@ description: コマンド、オプション、終了コードの一覧
 | `--pause 30s` | シナリオの間に待つ時間 |
 | `--config` | 設定ファイルのパス。既定値は、カレントディレクトリから親ディレクトリへ順に検索して最初に見つかった `edgeload.config.ts` |
 | `--md`, `--csv`, `--json` | 結果だけを Markdown、CSV、[JSON Lines](/ja/results#他のコマンドとの連携) で標準出力に出力 |
-| `--send` | 結果を `slack`、`github`、`github:<番号>`、`datadog` に送信。省略すると、設定ファイルのすべての送信先に送信。[結果の共有](/ja/sharing)を参照。複数指定可 |
+| `--send` | 結果を `slack`、`github`、`github:<番号>`、`datadog` に送信。省略すると、設定ファイルのすべての送信先に送信。[結果を送る](/ja/sharing)を参照。複数指定可 |
 | `--version`、`--help` | バージョン、使い方を表示 |
 | `--last` | 出力するテストの数（最新から）。`report` のみ |
 | `--on cloudflare`、`--on lambda` | [複数のリージョン](/ja/cloud)から送信 |

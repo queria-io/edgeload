@@ -17,7 +17,8 @@ The config file is `edgeload.config.ts`. The extensions `.js`, `.mts` and `.mjs`
 | `pause` | Time to wait between two scenarios, such as `"30s"`. `--pause` replaces it |
 | `secrets` | Names of environment variables to pass to `run` and `headers` |
 | `setup` | Function that runs on your computer before each scenario |
-| `send` | Destinations for `--send`: `slack: { webhook }`, `github: {}`, `datadog: { site }`. See [Sharing results](/sharing#destinations-in-the-config) |
+| `send` | Destinations for `--send`: `slack: { webhook }`, `github: {}`, `datadog: { site }`. See [Sending the results](/sharing#destinations-in-the-config) |
+| `reports` | Your own reports: file names and functions that return Markdown, or `{ content, template }` for an HTML template. See [Making your own reports](/reports) |
 
 ## Scenario
 

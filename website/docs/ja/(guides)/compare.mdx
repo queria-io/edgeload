@@ -1,0 +1,41 @@
+---
+title: 複数の条件を比べる
+description: 複数のシナリオを順番に実行し、シナリオごとに結果と合否を出す方法
+---
+
+`edgeload run` は、設定ファイルのシナリオを上から順に 1 つずつ実行します。シナリオはそれぞれ独立した実行で、`runs.jsonl` の 1 行、レポートの 1 行、合否 1 つになります。最後に比較の表が表示されます。
+
+```ts title="edgeload.config.ts"
+import { defineConfig } from "edgeload";
+
+const url = "https://api.example.com/items";
+
+export default defineConfig({
+  name: "shop",
+  pause: "30s",
+  scenarios: {
+    "rate-50": { url, rate: 50, duration: "1m" },
+    "rate-100": { url, rate: 100, duration: "1m" },
+    "rate-200": { url, rate: 200, duration: "1m" },
+  },
+});
+```
+
+`pause` はシナリオの間の待機時間で、テスト対象が回復する時間を取ります。1 回だけ指定する場合は `--pause 30s` を使用します。
+
+## シナリオと stages の使い分け
+
+| | 複数のシナリオ | 1 つのシナリオの `stages` |
+| --- | --- | --- |
+| 負荷 | シナリオの間で途切れる | 途切れずに続く |
+| 結果 | シナリオごとに 1 つと、比較の表 | 1 つ。段階ごとの行が付く |
+| 合否（`pass`） | シナリオごと | 実行全体で 1 つ |
+| 用途 | 負荷・エンドポイント・バージョンの比較 | 遅くなるまで負荷を上げる |
+
+`stages` は[負荷を上げて限界を調べる](/ja/load)で説明します。
+
+## オプション
+
+- `edgeload run rate-100`: 指定したシナリオだけを実行
+- `--fail-fast`: 最初に不合格になった時点で終了
+- `--note "修正後"`、`--label version=1.2`: 実行に印を付け、レポートで区別

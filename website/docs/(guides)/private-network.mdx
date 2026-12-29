@@ -1,0 +1,40 @@
+---
+title: Testing hosts on a private network
+description: Send the load from your computer or from AWS Lambda in a VPC to hosts that are not on the public internet
+---
+
+| Sender | Reaches | Load |
+| --- | --- | --- |
+| Your computer (no `--on`) | What the computer reaches: `localhost`, a VPN, the office network | One computer |
+| AWS Lambda in a VPC (`--on lambda`) | What the subnets reach: internal load balancers, private IP addresses | Several functions |
+| Cloudflare Workers | Public hosts only | |
+
+## From AWS Lambda in a VPC
+
+Set the subnets and the security groups of the VPC in the config. The functions send from inside the VPC.
+
+```ts title="edgeload.config.ts"
+import { defineConfig } from "edgeload";
+
+export default defineConfig({
+  name: "orders",
+  lambda: {
+    vpc: {
+      "ap-northeast-1": { subnets: ["subnet-0a1b2c3d", "subnet-4e5f6a7b"], securityGroups: ["sg-0a1b2c3d"] },
+    },
+  },
+  scenarios: {
+    items: { url: "http://orders.internal/items", rate: 50, duration: "1m" },
+  },
+});
+```
+
+```bash
+npx edgeload run --on lambda
+```
+
+- The security group must allow the requests to the target, and the target must allow connections from the security group
+- edgeload creates the functions and their role with your own AWS credentials. [AWS Lambda](/lambda#required-permissions) lists the permissions
+- Without permission to create IAM roles, name an existing role with `lambda.role`. edgeload then creates nothing in IAM
+
+[AWS Lambda](/lambda#sending-from-inside-a-vpc) has the details: NAT gateways, the first run, and what `edgeload delete` removes.

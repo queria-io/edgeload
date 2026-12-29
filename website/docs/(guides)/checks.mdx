@@ -1,0 +1,57 @@
+---
+title: Setting pass criteria
+description: Decide when a test fails, and check the content of responses
+---
+
+## Limits for response times and errors
+
+Set the limits of a scenario in `pass`:
+
+```ts
+items: {
+  url: "https://api.example.com/items",
+  rate: 50,
+  duration: "1m",
+  pass: { p95: "500ms", errorRate: 0.01 },
+},
+```
+
+This scenario fails when p95 is above 500 ms or the error rate is above 1%. For response times, you can set `p50`, `p75`, `p90`, `p95`, `p99` and `max`.
+
+The limits apply to the results of the whole test. If a scenario fails, the [exit code](/cli#exit-codes) of the command is `1`. Without `pass`, a scenario fails only in cases such as when every request failed.
+
+## Checking responses
+
+A response with a 4xx or 5xx status counts as an error. To also count a response with status 200 but the wrong content, set `check`:
+
+```ts
+items: {
+  url: "https://api.example.com/items",
+  check: async (res) => (await res.json()).items.length > 0,
+  rate: 50,
+  duration: "1m",
+},
+```
+
+If `check` returns `false` or throws, the request counts as the error `check_failed`. In a scenario with `run`, pass it with the request:
+
+```ts
+await http.get("https://api.example.com/cart", { check: async (res) => (await res.text()).includes("total") });
+```
+
+The time `check` takes is not part of the response time. After `check` has read the body, `run` can still read it.
+
+## Stopping a test early
+
+To stop a test when errors increase, set `abortOnErrorRate`:
+
+```ts
+items: {
+  url: "https://api.example.com/items",
+  rate: 50,
+  duration: "10m",
+  abortOnErrorRate: 0.2,
+},
+```
+
+This test stops when the error rate is above 20%. It is checked once 100 requests are complete.

@@ -1,0 +1,120 @@
+---
+title: シナリオを書く
+description: 設定ファイルの書き方と、複数のリクエストからなるシナリオ
+---
+
+シナリオは、送信するリクエストと負荷の組み合わせです。設定ファイル `edgeload.config.ts` に、1 つ以上のシナリオを記述します。
+
+```ts title="edgeload.config.ts"
+import { defineConfig } from "edgeload";
+
+export default defineConfig({
+  name: "shop",
+  scenarios: {
+    items: { url: "https://api.example.com/items", rate: 100, duration: "1m" },
+    top: { url: "https://api.example.com/", rate: 20, duration: "30s" },
+  },
+});
+```
+
+`name` はテストの名前で、結果は `results/shop/` に保存されます。`items` と `top` はシナリオの名前です。`rate` は 1 秒あたりの回数、`duration` は時間です。詳しくは[負荷を上げて限界を調べる](/ja/load)で説明します。
+
+## 実行
+
+```bash
+npx edgeload run          # すべてのシナリオ
+npx edgeload run items    # items だけ
+```
+
+シナリオは、上から順番に 1 つずつ実行されます。同時には実行されません。途中のシナリオが失敗しても、残りは実行されます。失敗した時点で終了するには、`--fail-fast` を指定します。`Ctrl+C` を押すと、実行中のシナリオを停止して終了します。
+
+シナリオの間にテスト対象が回復する時間を取るには、設定ファイルに `pause` を指定します。1 回の実行だけ変える場合は `--pause` を指定します。
+
+```bash
+npx edgeload run --pause 30s
+```
+
+エディターで補完と型チェックを使うには、プロジェクトに edgeload をインストールします。
+
+```bash
+npm install -D edgeload
+```
+
+## 関数で書くシナリオ
+
+`url` を指定したシナリオは、その URL に GET リクエストを送信します。POST リクエストを送信する場合や、複数のリクエストを順番に送信する場合は、`url` の代わりに `run` に関数を記述します。
+
+```ts title="edgeload.config.ts"
+import { defineConfig } from "edgeload";
+
+export default defineConfig({
+  name: "shop",
+  hosts: ["api.example.com"],
+  scenarios: {
+    order: {
+      rate: 20,
+      duration: "2m",
+      run: async (http) => {
+        await http.get("https://api.example.com/cart");
+        await http.post("https://api.example.com/orders", JSON.stringify({ item: 1 }), {
+          headers: { "Content-Type": "application/json" },
+        });
+      },
+    },
+  },
+});
+```
+
+`http` で送信したリクエストが計測されます。`hosts` には、`run` から送信するホストをすべて記述します。`hosts` にないホストへのリクエストは送信されず、エラーになります。
+
+### レスポンスの利用
+
+`http.get` と `http.post` は、`fetch` と同じ `Response` を返します。次の例では、一覧から取得した ID を使って、詳細をリクエストします。
+
+```ts
+run: async (http) => {
+  const list = await http.get("https://api.example.com/items");
+  if (!list.ok) return;
+  const { items } = await list.json();
+  await http.get(`https://api.example.com/items/${items[0].id}`);
+},
+```
+
+接続の失敗やタイムアウトでも、例外は発生しません。`ok` が `false` の `Response` が返ります。
+
+### リクエストごとに異なる値
+
+同じリクエストだけを送信すると、対象のキャッシュによって、実際の利用時より速い結果になることがあります。値を変えるには、`run` の中で選択します。
+
+```ts
+const words = ["tokyo", "osaka", "nagoya"];
+
+// シナリオの中
+run: async (http) => {
+  const word = words[Math.floor(Math.random() * words.length)];
+  await http.get(`https://api.example.com/search?q=${word}`);
+},
+```
+
+### 待機時間
+
+ページを読む時間などを再現するには、`wait` に待機時間をミリ秒で指定します。
+
+```ts
+import { defineConfig, wait } from "edgeload";
+
+// シナリオの中
+run: async (http) => {
+  await http.get("https://api.example.com/items");
+  await wait(5_000);
+  await http.get("https://api.example.com/items/1");
+},
+```
+
+待機中にテストの時間が終わった場合、残りのリクエストは送信されません。
+
+### リダイレクトと Cookie
+
+リダイレクトには従いません。3xx のレスポンスは、成功したリクエストとして集計されます。リダイレクト先をテストする場合は、その URL を指定してください。
+
+Cookie は自動では送信されません。必要な場合は、`Cookie` ヘッダーに指定してください。

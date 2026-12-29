@@ -1,10 +1,10 @@
 import type { Scenario, Values } from "../config";
-import type { Http } from "../protocol";
+import type { Http, Paced } from "../protocol";
 import { client, type Client } from "./http";
 import { Closed } from "./slots";
 import { error, type Stats } from "./stats";
 
-export interface Stage { rate: number; rampTo?: number; durationMs: number }
+export type Stage = Paced;
 
 /** The part of one of `count` runners. */
 export const share = (stages: Stage[], count: number) =>

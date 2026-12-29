@@ -1,0 +1,124 @@
+---
+title: Sending the results
+description: Send the results to Slack, GitHub, Datadog, or your own destination such as a spreadsheet
+---
+
+`--send` sends the results of a test to Slack, a GitHub pull request or Datadog. Without it, nothing is sent.
+
+```bash
+npx edgeload run --send slack
+npx edgeload run --send github --send datadog
+npx edgeload report --send slack   # the latest saved results
+```
+
+Set the keys in environment variables:
+
+| Destination | Environment variables |
+| --- | --- |
+| `slack` | `SLACK_WEBHOOK_URL` |
+| `github` | `GITHUB_TOKEN`, not needed if you are signed in with the [GitHub CLI](https://cli.github.com/) |
+| `datadog` | `DD_API_KEY`, and `DD_SITE` if it is not `datadoghq.com` |
+
+If an environment variable is missing, the command stops before the test starts. If sending fails after the test, edgeload prints a warning. The [exit code](/cli#exit-codes) depends only on the test.
+
+## Slack
+
+Create an [incoming webhook](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/) and set `SLACK_WEBHOOK_URL` to its URL. You choose the channel when you create the webhook. To use different channels for different tests, create a webhook for each channel and choose one in each [config](#destinations-in-the-config).
+
+The message looks like this:
+
+```text
+Load test of shop (add an index)
+✅ items: p95 is 212 ms (earlier runs: 455–480 ms)
+      50/s for 1m, 3,000 requests, p95 212 ms, errors 0.00%
+```
+
+If a scenario has several endpoints, the 5 with the slowest p95 are listed too.
+
+## Pull request comment
+
+`--send github` posts the result of each scenario as a comment, with the [report](/results#reading-the-report) folded below it. Later runs update that comment.
+
+| Where it runs | Pull request |
+| --- | --- |
+| GitHub Actions | The one that started the workflow |
+| Your computer | The one of the current branch, found with the GitHub CLI |
+| `--send github:123` | Number 123 |
+
+[CI](/ci#running-on-pull-requests) has an example workflow for GitHub Actions.
+
+## Datadog
+
+Set `DD_API_KEY` to an [API key](https://docs.datadoghq.com/account_management/api-app-keys/). For [sites](https://docs.datadoghq.com/getting_started/site/) other than `datadoghq.com`, set `DD_SITE` too, such as `ap1.datadoghq.com`.
+
+Each scenario sends one value for each metric, at the time it ended:
+
+| Metric | Description |
+| --- | --- |
+| `edgeload.response_time.p95` | Response time in milliseconds. Also `min`, `mean`, `p50`, `p75`, `p90`, `p99` and `max` |
+| `edgeload.endpoint.response_time.p95` | The same for each endpoint, with the tag `endpoint`, if there are several |
+| `edgeload.requests`, `edgeload.requests_per_second` | Number of requests, and requests per second |
+| `edgeload.errors` | Number of errors, with the tag `kind` |
+| `edgeload.error_rate` | Share of failed requests (0 to 1) |
+
+The tags are `test`, `scenario`, `result` and your `--label`s. Datadog does not take results older than one hour.
+
+## Destinations in the config
+
+If you list the destinations in `send` in the config, you can use `--send` without a name:
+
+```ts title="edgeload.config.ts"
+import { defineConfig } from "edgeload";
+
+export default defineConfig({
+  name: "shop",
+  scenarios: { /* ... */ },
+  send: {
+    slack: { webhook: "SLACK_URL_PERF" },
+    github: {},
+    datadog: { site: "ap1.datadoghq.com" },
+  },
+});
+```
+
+```bash
+npx edgeload run --send
+```
+
+`webhook` is the name of the environment variable that has the URL of the webhook. Do not write the URL itself in the config.
+
+## Your own destination
+
+A function in `send` of the config is a destination of its own. It gets the runs of the command as objects, the same as the lines of `runs.jsonl`. `--send=<name>` calls it, and `--send` without a name sends to every destination in the config.
+
+```ts title="edgeload.config.ts"
+import { defineConfig } from "edgeload";
+
+export default defineConfig({
+  name: "shop",
+  scenarios: { items: { url: "https://api.example.com/items", rate: 10, duration: "30s" } },
+  send: {
+    sheets: async (runs) => {
+      const rows = runs.map((run) => [run.startedAt, run.scenario, run.load, run.result, run.latencyMs?.p95, run.errorRate, run.requests]);
+      const response = await fetch(process.env.SHEETS_URL ?? "", { method: "POST", body: JSON.stringify(rows) });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    },
+  },
+});
+```
+
+```bash
+npx edgeload run --send=sheets
+```
+
+This example adds a row for each run to a Google spreadsheet. `SHEETS_URL` is the URL of a web app of Google Apps Script that is bound to the spreadsheet:
+
+```js title="Code.gs"
+function doPost(e) {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheets()[0];
+  JSON.parse(e.postData.contents).forEach((row) => sheet.appendRow(row));
+  return ContentService.createTextOutput("ok");
+}
+```
+
+An error that the function throws is printed as a warning. It does not change the result of the test. For files such as a report in your language or in HTML, see [Making your own reports](/reports).

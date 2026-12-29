@@ -1,6 +1,5 @@
 // The contract between the edgeload CLI and the deployed Worker.
 // Both sides import this file; change it only together with both sides.
-import type { Stage as Paced } from "./worker/iteration";
 import type { Wire } from "./worker/stats";
 
 /** A region of AWS, such as "ap-northeast-1". */
@@ -245,6 +244,9 @@ export interface Point {
   p50: number | null;
   p95: number | null;
 }
+
+/** A stage of the load with its length in milliseconds. */
+export interface Paced { rate: number; rampTo?: number; durationMs: number }
 
 /** What the user says about a run. */
 export interface About {
