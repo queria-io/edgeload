@@ -3,6 +3,13 @@ title: Testing behind a login
 description: Test APIs that need an API key, an access token or a login
 ---
 
+| Authentication | Setting |
+| --- | --- |
+| A header for a test of a URL | `-H` |
+| A fixed value such as an API key | `secrets` and `headers` |
+| A token from a login | `setup` |
+| Several users | `setup` returns a list, and `run` chooses |
+
 ## Headers
 
 For a single URL, add headers with `-H`. Their values are not saved.
