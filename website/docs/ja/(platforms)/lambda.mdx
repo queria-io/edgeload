@@ -29,7 +29,7 @@ They stay in the account until you run edgeload delete --on lambda.
 Continue? (y/N)
 ```
 
-Lambda 関数の作成に必須となる空の IAM ロール（権限なし）もあわせて作成されます。関数に公開 URL はなく、呼び出すには自分のアカウントの認証情報が必要です。
+Lambda 関数の作成に必須となる IAM ロールもあわせて作成されます。VPC を使わない場合、ロールに権限は付与しません。関数に公開 URL はなく、呼び出すには自分のアカウントの認証情報が必要です。
 
 ## リージョン
 
