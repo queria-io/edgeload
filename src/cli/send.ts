@@ -9,17 +9,20 @@ export const DESTINATIONS = ["slack", "github", "datadog"] as const;
 type Name = typeof DESTINATIONS[number];
 /** Such as "slack", or "github:123" for a pull request. */
 export type Destination = Name | `github:${number}`;
+/** The name of a function in `send` of the config. */
+const OWN = /^[a-z][a-z0-9_-]*$/;
 
 /** Every destination in the config. */
 export const CONFIGURED = "";
-export type Choice = Destination | typeof CONFIGURED;
+/** A destination, or the name of a function in `send` of the config. */
+export type Choice = string;
 
 const SITE = /^[\w-]+(\.[\w-]+)+$/;
 
 export function checkSend(send: Config["send"]) {
   if (send === undefined) return;
-  const wrong = Object.keys(send).find((name) => !DESTINATIONS.some((known) => known === name));
-  if (wrong !== undefined) throw new Error(`Unknown send.${wrong}. Expected ${DESTINATIONS.join(", ")}`);
+  const wrong = Object.entries(send).find(([name, value]) => !DESTINATIONS.some((known) => known === name) && !(typeof value === "function" && OWN.test(name)));
+  if (wrong !== undefined) throw new Error(`Unknown send.${wrong[0]}. Expected ${DESTINATIONS.join(", ")}, or a name in lowercase with your own function`);
   const keys: Record<Name, string[]> = { slack: ["webhook"], github: [], datadog: ["site"] };
   // A mistake here would send the results to the default destination.
   for (const name of DESTINATIONS) {
@@ -47,7 +50,8 @@ export function parseDestination(value: string): Choice {
   if (known) return known;
   const [, number] = /^github:([1-9]\d*)$/.exec(value) ?? [];
   if (number) return `github:${Number(number)}`;
-  throw new Error(`Unknown --send ${value}. Expected ${DESTINATIONS.join(", ")} or github:<pull request>`);
+  if (OWN.test(value)) return value;
+  throw new Error(`Unknown --send ${value}. Expected ${DESTINATIONS.join(", ")}, github:<pull request> or a name in send of your config`);
 }
 
 /** Sends the runs `shown`. `runs` are all runs of the test, to compare with earlier ones. `missing` are the scenarios without a result, such as "cart: not run". */
@@ -201,7 +205,10 @@ function datadog(env: Env, { site = env.DD_SITE || "datadoghq.com" } = {}): Post
   };
 }
 
-const connect = (destination: Destination, env: Env, config: Config["send"]) => {
+const connect = (destination: string, env: Env, config: Config["send"]): Post | Promise<Post> => {
+  const own = DESTINATIONS.some((name) => name === destination) || destination.startsWith("github:") ? undefined : config?.[destination];
+  if (typeof own === "function") return async (shown, all, missing) => { await own(shown, { all, missing }); };
+  if (own !== undefined || !/^(slack|datadog|github(:\d+)?)$/.test(destination)) throw new Error(`send.${destination} of your config is not a function`);
   if (destination === "slack") return slack(env, config?.slack);
   if (destination === "datadog") return datadog(env, config?.datadog);
   return github(env, destination.split(":")[1]);
@@ -212,9 +219,9 @@ export type Send = (shown: RunRecord[], runs: RunRecord[], missing?: string[]) =
 
 /** Throws when a setting is missing, so that this shows before a test and not after it. */
 export async function sendTo(choices: Choice[], config?: Config["send"], env: Env = process.env): Promise<Send> {
-  const configured = DESTINATIONS.filter((name) => config?.[name]);
+  const configured = Object.keys(config ?? {}).filter((name) => config?.[name]);
   if (choices.includes(CONFIGURED) && !configured.length) throw new Error("Name a destination, such as --send slack, or set send in your config");
-  const names = [...new Set(choices.flatMap((choice) => choice === CONFIGURED ? configured : [choice]))];
+  const names = [...new Set(choices.flatMap((choice): string[] => choice === CONFIGURED ? configured : [choice]))];
   const posts = await Promise.all(names.map(async (name) => ({ name, post: await connect(name, env, config) })));
   return async (shown, runs, missing = []) => {
     const failed: string[] = [];

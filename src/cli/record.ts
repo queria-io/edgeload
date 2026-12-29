@@ -1,31 +1,10 @@
 import { errorRate, failure, outcome } from "../outcome";
-import type { Finished, RunStatus, Totals } from "../protocol";
+import type { About, Finished, Run } from "../protocol";
 import { loadText } from "../worker/options";
 
-/** What the user says about a run. */
-export interface About {
-  /** The name of the test. Its runs are kept together. */
-  name: string;
-  /** The name of the scenario, or the URL. */
-  scenario: string;
-  note: string;
-  labels: Record<string, string>;
-  /** When the command started, the same for all its scenarios. */
-  batch: string;
-}
-
-/** A finished run: one line of runs.jsonl. Other tools read it, so fields are only added, never renamed. */
-export interface RunRecord extends About, Totals, Pick<RunStatus, "id" | "options" | "elapsedMs" | "distribution" | "regions" | "endpoints">, Partial<Pick<RunStatus, "stages">>, Pick<Finished, "series"> {
-  startedAt: string;
-  endedAt: string;
-  result: string;
-  /** Why it did not end well. */
-  reason?: string;
-  /** Such as "10/s to 200/s over 30s, then 200/s for 2m". */
-  load: string;
-  /** Failed requests / requests (0..1). */
-  errorRate: number;
-}
+export type { About };
+/** A finished run: one line of runs.jsonl. */
+export type RunRecord = Run;
 
 export function toRecord(about: About, { status, series }: Finished): RunRecord {
   const { id, startedAt, elapsedMs, options, total, distribution, regions, endpoints, stages } = status;
