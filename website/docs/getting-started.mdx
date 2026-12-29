@@ -1,6 +1,6 @@
 ---
 title: Getting Started
-description: Install edgeload, run your first test and create a config file
+description: Install edgeload, run your first test and create a scenario
 ---
 
 ## Install
@@ -116,9 +116,9 @@ npx edgeload report https://edgeload.udus.dev/ 20261229T013000    # one run, by 
 
 A test with a config file needs no URL. [Results and reports](/results#output) has the filters and the formats.
 
-## Create a config file
+## Create a scenario
 
-With the URL and the load in a config file, `edgeload run` repeats the test with the same settings. Tests with several requests and pass criteria are also written there.
+A scenario is a URL with its load, written in `edgeload.config.ts`. `edgeload run` repeats it with the same settings. Several requests and pass criteria are also written in a scenario.
 
 Run this in a new directory:
 
@@ -139,7 +139,7 @@ export default defineConfig({
 });
 ```
 
-This config sends 1 request per second for 30 seconds. Run the test:
+The scenario `example` sends 1 request per second for 30 seconds. Run it:
 
 ```bash
 npx edgeload run
