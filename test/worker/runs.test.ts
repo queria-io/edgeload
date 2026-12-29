@@ -105,12 +105,13 @@ it("starts at the time set, and counts what a late runner missed", async () => {
     await runner.stop();
   }
   const early = env.RUNNER.get(env.RUNNER.newUniqueId());
-  const startAt = Date.now() + 500;
+  // Far enough ahead that a slow computer also reads the runner before its start.
+  const startAt = Date.now() + 2_000;
   await early.start({ ...config, startAt, stopAt: startAt + 2_000 });
   try {
     await scheduler.wait(250);
     expect((await early.snapshot()).stats).toMatchObject({ iterations: 0, droppedIterations: 0 });
-    await expect.poll(async () => (await early.snapshot()).stats.iterations).toBeGreaterThan(0);
+    await expect.poll(async () => (await early.snapshot()).stats.iterations, { timeout: 5_000 }).toBeGreaterThan(0);
     expect((await early.snapshot()).stats.droppedIterations).toBe(0);
   } finally {
     await early.stop();

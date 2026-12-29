@@ -88,8 +88,17 @@ export async function deploy(project: Project, yes: boolean) {
   const { outputFiles } = await build(bundleOptions(join(ROOT, "src/worker/index.ts"), file));
   const api = cloudflare(login);
   const account = await findAccount(api, accountId);
-  // A test with a new name gets another Worker.
-  if (!existing || !new URL(existing).hostname.startsWith(`${name}.`)) {
+  const saved = await readCredentials(dir);
+  const before = deployedName(existing);
+  // One folder deploys one Worker, so that edgeload delete finds everything it has created.
+  if (before !== undefined) {
+    const elsewhere = saved.accountId !== undefined && saved.accountId !== account;
+    if (elsewhere || before !== name) {
+      throw new Error(`This folder has deployed ${before}${elsewhere ? " to another Cloudflare account" : `, and the config now names ${name}`}. ` +
+        `Delete it first with edgeload delete --on cloudflare${elsewhere ? ", with the login of that account" : ""}`);
+    }
+  }
+  if (before === undefined) {
     await confirm([
       "This creates a Worker in your Cloudflare account:",
       `  Account:  ${await accountName(api, account)}`,
@@ -113,12 +122,17 @@ export async function deploy(project: Project, yes: boolean) {
   await save(dir, { url, token, accountId: account, deployed });
 }
 
-/** Deletes the Worker. */
-export async function undeploy({ dir, settings: { name, accountId } }: Project) {
-  const { deployed: _, url: _url, ...credentials } = await readCredentials(dir);
+/** The name of the Worker at an address such as https://edgeload-shop.example.workers.dev. */
+const deployedName = (url?: string) => url === undefined ? undefined : new URL(url).hostname.split(".")[0];
+
+/** Deletes the Worker that this folder has deployed. Returns its name. */
+export async function undeploy({ dir, settings, settings: { accountId } }: Project) {
+  const { deployed: _, url, ...credentials } = await readCredentials(dir);
+  const name = deployedName(url) ?? settings.name;
   const login = await apiToken();
   if (!login) throw new Error(LOGIN);
   const api = cloudflare(login);
   await remove(api, credentials.accountId ?? await findAccount(api, accountId), name);
   await save(dir, credentials);
+  return name;
 }

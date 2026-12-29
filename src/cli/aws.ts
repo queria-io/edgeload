@@ -21,14 +21,23 @@ async function readAwsCredentials(): Promise<AwsCredentials> {
 }
 
 const RENEW_MS = 300_000;
+/** How soon to read again when the credentials are still about to expire. */
+const RETRY_MS = 30_000;
 
 /** Reads the credentials once, and again shortly before they expire. */
 export function awsCredentials(read = readAwsCredentials) {
   let current: Promise<AwsCredentials> | undefined;
+  let readAt = 0;
   return async () => {
-    const { expiration } = await (current ??= read());
-    if (expiration && Date.parse(expiration) - Date.now() < RENEW_MS) current = read();
-    return current;
+    const used = current ??= read();
+    // A read that failed is not kept, so that the next call reads again.
+    const { expiration } = await used.catch((error) => { if (current === used) current = undefined; throw error; });
+    if (expiration && Date.parse(expiration) - Date.now() < RENEW_MS && Date.now() - readAt >= RETRY_MS) {
+      readAt = Date.now();
+      // Until they expire, the credentials at hand still work.
+      current = read().catch(() => used);
+    }
+    return current ?? used;
   };
 }
 

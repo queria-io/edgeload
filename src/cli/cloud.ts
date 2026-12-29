@@ -59,7 +59,7 @@ export const cloud = (dir: string, config: Pick<Config, "scenarios">): Sender =>
         if (!isSpreading(error) || Date.now() >= until) throw error;
       });
       if (answer?.ready) return;
-      if (Date.now() >= until) throw new Error("The new version did not reach every region. Run the test again");
+      if (Date.now() >= until) throw new Error("The new version did not reach every region. Run the test again. If the Worker was deleted, run edgeload deploy --on cloudflare first");
       if (!attempt) console.error("Waiting for every region to have the new version");
       await delay(1000, undefined, { signal }).catch(() => { throw new Error("Stopped before the test started"); });
     }

@@ -46,6 +46,8 @@ async function fakeLambda(request: Request, region: string): Promise<Response> {
     functions.set(region, { handler: await load(body.Code), variables: body.Environment.Variables });
     return Response.json({}, { status: 201 });
   }
+  // A region that the account has not turned on.
+  if (region === "af-south-1") return error(403, "UnrecognizedClientException");
   const found = functions.get(region);
   if (!found) return error(404, "ResourceNotFoundException");
   if (pathname.endsWith("/invocations")) {
@@ -61,6 +63,7 @@ async function fakeLambda(request: Request, region: string): Promise<Response> {
 }
 
 let role = false;
+let account = "123456789012";
 let policy = false;
 /** How many times EC2 still answers with a network interface of the functions. */
 let interfaces = 0;
@@ -77,7 +80,7 @@ async function fakeAws(request: Request): Promise<Response> {
     if (params.get("Filter.1.Value.1") !== "AWS Lambda VPC ENI-edgeload-shop") return new Response("<networkInterfaceSet/>");
     return new Response(interfaces-- > 0 ? "<networkInterfaceId>eni-0a1</networkInterfaceId>" : "<networkInterfaceSet/>");
   }
-  if (hostname === "sts.amazonaws.com") return new Response("<Account>123456789012</Account>");
+  if (hostname === "sts.amazonaws.com") return new Response(`<Account>${account}</Account>`);
   if (hostname === "iam.amazonaws.com") {
     const action = new URLSearchParams(await request.text()).get("Action") ?? "";
     if (action === "ListAccountAliases") return new Response("<AccountAliases><member>example</member></AccountAliases>");
@@ -97,6 +100,7 @@ beforeEach(async () => {
   calls = [];
   configured = [];
   role = false;
+  account = "123456789012";
   policy = false;
   interfaces = 0;
   limit = 1_000;
@@ -150,6 +154,16 @@ it("reads credentials again before they expire", async () => {
   const get = awsCredentials(read);
   await get();
   expect(read).toHaveBeenCalledTimes(2);
+  // Not again at once, while the new ones are also about to expire.
+  await get();
+  expect(read).toHaveBeenCalledTimes(2);
+});
+
+it("reads credentials again after a read that failed", async () => {
+  const read = vi.fn(async () => credentials).mockRejectedValueOnce(new Error("no login"));
+  const get = awsCredentials(read);
+  await expect(get()).rejects.toThrow("no login");
+  expect(await get()).toBe(credentials);
 });
 
 it("creates the functions, sends every request once and deletes everything", async () => {
@@ -174,8 +188,23 @@ it("creates the functions, sends every request once and deletes everything", asy
   calls = [];
   await deployLambda(api, opened, regions, false);
   expect(calls).toEqual([]);
+  // edgeload deploy uploads again: the functions may differ from what this computer knows.
+  await deployLambda(api, opened, regions, false, true);
+  expect(calls).toContain("PUT us-west-2 code");
   await expect(deployLambda(api, opened, ["eu-west-1"], false)).rejects.toThrow("Nothing was created");
-  await undeployLambda(api, opened, []);
+
+  // What this folder has deployed is not left behind under another name or in another account.
+  const file = join(dir, "edgeload.config.js");
+  await writeFile(file, `export default { name: "other", scenarios: { a: { url: "https://shop.test/", rate: 1, duration: "1s" } } };`);
+  const renamed = await openProject(file);
+  await expect(deployLambda(api, renamed, regions, true)).rejects.toThrow("This folder has deployed edgeload-shop, and the config now names edgeload-other");
+  account = "999999999999";
+  await expect(deployLambda(api, opened, regions, true)).rejects.toThrow("to the AWS account 123456789012, and your credentials are of 999999999999");
+  await expect(undeployLambda(api, opened, [])).rejects.toThrow("Use the credentials of that account");
+  expect(functions.size).toBe(2);
+  account = "123456789012";
+  // A region that is only in the config, and that the account does not use, does not stop the delete.
+  expect(await undeployLambda(api, renamed, ["af-south-1"])).toBe("edgeload-shop");
   expect(functions.size).toBe(0);
   expect(role).toBe(false);
 }, 30_000);

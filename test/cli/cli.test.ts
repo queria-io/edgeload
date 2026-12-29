@@ -104,7 +104,7 @@ describe("run flags", () => {
 
   it("names the results after the test and never takes the Worker name of something else", () => {
     const read = (name?: string) => project.readConfig({ name, scenarios: { a: get } });
-    expect(read()).toMatchObject({ name: "api.example.com", settings: { name: "edgeload" } });
+    expect(read()).toMatchObject({ name: "api.example.com", settings: { name: "edgeload-api-example-com" } });
     expect(read("search.v2")).toMatchObject({ name: "search.v2", settings: { name: "edgeload-search-v2" } });
     expect(read("edgeload-url").settings.name).toBe("edgeload-url");
     expect(() => read("../x")).toThrow("Expected name");
@@ -206,7 +206,7 @@ describe("deployment", () => {
     const run = async () => {};
     const { rate, duration } = get;
     expect(project.readConfig({ hosts: ["www.example.com"], scenarios: { b: get, a: { run, rate, duration } } }))
-      .toMatchObject({ name: "www.example.com", settings: { name: "edgeload", hosts: ["www.example.com", "api.example.com"], secrets: [] }, scenarios: ["b", "a"] });
+      .toMatchObject({ name: "www.example.com", settings: { name: "edgeload-www-example-com", hosts: ["www.example.com", "api.example.com"], secrets: [] }, scenarios: ["b", "a"] });
     const read = (scenario: object) => () => project.readConfig({ scenarios: { a: scenario as typeof get } });
     expect(read({ run, rate, duration })).toThrow("Expected hosts");
     expect(read({ ...get, run })).toThrow("Scenario a: Expected either url or run");
@@ -267,10 +267,15 @@ export default defineConfig({ hosts: ["api.example.com"], scenarios: { a: { run:
       const file = join(dir, "edgeload.config.js");
       await writeFile(file, `export default ${JSON.stringify({ scenarios: { a: { ...get, url: "https://api.one.test/" } } })};`);
       await expect(deploy(await project.openProject(file), false)).rejects.toThrow("Nothing was created. Add --yes");
-      expect(error.mock.calls.flat().join("\n")).toMatch(/Account: +My account\n +Worker: +edgeload\n +Sends to: api\.one\.test/);
+      expect(error.mock.calls.flat().join("\n")).toMatch(/Account: +My account\n +Worker: +edgeload-api-one-test\n +Sends to: api\.one\.test/);
       expect(fetch.mock.calls.every(([, init]) => (init?.method ?? "GET") === "GET")).toBe(true);
       expect(await project.readCredentials(dir)).toEqual({});
       expect(await readFile(join(dir, ".gitignore"), "utf8")).toBe(".edgeload/\n");
+      // What this folder has deployed is not left behind under another name.
+      await mkdir(join(dir, ".edgeload"), { recursive: true });
+      await writeFile(join(dir, ".edgeload", "credentials.json"), JSON.stringify({ url: "https://edgeload-old.example.workers.dev", token: "t", accountId: "a1" }));
+      await expect(deploy(await project.openProject(file), true)).rejects.toThrow("This folder has deployed edgeload-old, and the config now names edgeload-api-one-test");
+      expect(fetch.mock.calls.every(([, init]) => (init?.method ?? "GET") === "GET")).toBe(true);
     } finally {
       error.mockRestore();
       vi.unstubAllEnvs();
@@ -448,7 +453,9 @@ Run aborted: error rate threshold exceeded after 2.0s`);
     const done = { ...sample, state: "done" as const };
     expect(failure(done)).toBeUndefined();
     expect(failure({ ...done, total: { ...totals, errors: { status_5xx: 30, timeout: 10 } } })).toBe("Every request failed");
-    expect(failure({ ...done, total: { ...totals, errors: { network: 30, timeout: 10 } } })).toMatch(/reached from the internet, or from the VPC of the functions$/);
+    expect(failure({ ...done, total: { ...totals, errors: { network: 30, timeout: 10 } } })).toMatch(/reached from the internet$/);
+    const inAws = { ...done, regions: done.regions.map((region) => ({ ...region, region: "us-east-1" as const })) };
+    expect(failure({ ...inAws, total: { ...totals, errors: { timeout: 40 } } })).toMatch(/reached from the internet, or from the VPC of the functions$/);
     expect(failure({ ...done, total: { ...totals, errors: { status_4xx: 40 } } })).toContain("blocks bots");
     expect(failure({ ...done, total: { ...totals, requests: 0, errors: {} } })).toBe("No request completed");
   });
