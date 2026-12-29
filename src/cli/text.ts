@@ -23,7 +23,9 @@ const summary = (shown: RunRecord[]) => {
 
 /** The tables of one run, as at the end of the test. */
 const details = (run: RunRecord, runs: RunRecord[]) => [
-  [run.scenario, run.load, time(run.startedAt), ...(run.note ? [run.note] : [])].join("  "),
+  [batchId(run.batch), run.scenario, run.load, time(run.startedAt)].join("  "),
+  ...(run.note ? [`Note: ${run.note}`] : []),
+  ...(Object.keys(run.labels).length ? [`Labels: ${Object.entries(run.labels).map(([key, value]) => `${key}=${value}`).join(" ")}`] : []),
   "",
   ...results({ total: run, regions: run.regions, endpoints: run.endpoints ?? [], stages: run.stages ?? [], distribution: run.distribution ?? [] }),
   "",
