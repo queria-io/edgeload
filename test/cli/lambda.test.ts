@@ -221,7 +221,8 @@ it("sends from inside a VPC to a host with a private address", async () => {
   await expect(deployLambda(api, opened, ["us-east-1"], true)).rejects.toThrow("lambda.vpc has no subnets for us-east-1");
   await deployLambda(api, opened, ["ap-northeast-1"], true);
   expect(configured.at(-1)).toMatchObject({ VpcConfig: { SubnetIds: ["subnet-0a1", "subnet-0b2"], SecurityGroupIds: ["sg-0c3"] } });
-  expect(calls).toContain("AttachRolePolicy");
+  expect(calls).toContain("PutRolePolicy");
+  expect(calls).not.toContain("AttachRolePolicy");
   expect(printed()).toContain("VPC:       subnet-0a1, subnet-0b2 with sg-0c3 in ap-northeast-1");
   const code = await runAll(lambda(api, opened), opened, [{ scenario: "a", overrides: { regions: ["ap-northeast-1"] } }]);
   expect(code).toBe(0);
@@ -234,7 +235,7 @@ it("sends from inside a VPC to a host with a private address", async () => {
   await deployLambda(api, await openProject(file), ["ap-northeast-1"], true);
   expect(configured.at(-1)).toMatchObject({ VpcConfig: { SubnetIds: [], SecurityGroupIds: [] } });
   await undeployLambda(api, opened, []);
-  expect(calls).toContain("DetachRolePolicy");
+  expect(calls).toContain("DeleteRolePolicy");
 }, 30_000);
 
 it("uses the role of the config and leaves IAM alone", async () => {

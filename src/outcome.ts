@@ -39,7 +39,7 @@ export function failure(status: RunStatus) {
     const kinds = Object.keys(total.errors);
     const local = status.regions.some(({ region }) => region === "local");
     if (kinds.every((kind) => kind === "timeout" || kind === "network")) {
-      return `Every request failed. Check that the host can be reached${local ? "" : " from the internet"}`;
+      return `Every request failed. Check that the host can be reached${local ? "" : " from the internet, or from the VPC of the functions"}`;
     }
     if (kinds.every((kind) => kind === "status_4xx")) {
       return `Every request failed. The target refused them. Check the URL and the login${local ? "" : ", and whether the target blocks bots or requests from data centers"}`;

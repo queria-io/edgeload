@@ -74,7 +74,7 @@ npx edgeload run --on lambda
 - A function in a VPC reaches the internet only through a NAT gateway. With one, the requests come from its IP address, so you can also test hosts that only accept certain addresses.
 - The first run in a VPC takes a minute or two, while AWS creates the network interfaces.
 
-In a VPC, the role of the functions needs permission to create network interfaces. edgeload attaches the policy `AWSLambdaVPCAccessExecutionRole` of AWS to the role it creates.
+In a VPC, the role of the functions needs permission to create network interfaces. edgeload gives the role it creates only these permissions. The functions write no logs.
 
 ### Using an existing role
 
@@ -86,7 +86,7 @@ lambda: {
 },
 ```
 
-For a VPC, this role needs the policy `AWSLambdaVPCAccessExecutionRole`.
+For a VPC, this role needs the permissions of the policy `AWSLambdaVPCAccessExecutionRole` of AWS. With that policy, the functions also write logs to CloudWatch, which `edgeload delete` does not delete.
 
 ## Cost
 
@@ -124,7 +124,7 @@ This is an estimate, so check the [current prices](https://aws.amazon.com/lambda
 }
 ```
 
-With `lambda.vpc`, add `iam:AttachRolePolicy` and `iam:DetachRolePolicy` to the second statement, and this statement:
+With `lambda.vpc`, add `iam:PutRolePolicy` and `iam:DeleteRolePolicy` to the second statement, and this statement:
 
 ```json
 {
