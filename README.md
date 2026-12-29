@@ -6,6 +6,8 @@ edgeload is an open-source load testing tool. Give it a URL and it sends request
 
 **[Documentation](https://edgeload.udus.dev)** · [日本語](https://edgeload.udus.dev/ja)
 
+![Your computer starts runners in several regions, and they send requests to your API or website](https://edgeload.udus.dev/concept-en.svg)
+
 ## Quick Start
 
 With Node.js 22.19+:
@@ -24,17 +26,20 @@ edgeload https://edgeload.udus.dev/
 This sends 10 requests per second for 10 seconds from your computer to a site that anyone may use to try edgeload. To test your own, replace the URL; `http://localhost:3000/` works too. While it runs, the terminal shows the progress and the response times. At the end, it prints a summary such as this one:
 
 ```
+Load: 10/s for 10s (change with -q and -z)
 https://edgeload.udus.dev/
 
 region  requests  req/s  mean  p50  p75  p90  p95  p99  max  errors
-local        100   10.0    25   24   27   31   38   52   61       0
+local        100   10.0    50   35   45   76   93  287  372       0
 (response times in ms)
+
+Report: ~/.edgeload/url/results/edgeload.udus.dev/report.md (data: runs.jsonl)
 ```
 
-Change the rate and the length with flags, and print all runs so far as a report:
+Change the rate and the length with `-q` and `-z`, and print all runs so far as a report:
 
 ```sh
-npx edgeload https://api.example.com/v1/x --rate 100 --duration 1m
+npx edgeload https://api.example.com/v1/x -q 100 -z 1m
 npx edgeload report https://api.example.com/v1/x
 ```
 
@@ -51,10 +56,12 @@ This needs a target with a public domain name, and a Cloudflare account on the *
 
 ## What You Can Do
 
-- [Test several requests in order](https://edgeload.udus.dev/scenarios) and [raise the load in stages](https://edgeload.udus.dev/load), in `edgeload.config.ts`
-- [Test APIs that need a key or a login](https://edgeload.udus.dev/logins)
-- [Read the results](https://edgeload.udus.dev/results) as a report of all runs in plain text, or pipe them to your own tools as Markdown, CSV or JSON Lines
-- [Fail a build when responses get slower](https://edgeload.udus.dev/checks), also in [CI](https://edgeload.udus.dev/ci)
+- [Write scenarios](https://edgeload.udus.dev/scenarios) in `edgeload.config.ts`, also [behind a login](https://edgeload.udus.dev/logins)
+- [Find the limit with a rising load](https://edgeload.udus.dev/load), with the result of each stage, or [compare several loads](https://edgeload.udus.dev/compare) in one command
+- [Set pass criteria](https://edgeload.udus.dev/checks) and [run in CI](https://edgeload.udus.dev/ci)
+- [Send the results](https://edgeload.udus.dev/sharing) to Slack, a pull request, Datadog or your own destination, such as a spreadsheet
+- [Read the results](https://edgeload.udus.dev/results) as Markdown, CSV or JSON Lines, and [make your own reports](https://edgeload.udus.dev/reports) from them
+- [Measure response times by region](https://edgeload.udus.dev/regions) and [test hosts on a private network](https://edgeload.udus.dev/private-network)
 - [Let an AI agent write and run the tests](https://edgeload.udus.dev/ai-agents): `npx skills add udus122/edgeload`
 
 See the [reference](https://edgeload.udus.dev/cli) for all commands and options, and [Measurement](https://edgeload.udus.dev/how-it-works) for the regions, the limits and the cost.
