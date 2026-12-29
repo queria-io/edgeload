@@ -1,9 +1,13 @@
 ---
 title: シナリオを書く
-description: 設定ファイルの書き方と、複数のリクエストからなるシナリオ
+description: 設定ファイル edgeload.config.ts のシナリオの書き方
 ---
 
-シナリオは、送信するリクエストと負荷の組み合わせです。設定ファイル `edgeload.config.ts` に、1 つ以上のシナリオを記述します。
+シナリオは、1 回のイテレーションで送信するリクエストと、負荷の組み合わせです。設定ファイル `edgeload.config.ts` の `scenarios` に記述します。
+
+## URL だけのシナリオ
+
+`url` を指定すると、その URL に GET リクエストを送信します。
 
 ```ts title="edgeload.config.ts"
 import { defineConfig } from "edgeload";
@@ -12,37 +16,25 @@ export default defineConfig({
   name: "shop",
   scenarios: {
     items: { url: "https://api.example.com/items", rate: 100, duration: "1m" },
-    top: { url: "https://api.example.com/", rate: 20, duration: "30s" },
   },
 });
 ```
 
-`name` はテストの名前で、結果は `results/shop/` に保存されます。`items` と `top` はシナリオの名前です。`rate` は 1 秒あたりの回数、`duration` は時間です。詳しくは[負荷を上げて限界を調べる](/ja/load)で説明します。
-
-## 実行
-
 ```bash
-npx edgeload run          # すべてのシナリオ
-npx edgeload run items    # items だけ
+npx edgeload run
 ```
 
-シナリオは、上から順番に 1 つずつ実行されます。同時には実行されません。途中のシナリオが失敗しても、残りは実行されます。失敗した時点で終了するには、`--fail-fast` を指定します。`Ctrl+C` を押すと、実行中のシナリオを停止して終了します。
+- `name`: テストの名前。結果は `results/shop/` に保存
+- `items`: シナリオの名前
+- `rate`、`duration`: 1 秒あたりのイテレーション数と時間。[負荷を上げて限界を調べる](/ja/load)を参照
+- `headers`: リクエストヘッダー。[認証が必要な対象をテストする](/ja/logins)を参照
+- `check`、`pass`: レスポンスの検査と合格条件。[合格条件を決める](/ja/checks)を参照
 
-シナリオの間にテスト対象が回復する時間を取るには、設定ファイルに `pause` を指定します。1 回の実行だけ変える場合は `--pause` を指定します。
-
-```bash
-npx edgeload run --pause 30s
-```
-
-エディターで補完と型チェックを使うには、プロジェクトに edgeload をインストールします。
-
-```bash
-npm install -D edgeload
-```
+エディターの補完と型チェックを使うには、`npm install -D edgeload` でインストールします。
 
 ## 関数で書くシナリオ
 
-`url` を指定したシナリオは、その URL に GET リクエストを送信します。POST リクエストを送信する場合や、複数のリクエストを順番に送信する場合は、`url` の代わりに `run` に関数を記述します。
+POST や、一連のリクエストを送信するには、`url` の代わりに `run` に関数を記述します。関数 1 回が 1 イテレーションです。
 
 ```ts title="edgeload.config.ts"
 import { defineConfig } from "edgeload";
@@ -65,11 +57,13 @@ export default defineConfig({
 });
 ```
 
-`http` で送信したリクエストが計測されます。`hosts` には、`run` から送信するホストをすべて記述します。`hosts` にないホストへのリクエストは送信されず、エラーになります。
+- 計測されるのは、`http` で送信したリクエストです
+- `hosts` には、`run` から送信するホストをすべて記述します。`hosts` にないホストへのリクエストは、送信されずにエラーになります
+- メソッドは `http.get` と `http.post` です。その他は `http.request("PUT", url, init)` のように指定します
 
-### レスポンスの利用
+## レスポンスの利用
 
-`http.get` と `http.post` は、`fetch` と同じ `Response` を返します。次の例では、一覧から取得した ID を使って、詳細をリクエストします。
+`http` のメソッドは、`fetch` と同じ `Response` を返します。接続の失敗やタイムアウトでは例外は発生せず、`ok` が `false` の `Response` が返ります。
 
 ```ts
 run: async (http) => {
@@ -80,11 +74,9 @@ run: async (http) => {
 },
 ```
 
-接続の失敗やタイムアウトでも、例外は発生しません。`ok` が `false` の `Response` が返ります。
+## テストデータ
 
-### リクエストごとに異なる値
-
-同じリクエストだけを送信すると、対象のキャッシュによって、実際の利用時より速い結果になることがあります。値を変えるには、`run` の中で選択します。
+同じリクエストだけを送信すると、キャッシュに当たり続けて、実際より速い結果になります。値は `run` の中で選択します。
 
 ```ts
 const words = ["tokyo", "osaka", "nagoya"];
@@ -96,9 +88,9 @@ run: async (http) => {
 },
 ```
 
-### 待機時間
+## think time
 
-ページを読む時間などを再現するには、`wait` に待機時間をミリ秒で指定します。
+リクエストの間に待機時間を入れるには、`wait` にミリ秒を指定します。待機中に `duration` が終わると、残りのリクエストは送信されません。
 
 ```ts
 import { defineConfig, wait } from "edgeload";
@@ -111,10 +103,11 @@ run: async (http) => {
 },
 ```
 
-待機中にテストの時間が終わった場合、残りのリクエストは送信されません。
+## リダイレクトと Cookie
 
-### リダイレクトと Cookie
+- リダイレクトには従いません。3xx は成功として集計されます。リダイレクト先をテストする場合は、その URL を指定します
+- Cookie は保持されません。必要な場合は、`Cookie` ヘッダーに指定します
 
-リダイレクトには従いません。3xx のレスポンスは、成功したリクエストとして集計されます。リダイレクト先をテストする場合は、その URL を指定してください。
+## 複数のシナリオ
 
-Cookie は自動では送信されません。必要な場合は、`Cookie` ヘッダーに指定してください。
+`scenarios` に複数のシナリオを記述すると、`edgeload run` が上から順に 1 つずつ実行します。`edgeload run items` のように名前を指定すると、そのシナリオだけを実行します。[複数の条件を比べる](/ja/compare)を参照してください。

@@ -1,9 +1,13 @@
 ---
 title: Writing scenarios
-description: Write a config file, and scenarios with several requests
+description: How to write the scenarios of the config file edgeload.config.ts
 ---
 
-A scenario is a set of requests and the load to send them with. Write one or more scenarios in the config file, `edgeload.config.ts`.
+A scenario is the requests of one iteration together with a load. Scenarios are in `scenarios` of the config file `edgeload.config.ts`.
+
+## A scenario with a URL
+
+With `url`, an iteration sends a GET request to that URL.
 
 ```ts title="edgeload.config.ts"
 import { defineConfig } from "edgeload";
@@ -12,37 +16,25 @@ export default defineConfig({
   name: "shop",
   scenarios: {
     items: { url: "https://api.example.com/items", rate: 100, duration: "1m" },
-    top: { url: "https://api.example.com/", rate: 20, duration: "30s" },
   },
 });
 ```
 
-`name` is the name of the test, and its results are saved in `results/shop/`. `items` and `top` are the names of the scenarios. `rate` is the number of times per second, and `duration` is the length. [Load](/load) explains both.
-
-## Running scenarios
-
 ```bash
-npx edgeload run          # all scenarios
-npx edgeload run items    # only items
+npx edgeload run
 ```
 
-Scenarios run one after another, from top to bottom, never at the same time. If one fails, the others still run. To stop after a failure, set `--fail-fast`. `Ctrl+C` stops the current scenario and skips the rest.
+- `name`: the name of the test. The results are kept in `results/shop/`
+- `items`: the name of the scenario
+- `rate`, `duration`: iterations per second, and for how long. See [Finding the limit with a rising load](/load)
+- `headers`: request headers. See [Testing behind a login](/logins)
+- `check`, `pass`: checks of the responses and pass criteria. See [Setting pass criteria](/checks)
 
-To give the target time to recover between two scenarios, set `pause` in the config, or `--pause` for one run:
+For completion and type checks in your editor, install edgeload with `npm install -D edgeload`.
 
-```bash
-npx edgeload run --pause 30s
-```
+## A scenario as a function
 
-For completion and type checks in your editor, install edgeload in the project:
-
-```bash
-npm install -D edgeload
-```
-
-## Scenarios as a function
-
-A scenario with `url` sends GET requests to that URL. To send POST requests, or several requests in order, write a function in `run` instead:
+To send a POST request or a sequence of requests, write a function in `run` instead of `url`. One call of the function is one iteration.
 
 ```ts title="edgeload.config.ts"
 import { defineConfig } from "edgeload";
@@ -65,11 +57,13 @@ export default defineConfig({
 });
 ```
 
-Requests sent with `http` are measured. List every host that `run` sends requests to in `hosts`. A request to any other host is not sent and counts as an error.
+- The requests sent with `http` are measured
+- `hosts` lists every host that `run` sends to. A request to another host is not sent and counts as an error
+- The methods are `http.get` and `http.post`. For any other, use `http.request("PUT", url, init)`
 
-### Using a response
+## Using a response
 
-`http.get` and `http.post` return a `Response`, as `fetch` does. This example takes an ID from a list and requests the details:
+The methods of `http` return a `Response`, as `fetch` does. A failed connection or a timeout does not throw: the `Response` has `ok` set to `false`.
 
 ```ts
 run: async (http) => {
@@ -80,30 +74,28 @@ run: async (http) => {
 },
 ```
 
-A failed connection or a timeout does not throw an error. It returns a `Response` whose `ok` is `false`.
+## Test data
 
-### Different values for each request
-
-If every request is the same, a cache in the target can make the results faster than in real use. To vary the requests, pick a value in `run`:
+The same request again and again keeps hitting the cache, and the result is faster than real use. Choose the values in `run`.
 
 ```ts
 const words = ["tokyo", "osaka", "nagoya"];
 
-// In a scenario
+// In the scenario
 run: async (http) => {
   const word = words[Math.floor(Math.random() * words.length)];
   await http.get(`https://api.example.com/search?q=${word}`);
 },
 ```
 
-### Pauses
+## Think time
 
-To simulate the time a user takes to read a page, pass a number of milliseconds to `wait`:
+`wait` pauses between requests for the given milliseconds. When `duration` ends during a pause, the rest of the iteration is not sent.
 
 ```ts
 import { defineConfig, wait } from "edgeload";
 
-// In a scenario
+// In the scenario
 run: async (http) => {
   await http.get("https://api.example.com/items");
   await wait(5_000);
@@ -111,10 +103,11 @@ run: async (http) => {
 },
 ```
 
-If the test ends during a pause, the remaining requests are not sent.
+## Redirects and cookies
 
-### Redirects and cookies
+- Redirects are not followed. A 3xx response counts as a success. To test the target of a redirect, give its URL
+- Cookies are not kept. Send them in the `Cookie` header when you need them
 
-edgeload does not follow redirects. A 3xx response counts as a successful request. To test the page behind a redirect, use its URL.
+## Several scenarios
 
-Cookies are not sent automatically. If the target needs them, set the `Cookie` header.
+With several scenarios in `scenarios`, `edgeload run` runs them in order, one at a time. `edgeload run items` runs only the ones you name. See [Comparing several loads](/compare).
