@@ -2,7 +2,7 @@
 
 These notes are about `--on cloudflare`; section 8 is about `--on lambda`. Without `--on`, `src/cli/local.ts` sends the requests from Node.js, with the same steps, histogram and options as a Runner.
 
-Architecture decisions derived from Cloudflare Workers / Durable Objects platform limits and `workerd` runtime behavior. Values marked **estimate (unmeasured)** have not been benchmarked against production Cloudflare infrastructure. All types and HTTP endpoints match [`src/protocol.ts`](../src/protocol.ts).
+Architecture decisions derived from Cloudflare Workers / Durable Objects platform limits and `workerd` runtime behavior. Values marked **estimate (unmeasured)** have not been benchmarked against production Cloudflare infrastructure. All types and HTTP endpoints match [`src/protocol.ts`](src/protocol.ts).
 
 ## 1. Durable Object Throughput & Sharding
 

@@ -55,7 +55,7 @@ This needs a target with a public domain name, and a Cloudflare account on the *
 - [Fail a build when responses get slower](https://edgeload.udus.dev/checks), also in [CI](https://edgeload.udus.dev/ci)
 - [Let an AI agent write and run the tests](https://edgeload.udus.dev/ai-agents): `npx skills add udus122/edgeload`
 
-See the [reference](https://edgeload.udus.dev/cli) for all commands and options, and [how it works](https://edgeload.udus.dev/how-it-works) for the regions, the limits and the cost.
+See the [reference](https://edgeload.udus.dev/cli) for all commands and options, and [Measurement](https://edgeload.udus.dev/how-it-works) for the regions, the limits and the cost.
 
 ## Responsible Use
 
